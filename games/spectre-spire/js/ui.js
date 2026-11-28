@@ -1,12 +1,26 @@
 // Menu helpers: screens, icon hydration, hunter cards, tap-for-more tips, toasts and the guide text.
-import { HUNTERS, SHOP, shopPrice } from './config.js?v=5';
-import { icon, ABILITY_ICON } from './icons.js?v=5';
+import { HUNTERS, SHOP, shopPrice } from './config.js?v=6';
+import { icon, ABILITY_ICON } from './icons.js?v=6';
 
 export const $ = (s, root = document) => root.querySelector(s);
-const SCREENS = ['sMenu', 'sSetup', 'sJoin', 'sLobby', 'sPause', 'sShop', 'sLift', 'sResult', 'sHelp'];
+const SCREENS = ['sMenu', 'sSetup', 'sJoin', 'sLobby', 'sPause', 'sSettings', 'sShop', 'sLift', 'sResult', 'sHelp'];
 
 export function show(id) { for (const s of SCREENS) $('#' + s).hidden = s !== id; }
 export function current() { return SCREENS.find((s) => !$('#' + s).hidden) || null; }
+
+export function settingsFieldsHTML() {
+  return `
+    <label><span class="sl">Mouse turn <b class="sv" data-sv="sensMouse"></b></span>
+      <input type="range" data-set="sensMouse" min="0.2" max="2.5" step="0.05" aria-label="Mouse turn speed"></label>
+    <label><span class="sl">Touch turn <b class="sv" data-sv="sensTouch"></b></span>
+      <input type="range" data-set="sensTouch" min="0.2" max="2.5" step="0.05" aria-label="Touch turn speed"></label>
+    <label><span class="sl">Field of view <b class="sv" data-sv="fov"></b></span>
+      <input type="range" data-set="fov" min="60" max="95" step="1" aria-label="Field of view"></label>
+    <label class="tog"><input type="checkbox" data-set="invertY"> Invert look up/down</label>
+    <label class="tog"><input type="checkbox" data-set="shake"> Screen shake</label>
+    <label class="tog"><input type="checkbox" data-set="bob"> Head bob</label>
+    <label class="tog"><input type="checkbox" data-set="sound"> Sound</label>`;
+}
 
 export function hydrateIcons(root = document.body) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -73,12 +87,15 @@ export function renderHunters(box, { selected, taken = new Set(), onPick, compac
 }
 
 // ---- depot shop list
-export function renderShop(box, { gold, up, onBuy, busy }) {
+export function renderShop(box, { gold, up, onBuy, busy, flash }) {
   box.innerHTML = SHOP.map((s) => {
     const owned = up[s.id] || 0, price = shopPrice(s, s.id === 'heal' ? 0 : owned), maxed = owned >= s.max;
     const ownTxt = s.id === 'heal' ? '' : `<span class="own">${owned}/${s.max} owned</span>`;
+    const just = flash === s.id;
+    const cls = just ? 'got' : maxed ? 'maxed' : gold < price ? 'need' : '';
+    const label = just ? 'Bought!' : maxed ? 'Maxed' : gold < price ? 'Need $' + price : 'Buy $' + price;
     return `<div class="sitem">${icon(s.icon)}<b>${s.name}</b><span class="ds">${s.desc} ${ownTxt}</span>
-      <button data-buy="${s.id}" ${maxed || gold < price || busy ? 'disabled' : ''}>${maxed ? 'Maxed' : 'Buy $' + price}</button></div>`;
+      <button data-buy="${s.id}" class="${cls}" ${maxed || gold < price || busy || just ? 'disabled' : ''}>${label}</button></div>`;
   }).join('');
   box.onclick = (e) => { const b = e.target.closest('[data-buy]'); if (b && !b.disabled) onBuy(b.dataset.buy); };
 }

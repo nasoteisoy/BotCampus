@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0a0707">
 <title>Spectre Spire: Haunt Haulers</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cpath d=%22M12 60V30a20 20 0 0 1 40 0v30l-7-6-6 6-7-6-6 6-7-6z%22 fill=%22%237dffb2%22/%3E%3Ccircle cx=%2224%22 cy=%2230%22 r=%225%22 fill=%22%232b1238%22/%3E%3Ccircle cx=%2240%22 cy=%2230%22 r=%225%22 fill=%22%232b1238%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -66,6 +66,7 @@
         <button class="big" id="mSolo">ICON:play<span><b>Play solo</b><small>You plus helper hunters</small></span></button>
         <button class="big" id="mHost">ICON:users<span><b>Create a room</b><small>Get a code for friends</small></span></button>
         <button class="big" id="mJoin">ICON:door<span><b>Join a room</b><small>Type a friend's code</small></span></button>
+        <button class="big ghosty" id="mSettings">ICON:gear<span><b>Settings</b><small>Turn speed, sound and more</small></span></button>
         <button class="big ghosty" id="mHelp">ICON:help<span><b>How to play</b><small>1 minute guide</small></span></button>
       </div>
     </div>
@@ -116,20 +117,23 @@
     <div class="panel narrow">
       <h2>Paused</h2>
       <p class="note" id="pauseNote"></p>
-      <div class="settings">
-        <label>Look speed <input type="range" id="setSens" min="0.3" max="2.5" step="0.1"></label>
-        <label>Field of view <input type="range" id="setFov" min="60" max="95" step="1"></label>
-        <label class="tog"><input type="checkbox" id="setInvert"> Invert look up/down</label>
-        <label class="tog"><input type="checkbox" id="setShake"> Screen shake</label>
-        <label class="tog"><input type="checkbox" id="setBob"> Head bob</label>
-        <label class="tog"><input type="checkbox" id="setSound"> Sound</label>
-      </div>
+      <div class="settings" data-settings></div>
       <div class="menu-btns">
         <button class="primary" id="resumeBtn">ICON:play<span>Resume</span></button>
         <button class="secondary" id="pauseHelp">ICON:help<span>How to play</span></button>
         <button class="secondary danger" id="quitBtn">ICON:door<span>Leave game</span></button>
       </div>
     </div>
+  </section>
+
+  <section class="screen" id="sSettings" hidden>
+    <header><button class="back" id="setBack">ICON:back<span>Back</span></button><div class="crumb">Spectre Spire › Settings</div></header>
+    <div class="panel narrow">
+      <h2>Settings</h2>
+      <p class="note">Turn speed is saved on this device and takes effect right away.</p>
+      <div class="settings" data-settings></div>
+    </div>
+    <footer><button class="primary" id="setDone">ICON:check<span>Done</span></button></footer>
   </section>
 
   <section class="screen overlay" id="sShop" hidden>
@@ -169,6 +173,6 @@
 <div id="tip" hidden></div>
 <div id="toast" hidden></div>
 <div id="loading">Loading…</div>
-<script type="module" src="js/main.js?v=5"></script>
+<script type="module" src="js/main.js?v=6"></script>
 </body>
 </html>

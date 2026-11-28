@@ -3,9 +3,9 @@
 // Pacing: creatures start asleep and hidden; they wake when you get close or when the level's idle timer runs out,
 // and the longer you stay the more dangerous it gets. After the last pad, everything wakes: run back to the van.
 // Runs on the host's browser (or alone in solo). Guests only send their pose and button presses.
-import { HUNTERS, GHOSTS, LOOT, SHOP, T, shopPrice, idleTimeFor, quietFor } from './config.js?v=5';
-import { buildFloor, collideCircle, lineClear, inElevator, flowField, flowDir } from './tower.js?v=5';
-import { makeRng, hashSeed } from './rng.js?v=5';
+import { HUNTERS, GHOSTS, LOOT, SHOP, T, shopPrice, idleTimeFor, quietFor } from './config.js?v=6';
+import { buildFloor, collideCircle, lineClear, inElevator, flowField, flowDir } from './tower.js?v=6';
+import { makeRng, hashSeed } from './rng.js?v=6';
 
 export const GHOST_KINDS = Object.keys(GHOSTS);
 export const LOOT_KINDS = Object.keys(LOOT);

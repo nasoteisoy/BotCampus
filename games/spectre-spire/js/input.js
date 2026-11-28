@@ -36,7 +36,8 @@ export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, butt
   });
   lookZone.addEventListener('pointermove', (e) => {
     if (!look || e.pointerId !== look.id) return;
-    s.lookDx += (e.clientX - look.x) * 0.0055 * settings.sens; s.lookDy += (e.clientY - look.y) * 0.0055 * settings.sens;
+    const ts = settings.sensTouch ?? settings.sens ?? 1;
+    s.lookDx += (e.clientX - look.x) * 0.0055 * ts; s.lookDy += (e.clientY - look.y) * 0.0055 * ts;
     look.x = e.clientX; look.y = e.clientY;
   });
   const endLook = (e) => { if (look && e.pointerId === look.id) look = null; };
@@ -63,7 +64,8 @@ export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, butt
   });
   document.addEventListener('mousemove', (e) => {
     if (!s.locked) return;
-    s.lookDx += e.movementX * 0.0022 * settings.sens; s.lookDy += e.movementY * 0.0022 * settings.sens;
+    const ms = settings.sensMouse ?? settings.sens ?? 1;
+    s.lookDx += e.movementX * 0.0022 * ms; s.lookDy += e.movementY * 0.0022 * ms;
   });
   canvas.addEventListener('mousedown', (e) => {
     if (!s.locked) return;

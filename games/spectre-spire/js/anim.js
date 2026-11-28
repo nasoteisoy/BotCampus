@@ -1,7 +1,7 @@
 // Spring-driven secondary motion for hunters, creatures and jars.
 // Everything here moves whole parts (rotation, position, scale of groups); no mesh is deformed.
 import * as THREE from 'three';
-import { LEG, ARM } from './models.js?v=5';
+import { LEG, ARM } from './models.js?v=6';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export class Spring {
   constructor(k = 60, d = 8, x = 0) { this.k = k; this.d = d; this.x = x; this.v = 0; }

@@ -1,16 +1,16 @@
 // Spectre Spire: Haunt Haulers. Boot, menus, online rooms, the game loop and juice.
 import * as THREE from 'three';
-import { HUNTERS, T, TOWER_SIZES, GHOSTS } from './config.js?v=5';
-import { Sim, GHOST_KINDS, LOOT_KINDS, HI, aimVector } from './sim.js?v=5';
-import { buildFloor, flowField, flowDir } from './tower.js?v=5';
-import { View } from './world3d.js?v=5';
-import { createInput } from './input.js?v=5';
-import { createParticles, createPopups, createShake } from './fx.js?v=5';
-import { initAudio, sfx, setHum, setSound, startAmbience, stopAmbience, setDanger } from './audio.js?v=5';
-import { LocalPlayer } from './player.js?v=5';
-import * as net from './net.js?v=5';
-import { $, show, current, hydrateIcons, toast, initTips, renderHunters, renderShop, helpHTML } from './ui.js?v=5';
-import { resetHud, updateTopBar, updateAim, aimText, updateLabels, esc, drawMap } from './hud.js?v=5';
+import { HUNTERS, T, TOWER_SIZES, GHOSTS } from './config.js?v=6';
+import { Sim, GHOST_KINDS, LOOT_KINDS, HI, aimVector } from './sim.js?v=6';
+import { buildFloor, flowField, flowDir } from './tower.js?v=6';
+import { View } from './world3d.js?v=6';
+import { createInput } from './input.js?v=6';
+import { createParticles, createPopups, createShake } from './fx.js?v=6';
+import { initAudio, sfx, setHum, setSound, startAmbience, stopAmbience, setDanger } from './audio.js?v=6';
+import { LocalPlayer } from './player.js?v=6';
+import * as net from './net.js?v=6';
+import { $, show, current, hydrateIcons, toast, initTips, renderHunters, renderShop, helpHTML, settingsFieldsHTML } from './ui.js?v=6';
+import { resetHud, updateTopBar, updateAim, aimText, updateLabels, esc, drawMap } from './hud.js?v=6';
 
 const QA = new URLSearchParams(location.search).has('qa');
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -18,9 +18,11 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 
 // ---------- settings (saved on this device)
 const SKEY = 'spectreSpire:settings';
-const settings = { sens: 1, fov: 75, invertY: false, shake: true, bob: true, sound: true, name: '', hunter: 0, tower: 4, bots: 3 };
+const settings = { sens: 1, sensMouse: 1, sensTouch: 1, fov: 75, invertY: false, shake: true, bob: true, sound: true, name: '', hunter: 0, tower: 4, bots: 3 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) { /* fresh settings */ }
 if (!TOWER_SIZES.includes(settings.tower)) settings.tower = TOWER_SIZES[0];
+if (settings.sensMouse == null) settings.sensMouse = settings.sens ?? 1;
+if (settings.sensTouch == null) settings.sensTouch = settings.sens ?? 1;
 const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* private mode */ } };
 
 // ---------- boot
@@ -87,16 +89,39 @@ $('#codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoo
 $('#joinGo').onclick = () => joinRoom();
 
 // ---------- pause and settings
+const SET_NUM = new Set(['sensMouse', 'sensTouch', 'fov']);
+const setLabel = (key, v) => key === 'fov' ? Math.round(v) + '°' : Math.round(v * 100) + '%';
 function syncSettingsUI() {
-  $('#setSens').value = settings.sens; $('#setFov').value = settings.fov; $('#setInvert').checked = settings.invertY;
-  $('#setShake').checked = settings.shake; $('#setBob').checked = settings.bob; $('#setSound').checked = settings.sound;
+  for (const el of document.querySelectorAll('[data-set]')) {
+    const key = el.dataset.set;
+    if (el.type === 'checkbox') el.checked = !!settings[key];
+    else el.value = settings[key];
+  }
+  for (const el of document.querySelectorAll('[data-sv]')) el.textContent = setLabel(el.dataset.sv, settings[el.dataset.sv]);
 }
-for (const [id, key, num] of [['setSens', 'sens', 1], ['setFov', 'fov', 1], ['setInvert', 'invertY', 0], ['setShake', 'shake', 0], ['setBob', 'bob', 0], ['setSound', 'sound', 0]]) {
-  $('#' + id).addEventListener('input', (e) => { settings[key] = num ? +e.target.value : e.target.checked; saveSettings(); setSound(settings.sound); });
+function bindSettings() {
+  for (const box of document.querySelectorAll('[data-settings]')) box.innerHTML = settingsFieldsHTML();
+  document.querySelectorAll('[data-set]').forEach((el) => {
+    el.addEventListener('input', () => {
+      const key = el.dataset.set;
+      settings[key] = SET_NUM.has(key) ? +el.value : el.checked;
+      if (key === 'sensMouse' || key === 'sensTouch') settings.sens = settings[key];
+      saveSettings(); setSound(settings.sound); syncSettingsUI();
+    });
+  });
+  syncSettingsUI();
 }
+bindSettings();
+let settingsBack = 'sMenu';
+function openSettings(back) {
+  settingsBack = back || (S ? 'sPause' : 'sMenu');
+  syncSettingsUI();
+  show('sSettings');
+}
+function closeSettings() { sfx.click(); if (settingsBack === 'sPause' && S) { syncSettingsUI(); show('sPause'); } else show('sMenu'); }
 function openPause() {
-  if (!S || S.phase === 'win' || S.phase === 'lose' || current()) return;
-  input.unlock(); input.reset();
+  if (!S || S.phase === 'win' || S.phase === 'lose' || S.phase === 'shop' || S.phase === 'lift' || current()) return;
+  input.state.enabled = false; input.unlock(); input.reset();
   syncSettingsUI();
   $('#pauseNote').textContent = S.role === 'solo' ? 'The game is paused.' : 'Online games keep going while this menu is open.';
   S.paused = S.role === 'solo';
@@ -104,10 +129,13 @@ function openPause() {
 }
 function resumeInput() { if (S) { S.paused = false; input.state.enabled = true; } }
 $('#pauseBtn').addEventListener('click', openPause);
-$('#helpBtn').addEventListener('click', () => { if (S) { input.unlock(); S.paused = S.role === 'solo'; } openHelp(); });
+$('#helpBtn').addEventListener('click', () => { if (S) { input.state.enabled = false; input.unlock(); S.paused = S.role === 'solo'; } openHelp(); });
 $('#resumeBtn').onclick = () => { sfx.click(); show(null); resumeInput(); };
 $('#pauseHelp').onclick = openHelp;
 $('#quitBtn').onclick = () => leaveGame('You left the game.');
+$('#mSettings').onclick = () => { sfx.click(); openSettings('sMenu'); };
+$('#setBack').onclick = closeSettings;
+$('#setDone').onclick = closeSettings;
 
 // =====================================================================
 // Game session
@@ -542,7 +570,7 @@ function onEvent(e) {
     case 'depart': sfx.ding(); break;
     case 'roar': popups.add(`${e.hp} to go!`, e.x, e.y + 2, e.z, 'bad big'); sfx.roar(); shake.add(0.5); particles.burst(e.x, e.y, e.z, 0xb5ffcf, 40, 6, 0.3, 0.8, 0); break;
     case 'summon': { const p = ghostPos(e.gid); if (p && nearMe(p.x, p.z)) sfx.boo(); break; }
-    case 'buy': sfx.buy(); break;
+    case 'buy': sfx.buy(); if (S) { S.justBought = e.item; shopKey = ''; setTimeout(() => { if (S) S.justBought = null; shopKey = ''; }, 900); } break;
     case 'left': toast(`${e.name} left the game`); break;
     case 'lift': sfx.ding(); break;
     case 'win': sfx.win(); break;
@@ -743,10 +771,11 @@ function phaseScreens(snap) {
   if (ph === S.phase && ph !== 'shop') return;
   const prev = S.phase; S.phase = ph;
   if (ph === 'play') {
-    if (['sLift', 'sShop', 'sResult'].includes(current())) { show(null); input.state.enabled = true; }
+    if (['sLift', 'sShop', 'sResult'].includes(current())) { show(null); $('#hud').hidden = false; input.state.enabled = true; }
     return;
   }
-  input.unlock(); setHum(false);
+  input.state.enabled = false; input.unlock(); input.reset(); setHum(false);
+  $('#hud').hidden = true; $('#toast').hidden = true;
   if (ph === 'lift') {
     const lf = snap.lf;
     show('sLift');
@@ -763,12 +792,14 @@ function renderShopScreen(snap) {
   const busy = performance.now() < (S.shopBusyUntil || 0);
   const humans = Object.values(snap.h).filter((h) => !h[HI.bot]);
   const ready = humans.filter((h) => h[HI.ready] === snap.n + 1).length;
-  $('#shopTimer').textContent = `Doors close in ${snap.shopT}s · ${ready}/${humans.length} ready`;
-  const key = JSON.stringify([snap.gold, snap.up, busy, S.readyFor, Object.values(snap.h).map((h) => h[HI.ready])]);
+  $('#shopTimer').textContent = `${snap.shopT}s left · ${ready}/${humans.length} ready`;
+  const key = JSON.stringify([snap.gold, snap.up, busy, S.readyFor, S.justBought, Object.values(snap.h).map((h) => h[HI.ready])]);
   if (key === shopKey) return; shopKey = key;
-  $('#shopBank').textContent = '$' + snap.gold;
+  const bank = $('#shopBank');
+  if (bank.textContent !== '$' + snap.gold) { bank.textContent = '$' + snap.gold; bank.classList.remove('flash'); void bank.offsetWidth; bank.classList.add('flash'); }
+  else bank.textContent = '$' + snap.gold;
   $('#shopNote').textContent = `Next: level ${snap.n + 1} of ${snap.tot}. Upgrades help the whole team.`;
-  renderShop($('#shopItems'), { gold: snap.gold, up: snap.up, busy, onBuy: (id) => { S.buySeq++; S.buyItem = id; S.shopBusyUntil = performance.now() + 400; sfx.click(); setTimeout(() => { shopKey = ''; }, 420); } });
+  renderShop($('#shopItems'), { gold: snap.gold, up: snap.up, busy, flash: S.justBought, onBuy: (id) => { S.buySeq++; S.buyItem = id; S.shopBusyUntil = performance.now() + 500; sfx.click(); setTimeout(() => { shopKey = ''; }, 520); } });
   $('#shopReadyText').textContent = S.readyFor === snap.n + 1 ? 'Waiting for friends…' : 'Next level';
   $('#shopReady').disabled = S.readyFor === snap.n + 1;
 }
@@ -809,6 +840,9 @@ if (QA) {
     lobbyCode: () => L && L.code,
     toElevator: () => { const e = S.floor.elevator; player.x = e.x; player.z = e.z; },
     toVan: () => { const e = S.floor.elevator; player.x = e.x; player.z = e.z; },
+    openShop: (gold) => { if (!S || !S.sim) return false; const sim = S.sim; if (gold != null) sim.gold = gold; sim.phase = 'shop'; sim.shopT = 45; return true; },
+    settings: () => ({ sensMouse: settings.sensMouse, sensTouch: settings.sensTouch, invertY: settings.invertY, fov: settings.fov }),
+
     toPad: () => { const t = guideTarget(S.snap); if (t) { player.x = t.x; player.z = t.z; } return t; },
     skipQuiet: () => { if (!S.sim) return false; const sim = S.sim; sim.levelT = Math.max(sim.levelT, sim.quiet); sim.spawnT = 0; return true; },
     spawnAll: () => { if (!S.sim) return 0; const sim = S.sim; sim.levelT = Math.max(sim.levelT, sim.quiet); let k = 0; sim.forceSpawn = true; while (sim.qi < sim.queue.length && k++ < 30) { sim.spawnT = 0; sim.stepRespawn(0.001); } sim.forceSpawn = false; return sim.ghosts.length; },

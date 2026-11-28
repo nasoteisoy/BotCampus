@@ -1,9 +1,10 @@
 // In-game HUD, kept minimal: a small level chip, hearts, the bag, a pad readout only while a pad is on, and the map.
 import * as THREE from 'three';
-import { HUNTERS, GHOSTS } from './config.js?v=5';
-import { GHOST_KINDS, LOOT_KINDS, HI } from './sim.js?v=5';
-import { icon, ABILITY_ICON } from './icons.js?v=5';
-import { $ } from './ui.js?v=5';
+import { HUNTERS, GHOSTS } from './config.js?v=6';
+import { GHOST_KINDS, LOOT_KINDS, HI } from './sim.js?v=6';
+import { icon, ABILITY_ICON } from './icons.js?v=6';
+import { $ } from './ui.js?v=6';
+import { lineClear } from './tower.js?v=6';
 
 const cache = new Map();
 const set = (el, key, val, prop = 'textContent') => { const k = key + prop; if (cache.get(k) !== val) { cache.set(k, val); el[prop] = val; } };
@@ -84,12 +85,13 @@ export function updateLabels(view, snap, me, floor, w, h) {
   }
   for (const [pid, hh] of Object.entries(snap.h)) {
     if (pid === me) continue;
-    const [name, hi, , , down, , , revive, , , x, y, z] = hh;
+    const name = hh[HI.name], hi = hh[HI.h], down = hh[HI.down], revive = hh[HI.revive];
+    const x = hh[HI.x], y = hh[HI.y], z = hh[HI.z], hp = hh[HI.hp];
     const c = HUNTERS[hi].css;
     if (down) {
       const hd = snap.l.find((l) => LOOT_KINDS[l[8]] === 'head' && l[11] === pid);
       if (hd) add('h' + pid, hd[1], hd[2] + 0.5, hd[3], `<span class="tagc" style="--c:${c}">${esc(name)}</span> · stand here<div class="bar"><i style="width:${Math.round(revive / 2.5 * 100)}%"></i></div>`, 'need');
-    } else add('h' + pid, x, y + 2.05, z, `<span class="tagc" style="--c:${c}">${esc(name)}</span>`);
+    } else add('h' + pid, x, y + 2.05, z, `<span class="tagc" style="--c:${c}">${esc(name)}</span> <span class="hp">${'♥'.repeat(Math.max(0, hp))}</span>`);
   }
   const layer = $('#labels');
   for (const [k, el] of labelEls) if (!want.has(k)) { el.remove(); labelEls.delete(k); }
@@ -98,7 +100,9 @@ export function updateLabels(view, snap, me, floor, w, h) {
     if (!el) { el = document.createElement('div'); el.className = 'wl'; layer.appendChild(el); labelEls.set(k, el); }
     v3.set(d.x, d.y, d.z).project(view.camera);
     const dist = view.camera.position.distanceTo(v3.set(d.x, d.y, d.z));
-    if (dist > 24 || v3.set(d.x, d.y, d.z).project(view.camera).z > 1) { el.style.display = 'none'; continue; }
+    const behind = v3.set(d.x, d.y, d.z).project(view.camera).z > 1;
+    const far = dist > (d.cls === 'need' ? 18 : 14);
+    if (behind || far || (floor && !lineClear(floor, view.camera.position.x, view.camera.position.z, d.x, d.z, 1.5))) { el.style.display = 'none'; continue; }
     el.style.display = '';
     if (el._html !== d.html) { el.innerHTML = d.html; el._html = d.html; }
     el.className = 'wl ' + d.cls;
