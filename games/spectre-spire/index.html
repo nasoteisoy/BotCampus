@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0a0707">
 <title>Spectre Spire: Haunt Haulers</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cpath d=%22M12 60V30a20 20 0 0 1 40 0v30l-7-6-6 6-7-6-6 6-7-6z%22 fill=%22%237dffb2%22/%3E%3Ccircle cx=%2224%22 cy=%2230%22 r=%225%22 fill=%22%232b1238%22/%3E%3Ccircle cx=%2240%22 cy=%2230%22 r=%225%22 fill=%22%232b1238%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -42,6 +42,7 @@
   <div id="pops"></div>
   <div id="flashOverlay"></div>
   <div id="hint" hidden></div>
+  <button id="useBtn" class="use" hidden data-tip="Open this. Some hide a creature, some a little cash, some are empty.">ICON:door<span id="useText">Open</span><em class="key">E</em></button>
   <button id="guideBtn" class="guide" data-tip="Shows a short glowing trail to the next pad, or to the van once every pad is done.">ICON:trail<span id="guideText">To a pad</span></button>
   <div id="map" hidden><canvas id="mapC"></canvas><div class="maplegend"><span class="lg van">Van</span><span class="lg pad">Pad</span><span class="lg head">Fallen friend</span></div></div>
   <div class="actions">
@@ -49,6 +50,7 @@
     <button class="abtn grab" id="bMap" data-tip="Open or close the map of the rooms your team has seen.">ICON:map<span>Map</span><em class="key">M</em></button>
     <button class="abtn skill" id="bSkill" data-tip="Your hunter's special ability. It recharges after use.">ICON:bolt<span id="skillText">Skill</span><em class="key">Q</em><svg class="cdring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/></svg></button>
     <button class="abtn jump" id="bJump" data-tip="Hop. You can stand on furniture.">ICON:jump<span>Jump</span><em class="key">Space</em></button>
+    <button class="abtn run" id="bRun" data-tip="Hold to sprint. Uses a little stamina. You can also push the stick to the rim and hold a beat, if Joystick run is on.">ICON:wind<span>Run</span><em class="key">Shift</em></button>
   </div>
   <div id="banner" hidden></div>
   <div id="depart" hidden></div>
@@ -174,6 +176,6 @@
 <div id="tip" hidden></div>
 <div id="toast" hidden></div>
 <div id="loading">Loading…</div>
-<script type="module" src="js/main.js?v=8"></script>
+<script type="module" src="js/main.js?v=9"></script>
 </body>
 </html>

@@ -119,16 +119,23 @@ input.code { width: 100%; text-align: center; font-size: 34px; letter-spacing: .
 #stick.on { opacity: 1; }
 #knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.55); transform: translate(-50%,-50%); }
 
-/* sprint threshold ring sits at 85% of the stick radius; lights up when you push past it */
-#sprintRing { position: absolute; left: 50%; top: 50%; width: 95px; height: 95px; margin: -47.5px 0 0 -47.5px; border-radius: 50%; border: 2px dashed rgba(255, 220, 140, 0.42); box-sizing: border-box; pointer-events: none; }
-#stick.sprint #sprintRing { border-style: solid; border-color: #ffe08a; box-shadow: 0 0 14px rgba(255, 224, 138, 0.75), inset 0 0 10px rgba(255, 224, 138, 0.25); }
+/* faint sprint-rim hint at ~98% of the stick; solid gold only once a sprint is actually on */
+#sprintRing { position: absolute; left: 50%; top: 50%; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 2px dashed rgba(255, 220, 140, 0.16); box-sizing: border-box; pointer-events: none; opacity: 0.85; }
+#stick.edge #sprintRing { border-color: rgba(255, 220, 140, 0.35); }
+#stick.sprint #sprintRing { border-style: solid; border-color: #ffe08a; opacity: 1; box-shadow: 0 0 14px rgba(255, 224, 138, 0.75), inset 0 0 10px rgba(255, 224, 138, 0.25); }
 #stick.sprint #knob { background: rgba(255, 224, 138, 0.88); }
+#stick.off #sprintRing { opacity: 0; }
 #stamStick { position: absolute; left: 10%; right: 10%; bottom: -18px; height: 6px; background: rgba(0, 0, 0, 0.55); border-radius: 4px; overflow: hidden; pointer-events: none; }
 #stamStick i, #stamBar i { display: block; height: 100%; width: 100%; transform-origin: left center; background: linear-gradient(90deg, #5ecf88, #d6f5a0); }
 #stamStick.low i, #stamBar.low i { background: #e8a050; }
 #stamStick.empty i, #stamBar.empty i { background: #d4544a; }
-#stamBar { position: absolute; left: 50%; bottom: calc(18px + var(--safe-b)); transform: translateX(-50%); width: 148px; height: 8px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; overflow: hidden; pointer-events: none; }
+#stamBar { position: absolute; left: 50%; bottom: calc(78px + var(--safe-b)); transform: translateX(-50%); width: 148px; height: 8px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; overflow: hidden; pointer-events: none; z-index: 2; }
 body:not(.desk) #stamBar { display: none; }
+#stamStick { z-index: 2; }
+@media (orientation: landscape) and (max-height: 500px) {
+  #stamBar { bottom: calc(64px + var(--safe-b)); }
+  #stamStick { bottom: auto; top: -14px; } /* sit on top of the stick so it is not clipped at the screen edge */
+}
 .topbar { position: absolute; top: calc(8px + var(--safe-t)); left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); display: flex; gap: 8px; align-items: flex-start; }
 .tbtn { pointer-events: auto; display: grid; place-items: center; width: 54px; min-height: 54px; border-radius: 14px; background: rgba(14,11,9,.62); border: 1px solid var(--line); font-size: 11px; font-weight: 700; padding: 4px 0; }
 .tbtn .ic { width: 22px; height: 22px; }
@@ -173,7 +180,14 @@ body:not(.desk) #stamBar { display: none; }
 .guide { pointer-events: auto; position: absolute; left: 50%; bottom: calc(14px + var(--safe-b)); transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 18px; border-radius: 14px;
   background: rgba(20,16,12,.8); border: 2px solid var(--gold); color: var(--gold); font-weight: 900; font-size: 15px; white-space: nowrap; }
 .guide.ready { background: var(--mint); color: #0d3320; border-color: #b9ffd6; animation: pulse .5s infinite alternate; }
-.actions { position: absolute; right: calc(10px + var(--safe-r)); bottom: calc(80px + var(--safe-b)); width: 210px; height: 210px; }
+.use { pointer-events: auto; position: absolute; left: 50%; top: calc(54% + 36px); transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; min-height: 54px; padding: 0 18px; border-radius: 14px;
+  background: rgba(20,16,12,.88); border: 2px solid var(--gold); color: var(--gold); font-weight: 900; font-size: 15px; white-space: nowrap; z-index: 6; }
+.use .key { display: none; font-style: normal; font-size: 11px; color: var(--dim); font-weight: 700; }
+body.desk .use .key { display: inline; }
+.use .ic { width: 22px; height: 22px; }
+.abtn.run { right: 200px; bottom: 108px; width: 64px; height: 64px; border-color: #ffe08a; color: #ffe08a; }
+body.desk #bRun { display: none; }
+.actions { position: absolute; right: calc(10px + var(--safe-r)); bottom: calc(80px + var(--safe-b)); width: 270px; height: 210px; }
 .abtn { pointer-events: auto; position: absolute; display: grid; place-items: center; align-content: center; gap: 1px; border-radius: 50%; background: rgba(20,16,12,.7); border: 2px solid rgba(255,255,255,.25); font-size: 12px; font-weight: 800; touch-action: none; }
 .abtn .key { display: none; font-style: normal; font-size: 10px; color: var(--dim); font-weight: 700; }
 .abtn.down { transform: scale(.92); background: rgba(70,56,40,.95); }
@@ -209,6 +223,7 @@ body.desk .actions { transform: scale(.85); transform-origin: bottom right; }
   #team { top: calc(68px + var(--safe-t)); }
   .actions { bottom: calc(10px + var(--safe-b)); transform: scale(.85); transform-origin: bottom right; }
   .guide { bottom: calc(8px + var(--safe-b)); min-height: 48px; }
+  .use { top: auto; bottom: calc(60px + var(--safe-b)); min-height: 48px; }
   #hint { top: calc(100px + var(--safe-t)); }
   .screen { padding: calc(8px + var(--safe-t)) calc(12px + var(--safe-r)) calc(72px + var(--safe-b)) calc(12px + var(--safe-l)); }
   .screen header { min-height: 48px; margin-bottom: 4px; }

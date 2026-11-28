@@ -1,16 +1,16 @@
 // Spectre Spire: Haunt Haulers. Boot, menus, online rooms, the game loop and juice.
 import * as THREE from 'three';
-import { HUNTERS, T, TOWER_SIZES, GHOSTS } from './config.js?v=8';
-import { Sim, GHOST_KINDS, LOOT_KINDS, HI, aimVector } from './sim.js?v=8';
-import { buildFloor, flowField, flowDir } from './tower.js?v=8';
-import { View } from './world3d.js?v=8';
-import { createInput } from './input.js?v=8';
-import { createParticles, createPopups, createShake } from './fx.js?v=8';
-import { initAudio, sfx, setHum, setSound, startAmbience, stopAmbience, setDanger, setGhostNear } from './audio.js?v=8';
-import { LocalPlayer } from './player.js?v=8';
-import * as net from './net.js?v=8';
-import { $, show, current, hydrateIcons, toast, initTips, renderHunters, renderShop, helpHTML, settingsFieldsHTML } from './ui.js?v=8';
-import { resetHud, updateTopBar, updateAim, aimText, updateLabels, esc, drawMap } from './hud.js?v=8';
+import { HUNTERS, T, TOWER_SIZES, GHOSTS } from './config.js?v=9';
+import { Sim, GHOST_KINDS, LOOT_KINDS, HI, aimVector } from './sim.js?v=9';
+import { buildFloor, flowField, flowDir, openFront } from './tower.js?v=9';
+import { View } from './world3d.js?v=9';
+import { createInput } from './input.js?v=9';
+import { createParticles, createPopups, createShake } from './fx.js?v=9';
+import { initAudio, sfx, setHum, setSound, startAmbience, stopAmbience, setDanger, setGhostNear } from './audio.js?v=9';
+import { LocalPlayer } from './player.js?v=9';
+import * as net from './net.js?v=9';
+import { $, show, current, hydrateIcons, toast, initTips, renderHunters, renderShop, helpHTML, settingsFieldsHTML } from './ui.js?v=9';
+import { resetHud, updateTopBar, updateAim, aimText, updateLabels, esc, drawMap } from './hud.js?v=9';
 
 const QA = new URLSearchParams(location.search).has('qa');
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -18,7 +18,7 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 
 // ---------- settings (saved on this device)
 const SKEY = 'spectreSpire:settings';
-const settings = { sens: 1, sensMouse: 1, sensTouch: 1, fov: 75, invertY: false, shake: true, bob: true, sound: true, name: '', hunter: 0, tower: 4, bots: 3 };
+const settings = { sens: 1, sensMouse: 1, sensTouch: 1, fov: 75, invertY: false, shake: true, bob: true, sound: true, joyRun: true, name: '', hunter: 0, tower: 4, bots: 3 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) { /* fresh settings */ }
 if (!TOWER_SIZES.includes(settings.tower)) settings.tower = TOWER_SIZES[0];
 const clamp = (v, lo, hi, fallback) => { v = +v; return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback; };
@@ -74,6 +74,7 @@ function cueGhosts(snap, dt) {
 
 if (settings.sensMouse == null) settings.sensMouse = settings.sens ?? 1;
 if (settings.sensTouch == null) settings.sensTouch = settings.sens ?? 1;
+if (settings.joyRun == null) settings.joyRun = true;
 settings.sensMouse = clamp(settings.sensMouse, 0.2, 2.5, 1);
 settings.sensTouch = clamp(settings.sensTouch, 0.2, 4, 1);
 settings.fov = clamp(settings.fov, 60, 110, 75);
@@ -90,7 +91,7 @@ const shake = createShake();
 const player = new LocalPlayer();
 const input = createInput({
   canvas: $('#view'), stickZone: $('#stickZone'), lookZone: $('#lookZone'), stickEl: $('#stick'), knobEl: $('#knob'),
-  buttons: { suck: $('#bSuck'), grab: $('#bMap'), skill: $('#bSkill'), jump: $('#bJump'), guide: $('#guideBtn') },
+  buttons: { suck: $('#bSuck'), grab: $('#bMap'), skill: $('#bSkill'), jump: $('#bJump'), guide: $('#guideBtn'), run: $('#bRun'), use: $('#useBtn') },
   onPause: () => openPause(), settings,
 });
 const fine = matchMedia('(pointer: fine)').matches && !('ontouchstart' in window);
@@ -201,7 +202,7 @@ let S = null;
 
 function newSession(role, extra) {
   return { role, me: MY_ID, phase: 'play', paused: false, snap: null, buf: [], floorKey: '', floor: null, lastEid: -1, eidPrimed: false,
-    want: -1, wantT: 0, abSeq: 0, buySeq: 0, buyItem: null, readyFor: 0, sendT: 0, lastSnapAt: performance.now(), stopFns: [],     revealShown: false, hint: null, hintT: 0, startedAt: performance.now(), ...extra };
+    want: -1, wantT: 0, abSeq: 0, buySeq: 0, buyItem: null, useSeq: 0, useId: -1, readyFor: 0, sendT: 0, lastSnapAt: performance.now(), stopFns: [],     revealShown: false, hint: null, hintT: 0, startedAt: performance.now(), ...extra };
 }
 
 function startSolo() {
@@ -397,7 +398,7 @@ function attachHostNet(sess, code) {
 function attachGuestNet(sess, code) {
   sess.stopFns.push(net.listen(code, 's', (s) => {
     if (!S || S !== sess || !s || !s.h) return;
-    for (const k of ['g', 'l', 'c', 'w', 'e']) if (!Array.isArray(s[k])) s[k] = s[k] ? Object.values(s[k]) : []; // the database drops empty lists
+    for (const k of ['g', 'l', 'c', 'w', 'e', 'op']) if (!Array.isArray(s[k])) s[k] = s[k] ? Object.values(s[k]) : []; // the database drops empty lists
     sess.buf.push({ at: performance.now(), s }); if (sess.buf.length > 12) sess.buf.shift();
     sess.lastSnapAt = performance.now();
   }));
@@ -559,7 +560,7 @@ function interpSnap(sess) {
 // what this player sends: position, look and button state
 function myInput() {
   return { x: r2(player.x), y: r2(player.y), z: r2(player.z), yw: r3(player.yaw), pt: r3(player.pitch), s: S.suckOn ? 1 : 0, g: S.want,
-    ab: S.abSeq, bs: S.buySeq, bi: S.buyItem, rd: S.readyFor, t: Date.now() };
+    ab: S.abSeq, bs: S.buySeq, bi: S.buyItem, rd: S.readyFor, us: S.useSeq, ui: S.useId, t: Date.now() };
 }
 
 // ---------- floor changes
@@ -576,7 +577,8 @@ function enterFloor(snap) {
   view.setGun(HUNTERS[mine ? mine[HI.h] : settings.hunter].color); view.gun.visible = true;
   S.want = -1; S.revealShown = false; S.hint = null; $('#hint').hidden = true;
   popups.clear(); particles.clear(); resetHud();
-  S.stamina = 1; S.stamWait = 0; S.sprintOn = false; S.sprintFovKick = 0;
+  S.stamina = 1; S.stamWait = 0; S.sprintOn = false; S.sprintFovKick = 0; S.sprintHold = 0;
+  const ub = document.getElementById('useBtn'); if (ub) ub.hidden = true;
   // one quiet line at the start of a level, nothing else
   banner(`Level ${snap.n} · ${S.floor.themeName}`, snap.n === 1 ? 'It is quiet. Head in, find creatures, cash them in at a pad.' : `Quota $${S.floor.quota}`, 4200);
   startAmbience(S.floor.type);
@@ -630,6 +632,14 @@ function onEvent(e) {
     case 'summon': { const p = ghostPos(e.gid); if (p && nearMe(p.x, p.z)) sfx.boo(); break; }
     case 'buy': sfx.buy(); if (S) { S.justBought = e.item; shopKey = ''; setTimeout(() => { if (S) S.justBought = null; shopKey = ''; }, 900); } break;
     case 'left': toast(`${e.name} left the game`); break;
+    case 'open': if (nearMe(e.x, e.z, 10)) sfx.creak(); break;
+    case 'shut': if (nearMe(e.x, e.z, 10)) sfx.creak(); break;
+    case 'find': popups.add(`+$` + e.v, e.x, (e.y || 1) + 0.5, e.z, 'mint', 1.4); if (nearMe(e.x, e.z, 12)) { sfx.coin(); } break;
+    case 'pop': {
+      particles.burst(e.x, e.y + 0.3, e.z, 0xb98cff, 28, 3.2, 0.2, 0.7, 1);
+      if (nearMe(e.x, e.z, 12)) { sfx.pop(); sfx.boo(); shake.add(0.25); }
+      break;
+    }
     case 'lift': sfx.ding(); break;
     case 'win': sfx.win(); break;
     case 'lose': sfx.lose(); break;
@@ -645,6 +655,37 @@ function flash(kind) {
 }
 
 // ---------- what am I aiming at?
+
+const OPEN_NAME = { wardrobe: 'closet', closet: 'closet', dresser: 'drawers', fridge: 'fridge', counter: 'cabinet', chest: 'chest', locker: 'locker', crates: 'crate' };
+function findUse(snap) {
+  const list = (S.floor && S.floor.opens) || [];
+  if (!list.length) return null;
+  const a = aimVector(player.yaw, player.pitch);
+  let best = null, bs = 1e9;
+  for (const o of list) {
+    const fr = openFront(o, 0.45);
+    const dx = fr.x - player.x, dz = fr.z - player.z, d = Math.hypot(dx, dz);
+    if (d > T.useRange) continue;
+    const facing = (-Math.sin(player.yaw) * dx + -Math.cos(player.yaw) * dz) / (d || 1);
+    if (facing < 0.25) continue;
+    const sc = d - facing;
+    if (sc < bs) {
+      const row = (snap.op || []).find((r) => r[0] === o.id);
+      const open = !!(row && row[1]);
+      bs = sc; best = { id: o.id, kind: o.kind, name: OPEN_NAME[o.kind] || o.kind, open, hide: o.hide };
+    }
+  }
+  return best;
+}
+function syncUseBtn(target) {
+  const btn = document.getElementById('useBtn');
+  if (!btn) return;
+  if (!target) { btn.hidden = true; return; }
+  btn.hidden = false;
+  const label = document.getElementById('useText');
+  if (label) label.textContent = target.open ? 'Close' : 'Open';
+}
+
 function findAim(snap) {
   const eye = { x: player.x, y: player.y + T.eye, z: player.z }, a = aimVector(player.yaw, player.pitch);
   let best = null, bestScore = 1e9;
@@ -710,6 +751,12 @@ function frame(now) {
   // 4. local player
   const inp = playing && input.state.enabled ? input.sample() : (input.sample(), { mx: 0, my: 0, lookDx: 0, lookDy: 0, suck: false });
   if (playing) {
+    const useTarget = findUse(snap);
+    syncUseBtn(useTarget);
+    if (inp.use) {
+      if (useTarget) { S.useSeq++; S.useId = useTarget.id; }
+      else { S.mapOpen = !S.mapOpen; $('#map').hidden = !S.mapOpen; sfx.click(); }
+    }
     if (inp.grab) { S.mapOpen = !S.mapOpen; $('#map').hidden = !S.mapOpen; sfx.click(); }
     if (inp.skill) {
       if (down) { /* nothing while down */ }
@@ -724,7 +771,14 @@ function frame(now) {
   // sprint: stick past 85% of the ring, or Shift on a computer. a few seconds of stamina, then walk until it partly refills.
   if (S.stamina == null) { S.stamina = 1; S.stamWait = 0; S.sprintOn = false; S.sprintFovKick = 0; }
   const moving = Math.abs(inp.mx) + Math.abs(inp.my) > 0.2;
-  const wantSprint = playing && !down && player.onGround && inp.sprint && moving;
+  const mag = inp.stickMag || 0;
+  if (settings.joyRun && mag >= T.sprintOver) S.sprintHold = Math.max(S.sprintHold || 0, T.sprintHold);
+  else if (settings.joyRun && mag >= T.sprintEdge) S.sprintHold = (S.sprintHold || 0) + dt;
+  else S.sprintHold = 0;
+  const stickSprint = settings.joyRun && (S.sprintHold || 0) >= T.sprintHold;
+  const wantSprint = playing && !down && player.onGround && moving && (stickSprint || inp.runBtn);
+  document.getElementById('stick')?.classList.toggle('sprint', !!(stickSprint && moving && settings.joyRun));
+  document.getElementById('stick')?.classList.toggle('off', !settings.joyRun);
   const canStart = S.stamina > T.stamRestart;
   S.sprintOn = !!(wantSprint && (S.sprintOn ? S.stamina > 0 : canStart));
   if (S.sprintOn) {
@@ -918,7 +972,24 @@ if (QA) {
     toElevator: () => { const e = S.floor.elevator; player.x = e.x; player.z = e.z; },
     toVan: () => { const e = S.floor.elevator; player.x = e.x; player.z = e.z; },
     openShop: (gold) => { if (!S || !S.sim) return false; const sim = S.sim; if (gold != null) sim.gold = gold; sim.phase = 'shop'; sim.shopT = 45; return true; },
-    settings: () => ({ sensMouse: settings.sensMouse, sensTouch: settings.sensTouch, invertY: settings.invertY, fov: settings.fov }),
+    settings: () => ({ sensMouse: settings.sensMouse, sensTouch: settings.sensTouch, invertY: settings.invertY, fov: settings.fov, joyRun: settings.joyRun }),
+    setJoyRun: (on) => { settings.joyRun = !!on; saveSettings(); syncSettingsUI(); return settings.joyRun; },
+    opens: () => ((S.floor && S.floor.opens) || []).map((o) => {
+      const st = S.sim && S.sim.opens && S.sim.opens.get(o.id);
+      const row = ((S.snap && S.snap.op) || []).find((r) => r[0] === o.id);
+      return { id: o.id, kind: o.kind, hide: o.hide, ghostKind: o.ghostKind, bonus: o.bonus, x: o.x, z: o.z, rot: o.rot, w: o.w, d: o.d, h: o.h, start: o.start, dist: o.dist, open: !!(st ? st.open : row && row[1]), popped: !!(st ? st.popped : row && row[2]) };
+    }),
+    gotoOpen: (hide = 'ghost') => {
+      const list = (S.floor && S.floor.opens) || [];
+      const o = list.find((x) => x.hide === hide) || list.find((x) => x.hide === 'ghost') || list[0];
+      if (!o) return null;
+      const fr = openFront(o, 1.15);
+      window.__ss.walkTo(fr.x, fr.z);
+      window.__ss.look(Math.atan2(-(o.x - fr.x), -(o.z - fr.z)), -0.12);
+      return { id: o.id, kind: o.kind, hide: o.hide, ghostKind: o.ghostKind, front: fr };
+    },
+    useOpen: (id) => { S.useSeq++; S.useId = id; return S.useId; },
+
     setFov: (v) => { settings.fov = clamp(v, 60, 110, 75); saveSettings(); syncSettingsUI(); return settings.fov; },
     stam: () => ({ stamina: S.stamina, sprintOn: S.sprintOn, fov: view.camera.fov, want: viewFov() }),
     streams: () => particles.streamCount(),

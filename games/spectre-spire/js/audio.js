@@ -50,7 +50,10 @@ export const sfx = {
   win: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => tone('triangle', f, 0, 0.3, 0.18, i * 0.12)); },
   lose: () => { [392, 349, 311, 262].forEach((f, i) => tone('triangle', f, 0, 0.35, 0.18, i * 0.2)); },
   jump: () => tone('sine', 300, 600, 0.12, 0.08),
+  creak: () => { noise(0.28, 280, 1.4, 0.16, 'lowpass'); tone('triangle', 180, 90, 0.22, 0.06); },
+  pop: () => { tone('sine', 420, 180, 0.35, 0.14); noise(0.25, 500, 1, 0.12, 'lowpass'); },
 };
+
 
 // continuous vacuum hum while sucking; pitch rises with pull strength
 export function setHum(on, strength = 0) {

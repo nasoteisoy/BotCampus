@@ -246,3 +246,33 @@ export function makeBeamCone(color = 0xfff3c0) {
   const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   return new THREE.Mesh(g, m);
 }
+
+
+// moving doors, drawers and lids for closets and cabinets. Body stays in the static floor mesh.
+export function makeOpenable(def) {
+  const root = new THREE.Group();
+  root.position.set(def.x, 0, def.z);
+  root.rotation.y = (def.rot & 3) * Math.PI / 2;
+  const pivots = [];
+  for (const d of def.doors || []) {
+    const p = new THREE.Group();
+    p.position.set(d.hx, d.hy, d.hz);
+    p.userData.z0 = d.hz;
+    const col = d.color;
+    const panel = new THREE.Mesh(BOX(), new THREE.MeshLambertMaterial({ color: col, flatShading: true }));
+    panel.position.set(d.ox || 0, d.oy || 0, d.oz || 0);
+    panel.scale.set(d.sx, d.sy, d.sz);
+    p.add(panel);
+    if (d.handle) {
+      const h = d.handle;
+      const kn = new THREE.Mesh(BOX(), new THREE.MeshLambertMaterial({ color: h.color, flatShading: true, emissive: h.color, emissiveIntensity: 0.12 }));
+      kn.position.set(h.x, h.y, h.z);
+      kn.scale.set(h.sx, h.sy, h.sz);
+      p.add(kn);
+    }
+    root.add(p);
+    pivots.push({ g: p, typ: d.typ || 'swing', swing: d.swing || 0, slide: d.slide || 0 });
+  }
+  root.userData = { pivots, def };
+  return root;
+}

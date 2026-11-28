@@ -2,11 +2,11 @@
 // finished with a film pass (grain, vignette, slight colour fringing, soft bloom). Everything that
 // moves is drawn from snapshots.
 import * as THREE from 'three';
-import { HUNTERS, GHOSTS, T } from './config.js?v=8';
-import { GHOST_KINDS, LOOT_KINDS } from './sim.js?v=8';
-import { makeHunter, makeGhost, makeHead, makeViewGun, makeBeamCone } from './models.js?v=8';
-import { hunterAnim, animateHunter, kickHunter, creatureAnim, animateCreature } from './anim.js?v=8';
-import { flowField, flowDir } from './tower.js?v=8';
+import { HUNTERS, GHOSTS, T } from './config.js?v=9';
+import { GHOST_KINDS, LOOT_KINDS } from './sim.js?v=9';
+import { makeHunter, makeGhost, makeHead, makeViewGun, makeBeamCone, makeOpenable } from './models.js?v=9';
+import { hunterAnim, animateHunter, kickHunter, creatureAnim, animateCreature } from './anim.js?v=9';
+import { flowField, flowDir } from './tower.js?v=9';
 
 const RED = new THREE.Color(0xff3020), WHITE = new THREE.Color(0xffffff);
 const PAD_COL = { idle: 0x2e4a40, active: 0x3fcf8a, extracting: 0xe0b040, done: 0x1c2a24 };
@@ -100,7 +100,7 @@ export class View {
     this._toG = new THREE.Vector3();
     this.gun = null;
     this.static = null;
-    this.ghosts = new Map(); this.loot = new Map(); this.hunters = new Map(); this.pads = []; this.wards = [];
+    this.ghosts = new Map(); this.loot = new Map(); this.hunters = new Map(); this.pads = []; this.wards = []; this.opens = new Map();
     this.tmp = new THREE.Vector3();
     this.path = null; this.pathT = 0;
     this.hurt = 0;
@@ -170,6 +170,11 @@ export class View {
     this.scene.add(this.glows);
     // lamps that can light up (a few nearest get real lights each frame); some flicker
     this.lamps = floor.lamps.map((l, i) => ({ ...l, seed: i * 1.37, on: 1 }));
+    for (const o of (floor.opens || [])) {
+      const mesh = makeOpenable(o);
+      this.scene.add(mesh);
+      this.opens.set(o.id, { mesh, def: o, t: 0 });
+    }
     // containment pads: glowing top, a console monitor and a ceiling vent that drops to extract
     for (const p of floor.pads) {
       const grp = new THREE.Group(); grp.position.set(p.x, 0, p.z);
@@ -198,15 +203,32 @@ export class View {
     const rm = (o) => { if (o) { this.scene.remove(o); } };
     rm(this.static); rm(this.glows);
     if (this.static) { this.static.geometry.dispose(); }
-    for (const m of [this.ghosts, this.loot]) { for (const v of m.values()) rm(v.mesh); m.clear(); }
+    for (const m of [this.ghosts, this.loot, this.opens]) { for (const v of m.values()) rm(v.mesh); m.clear(); }
     for (const p of this.pads) rm(p.grp); this.pads = [];
     this.wards.forEach((w) => rm(w)); this.wards = [];
     if (this.path) { rm(this.path); this.path = null; }
   }
 
+
+  syncOpens(snap, dt) {
+    const rows = new Map((snap.op || []).map((r) => [r[0], r]));
+    for (const [id, o] of this.opens) {
+      const row = rows.get(id);
+      const want = row ? row[1] : 0;
+      o.t += ((want ? 1 : 0) - o.t) * Math.min(1, dt * 6);
+      const k = o.t * o.t * (3 - 2 * o.t);
+      for (const p of o.mesh.userData.pivots) {
+        if (p.typ === 'slide') p.g.position.z = (p.g.userData.z0) + p.slide * k;
+        else if (p.typ === 'lid') p.g.rotation.x = p.swing * k;
+        else p.g.rotation.y = p.swing * k;
+      }
+    }
+  }
+
   // ---------- dynamic things from a (possibly interpolated) snapshot
   sync(snap, me, dt, t, opts = {}) {
     const reveal = snap.rv > 0;
+    this.syncOpens(snap, dt);
     const seen = new Set();
     for (const g of snap.g) {
       const [id, ki, x, y, z, face, st, cap, hp, acc] = g;

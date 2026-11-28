@@ -1,8 +1,8 @@
 // Builds one level (a whole haunted building) from a seed: outline, rooms, doors, walls, furniture, lamps,
 // containment pads, sleeping creatures, the van bay, colliders and a walk grid. Pure data, so host and guests match exactly.
-import { makeRng, hashSeed } from './rng.js?v=8';
-import { T, GHOSTS, LEVEL_THEMES, THEME_ORDER, padsFor, quotaCurve } from './config.js?v=8';
-import { FURNITURE, THEMES } from './furniture.js?v=8';
+import { makeRng, hashSeed } from './rng.js?v=9';
+import { T, GHOSTS, LEVEL_THEMES, THEME_ORDER, padsFor, quotaCurve } from './config.js?v=9';
+import { FURNITURE, THEMES } from './furniture.js?v=9';
 
 
 // Level shapes grow over a run; every level is a different building (shape, size, theme, palette).
@@ -128,6 +128,8 @@ export function buildFloor({ runSeed, n, players = 1, tower = 0 }) {
 
   // ---- furniture (darkened toward the theme)
   const occupied = [];
+  const opens = [];
+  let oid = 0;
   const free = (minx, maxx, minz, maxz) => occupied.every((o) => maxx < o.minx || minx > o.maxx || maxz < o.minz || minz > o.maxz);
   const place = (room, name, side, u) => {
     const f = FURNITURE[name](r);
@@ -143,6 +145,9 @@ export function buildFloor({ runSeed, n, players = 1, tower = 0 }) {
     for (const [x, y, z, sx, sy, sz, col] of f.parts) { const [ox, oz] = tf(x, z); box(wx + ox, y, wz + oz, rot % 2 ? sz : sx, sy, rot % 2 ? sx : sz, grime(col, TH.wainscot)); }
     solids.push({ minx: wx - fw / 2, maxx: wx + fw / 2, miny: 0, maxy: f.h, minz: wz - fd / 2, maxz: wz + fd / 2, top: f.top || f.h });
     if (f.glow) { const [gx, gz] = tf(f.glow[0], f.glow[2]); glows.push({ x: wx + gx, y: f.glow[1], z: wz + gz }); if (r.chance(0.3)) lamps.push({ x: wx + gx, y: f.glow[1], z: wz + gz, c: TH.lamp, i: 1.4, d: 4, flick: r.chance(0.3) ? 1 : 0 }); }
+    if (f.doors && f.doors.length) {
+      opens.push({ id: oid++, kind: f.openable || name, x: wx, z: wz, y: 0, rot, w: f.w, d: f.d, h: f.h, doors: f.doors, room: room.id, start: !!room.start, dist: room.d ?? 0, hide: 'empty', bonus: 0, ghostKind: null });
+    }
     return { wx, wz, fw, fd };
   };
   // room distance (in doors) from the van room, for pads and spawns
@@ -193,6 +198,24 @@ export function buildFloor({ runSeed, n, players = 1, tower = 0 }) {
       box(lx, H - 0.05, lz, 0.5, 0.06, 0.5, 0x1a1612);
       glows.push({ x: lx, y: H - 0.14, z: lz });
       lamps.push({ x: lx, y: H - 0.3, z: lz, c: TH.lamp, i: room.start ? 2.4 : 2.2, d: S * 0.75, flick: !room.start && r.chance(0.45) ? 1 : 0 });
+    }
+  }
+
+  // what's inside each closet/drawer: decided from the seed so every client agrees. no jumpscares in the van room.
+  {
+    const hr = makeRng(hashSeed(seed, 'opens', n));
+    const far = hr.shuffle(opens.filter((o) => !o.start && o.dist >= 2));
+    let left = Math.min(4, 1 + n);
+    for (const o of far) {
+      if (left > 0 && hr.chance(0.55)) {
+        o.hide = 'ghost';
+        o.ghostKind = hr.pick(n >= 3 ? ['wisp', 'puff', 'puff', 'imp'] : ['wisp', 'wisp', 'puff']);
+        left--;
+      } else if (hr.chance(0.35)) { o.hide = 'bonus'; o.bonus = hr.pick([10, 15, 15, 20, 25]); }
+    }
+    for (const o of opens) {
+      if (o.hide !== 'empty' || o.start) continue;
+      if (o.dist < 2 && hr.chance(0.4)) { o.hide = 'bonus'; o.bonus = hr.pick([10, 15]); }
     }
   }
 
@@ -252,7 +275,7 @@ export function buildFloor({ runSeed, n, players = 1, tower = 0 }) {
 
   return { seed, n, type: themeKey, theme: themeKey, themeName: TH.name, pal: TH, cols, rows, S, worldW, worldD, cells: [...cells],
     cab: { x: cabX, z0: cabZ0, w: cabW, d: cabD, vanZ0 }, boxes, solids, glows, lamps, rooms, elevator, grid,
-    loot: [], ghosts, cages: [], denKinds: [], pads, spawns, quota, isFinal, bountyTotal: total, links: [...links] };
+    loot: [], ghosts, cages: [], denKinds: [], pads, spawns, quota, isFinal, bountyTotal: total, links: [...links], opens };
 }
 
 // ---- shared collision helpers
@@ -334,6 +357,15 @@ export function flowField(floor, gxw, gzw) {
 }
 
 // direction to walk from (x,z) following a flow field; null when unreachable
+
+// world point just in front of an openable, and the outward face normal
+export function openFront(o, extra = 0.7) {
+  const [fx, fz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][o.rot & 3];
+  // d is the local front-to-back size; rot just aims that axis via fx,fz
+  const depth = o.d / 2;
+  return { x: o.x + fx * (depth + extra), z: o.z + fz * (depth + extra), y: Math.min(1.4, o.h * 0.55), fx, fz };
+}
+
 export function flowDir(floor, dist, x, z) {
   const { gx, gz, cell } = floor.grid;
   const i = Math.floor(x / cell), j = Math.floor(z / cell);

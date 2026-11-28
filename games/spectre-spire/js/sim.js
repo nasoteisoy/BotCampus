@@ -3,9 +3,9 @@
 // Pacing: creatures start asleep and hidden; they wake when you get close or when the level's idle timer runs out,
 // and the longer you stay the more dangerous it gets. After the last pad, everything wakes: run back to the van.
 // Runs on the host's browser (or alone in solo). Guests only send their pose and button presses.
-import { HUNTERS, GHOSTS, LOOT, SHOP, T, shopPrice, idleTimeFor, quietFor } from './config.js?v=8';
-import { buildFloor, collideCircle, lineClear, inElevator, flowField, flowDir } from './tower.js?v=8';
-import { makeRng, hashSeed } from './rng.js?v=8';
+import { HUNTERS, GHOSTS, LOOT, SHOP, T, shopPrice, idleTimeFor, quietFor } from './config.js?v=9';
+import { buildFloor, collideCircle, lineClear, inElevator, flowField, flowDir, openFront } from './tower.js?v=9';
+import { makeRng, hashSeed } from './rng.js?v=9';
 
 export const GHOST_KINDS = Object.keys(GHOSTS);
 export const LOOT_KINDS = Object.keys(LOOT);
@@ -39,7 +39,7 @@ export class Sim {
   newHunter(p, i) {
     return { pid: p.pid, name: p.name, h: p.h, ctrl: p.ctrl, slot: i, x: 0, y: 0, z: 0, yaw: 0, pitch: 0,
       suck: false, want: -1, hold: -1, hp: T.maxHearts, down: false, revive: 0, cd: 0, turbo: 0, dash: 0, inv: 0,
-      abSeq: 0, lastAb: 0, buySeq: 0, lastBuy: 0, ready: 0, bot: p.ctrl === 'bot' ? { think: 0, goal: null } : null,
+      abSeq: 0, lastAb: 0, buySeq: 0, lastBuy: 0, useSeq: 0, ready: 0, bot: p.ctrl === 'bot' ? { think: 0, goal: null } : null,
       stats: { caught: 0, hauled: 0, broken: 0, escaped: 0 }, head: -1 };
   }
 
@@ -80,6 +80,7 @@ export class Sim {
     this.pads = f.pads.map((p) => ({ ...p, state: 'idle', got: 0, t: 0 }));
     this.cages = [];
     this.wards = [];
+    this.opens = new Map((f.opens || []).map((o) => [o.id, { id: o.id, open: 0, popped: 0, looted: 0 }]));
     let i = 0;
     for (const h of this.hunters.values()) {
       const s = f.spawns[i++ % f.spawns.length];
@@ -121,6 +122,7 @@ export class Sim {
     if (inp.ab > h.abSeq) h.abSeq = inp.ab;
     if (inp.bs > h.buySeq) { h.buySeq = inp.bs; h.buyItem = inp.bi; }
     if (inp.rd !== undefined) h.ready = inp.rd;
+    if (inp.us > (h.useSeq || 0)) { h.useSeq = inp.us; this.tryOpen(h, inp.ui); }
   }
   addHunter(p) { if (!this.hunters.has(p.pid)) { const h = this.newHunter(p, this.hunters.size); const s = this.floor.spawns[h.slot % 6]; h.x = s.x; h.z = s.z; this.hunters.set(p.pid, h); } }
   removeHunter(pid) {
@@ -128,6 +130,64 @@ export class Sim {
     for (const l of this.loot) l.holders = l.holders.filter((x) => x !== pid);
     this.hunters.delete(pid);
     this.emit({ k: 'left', name: h.name });
+  }
+
+
+  tryOpen(h, id) {
+    if (!h || h.down || id == null || id < 0) return;
+    const def = (this.floor.opens || []).find((o) => o.id === id);
+    const st = this.opens.get(id);
+    if (!def || !st) return;
+    const fr = openFront(def, 0.55);
+    if (Math.hypot(h.x - fr.x, h.z - fr.z) > T.useRange + 0.6) return;
+    if (st.open) {
+      // already open: close only if nothing is waiting to jump out
+      if (!st.popped && def.hide === 'ghost' && this.levelT < this.quiet) return;
+      if (!st.popped && def.hide === 'ghost') { this.popOpen(h, def, st); return; }
+      st.open = 0;
+      this.emit({ k: 'shut', id, x: def.x, z: def.z });
+      return;
+    }
+    st.open = 1;
+    this.popOpen(h, def, st);
+  }
+
+  popOpen(h, def, st) {
+    const fr = openFront(def, def.hide === 'ghost' ? 0.9 : 0.55);
+    if (def.hide === 'ghost' && !st.popped) {
+      if (this.levelT < this.quiet) {
+        this.emit({ k: 'open', id: def.id, hide: 'wait', x: def.x, y: fr.y, z: def.z });
+        return;
+      }
+      st.popped = 1;
+      const kind = def.ghostKind || 'puff';
+      const g = this.newGhost(kind, fr.x, fr.z, this.nextGhostId++);
+      g.y = def.kind === 'chest' || def.kind === 'dresser' || def.kind === 'crates' || def.kind === 'counter' ? Math.max(0.4, def.h * 0.4) : 1.05;
+      if (h) g.face = Math.atan2(-(h.x - g.x), -(h.z - g.z));
+      g.mode = 'idle';
+      g.stunT = T.stunTime * 0.9;
+      g.stunAcc = 0;
+      g.immune = 0;
+      this.ghosts.push(g);
+      this.emit({ k: 'pop', id: def.id, gid: g.id, kind, x: g.x, y: g.y, z: g.z });
+      return;
+    }
+    if (def.hide === 'bonus' && !st.looted) {
+      st.looted = 1;
+      this.gold += def.bonus || 15;
+      this.emit({ k: 'find', id: def.id, v: def.bonus || 15, x: def.x, y: fr.y, z: def.z });
+      return;
+    }
+    this.emit({ k: 'open', id: def.id, hide: 'empty', x: def.x, y: fr.y, z: def.z });
+  }
+
+  stepOpenPops() {
+    if (this.levelT < this.quiet) return;
+    for (const def of this.floor.opens || []) {
+      const st = this.opens.get(def.id);
+      if (!st || !st.open || st.popped || def.hide !== 'ghost') continue;
+      this.popOpen(null, def, st);
+    }
   }
 
   // ---------- main step
@@ -148,6 +208,7 @@ export class Sim {
     this.stepLoot(dt);
     this.stepPads(dt);
     this.stepRespawn(dt);
+    this.stepOpenPops();
     if (this.standing === 0) return this.lose('down');
     // all pads filled: everyone still standing gets back in the van; heads carried into the van come back to life
     if (this.leaving) {
@@ -683,6 +744,11 @@ export class Sim {
     this.flowCache.clear();
     this.elevFlow = flowField(this.floor, this.floor.elevator.x, this.floor.elevator.z);
 
+    this.opens = new Map((this.floor.opens || []).map((o) => [o.id, { id: o.id, open: 0, popped: 0, looted: 0 }]));
+    for (const row of (snap.op || [])) {
+      const st = this.opens.get(row[0]);
+      if (st) { st.open = row[1] ? 1 : 0; st.popped = row[2] ? 1 : 0; st.looted = row[3] ? 1 : 0; }
+    }
     this.ghosts = (snap.g || []).map((row) => {
       const [id, ki, x, y, z, face, flags, cap, hp, stunAcc] = row;
       const g = this.newGhost(GHOST_KINDS[ki] || 'wisp', x, z, id);
@@ -749,6 +815,7 @@ export class Sim {
       // jar rows: id, x, y, z, ry, value, holders, on active pad, container kind, creature kind, crack %, head owner
       l: this.loot.filter((l) => !l.gone).map((l) => [l.id, r2(l.x), r2(l.y), r2(l.z), r2(l.ry), l.value, l.holders.length, l.inZone ? 1 : 0,
         LOOT_KINDS.indexOf(l.kind), GHOST_KINDS.indexOf(l.ghost), l.kind === 'head' ? 0 : Math.round((1 - l.value / l.base) * 100), l.owner || '']),
+      op: [...this.opens.values()].filter((o) => o.open || o.popped || o.looted).map((o) => [o.id, o.open ? 1 : 0, o.popped ? 1 : 0, o.looted ? 1 : 0]),
       c: this.cages.map((c) => [c.id, Math.round(c.prog * 100), c.freed ? 1 : 0]),
       w: this.wards.map((w) => [r2(w.x), r2(w.z), r2(w.t), w.r]),
       e: this.events.slice(-30),
