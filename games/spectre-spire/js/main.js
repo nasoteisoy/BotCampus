@@ -1,17 +1,17 @@
 // Spectre Spire: Haunt Haulers. Boot, menus, online rooms, the game loop and juice.
 import * as THREE from 'three';
-import { HUNTERS, T, TOWER_SIZES, GHOSTS } from './config.js?v=10';
-import { Sim, GHOST_KINDS, LOOT_KINDS, HI, aimVector } from './sim.js?v=10';
-import { buildFloor, flowField, flowDir, openFront } from './tower.js?v=10';
-import { View } from './world3d.js?v=10';
-import { createInput } from './input.js?v=10';
-import { createParticles, createPopups, createShake } from './fx.js?v=10';
-import { initAudio, sfx, setHum, setSound, startAmbience, stopAmbience, setDanger, setGhostNear } from './audio.js?v=10';
-import { LocalPlayer } from './player.js?v=10';
-import * as net from './net.js?v=10';
-import { $, show, current, hydrateIcons, toast, initTips, renderHunters, renderShop, helpHTML, settingsFieldsHTML } from './ui.js?v=10';
-import { startGuide, stopGuide } from './guide.js?v=10';
-import { resetHud, updateTopBar, updateAim, aimText, updateLabels, esc, drawMap } from './hud.js?v=10';
+import { HUNTERS, T, TOWER_SIZES, GHOSTS } from './config.js?v=11';
+import { Sim, GHOST_KINDS, LOOT_KINDS, HI, aimVector } from './sim.js?v=11';
+import { buildFloor, flowField, flowDir, openFront } from './tower.js?v=11';
+import { View } from './world3d.js?v=11';
+import { createInput } from './input.js?v=11';
+import { createParticles, createPopups, createShake } from './fx.js?v=11';
+import { initAudio, sfx, setHum, setSound, startAmbience, stopAmbience, setDanger, setGhostNear } from './audio.js?v=11';
+import { LocalPlayer } from './player.js?v=11';
+import * as net from './net.js?v=11';
+import { $, show, current, hydrateIcons, toast, initTips, renderHunters, renderShop, helpHTML, settingsFieldsHTML } from './ui.js?v=11';
+import { startGuide, stopGuide } from './guide.js?v=11';
+import { resetHud, updateTopBar, updateAim, aimText, updateLabels, esc, drawMap } from './hud.js?v=11';
 
 const QA = new URLSearchParams(location.search).has('qa');
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -792,7 +792,7 @@ function frame(now) {
   if (S.stamina == null) { S.stamina = 1; S.stamWait = 0; S.sprintOn = false; S.sprintFovKick = 0; }
   const moving = Math.abs(inp.mx) + Math.abs(inp.my) > 0.2;
   const mag = inp.stickMag || 0;
-  const stickSprint = settings.joyRun && mag >= T.sprintRing;
+  const stickSprint = settings.joyRun && mag >= (inp.ringMul || T.sprintRing);
   const wantSprint = playing && !down && player.onGround && moving && (stickSprint || inp.runBtn);
   document.getElementById('stick')?.classList.toggle('sprint', !!(stickSprint && moving && settings.joyRun));
   const canStart = S.stamina > T.stamRestart;
@@ -1025,19 +1025,24 @@ if (QA) {
       return window.__ss.flash();
     },
     setLamp: (n) => { if (!S.sim) return false; S.sim.up.lamp = Math.max(0, Math.min(3, n | 0)); return S.sim.up.lamp; },
-    showStick: (mag = 1) => {
+    showStick: (mag = 1, at = null) => {
       const el = document.getElementById('stick'), knob = document.getElementById('knob');
       if (!el || !knob) return null;
-      const R = 56, ring = T.sprintRing, L = Math.min(Math.max(0, mag) * R, ring * R);
+      const R = 56;
+      const x0 = at && at.x != null ? at.x : 24;
+      const y0 = at && at.y != null ? at.y : window.innerHeight - 24;
+      const p = input.placeStick(x0, y0);
+      const ring = p.r / R;
+      const L = Math.min(Math.max(0, mag) * R, p.r);
       el.classList.add('on');
       el.classList.toggle('edge', mag >= ring);
-      el.style.left = '86px';
-      el.style.top = (window.innerHeight - 150) + 'px';
       knob.style.transform = `translate(calc(-50% + 0px), calc(-50% + ${-L}px))`;
       input.state.stickMag = mag;
+      input.state.ringMul = ring;
       input.state.mx = 0; input.state.my = mag > 0 ? 1 : 0;
       input.state.touch = true;
-      return { mag, ring, sprint: mag >= ring };
+      const rr = document.getElementById('sprintRing').getBoundingClientRect();
+      return { mag, ring, r: p.r, x: p.x, y: p.y, sprint: mag >= ring, ringBox: { l: rr.left, t: rr.top, r: rr.right, b: rr.bottom, w: rr.width, h: rr.height } };
     },
     openGuide: () => { openGuide(); return true; },
 

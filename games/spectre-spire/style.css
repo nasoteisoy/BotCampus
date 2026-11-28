@@ -111,8 +111,9 @@ input.code { width: 100%; text-align: center; font-size: 34px; letter-spacing: .
 .helpbody .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; }
 .helpbody kbd { background: #170c21; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-weight: 700; white-space: nowrap; }
 
-/* Ghost Guide */
-#sGuide .guidebody { flex: 1; min-height: 0; width: 100%; max-width: 960px; margin: 0 auto; padding-bottom: 96px; overflow: visible; }
+/* Ghost Guide: panel itself scrolls so cards stay inside the rounded border, above the fixed Done button */
+#sGuide.screen { overflow: hidden; }
+#sGuide .guidebody { flex: 1; min-height: 0; width: 100%; max-width: 960px; margin: 0 auto calc(76px + var(--safe-b)); padding-bottom: 28px; overflow-x: hidden; overflow-y: auto; }
 #guideList { display: grid; gap: 12px; }
 .gcard { display: grid; grid-template-columns: 148px 1fr; gap: 14px; align-items: center; background: rgba(18, 14, 12, 0.8); border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
 .gpic { width: 148px; height: 148px; border-radius: 12px; background: radial-gradient(ellipse at 50% 60%, #2a221c 0%, #0c0a09 70%); display: block; }
@@ -138,7 +139,7 @@ input.code { width: 100%; text-align: center; font-size: 34px; letter-spacing: .
   .gpic { width: 96px; height: 96px; }
   .ginfo h3 { font-size: 15px; margin-bottom: 4px; }
   .gblurb, .gcatch { font-size: 12px; margin-bottom: 4px; }
-  #sGuide .guidebody { margin-bottom: 56px; }
+  #sGuide .guidebody { margin-bottom: calc(64px + var(--safe-b)); padding-bottom: 20px; }
 }
 @media (min-width: 800px) and (min-height: 501px) {
   #guideList { grid-template-columns: 1fr 1fr; }
@@ -152,8 +153,8 @@ input.code { width: 100%; text-align: center; font-size: 34px; letter-spacing: .
 #stick.on { opacity: 1; }
 #knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.55); transform: translate(-50%,-50%); }
 
-/* outer sprint ring is ~1.5× the stick radius (168px vs 112px base), always a faint hint, gold when running */
-#sprintRing { position: absolute; left: 50%; top: 50%; width: 168px; height: 168px; margin: -84px 0 0 -84px; border-radius: 50%; border: 2px dashed rgba(255, 220, 140, 0.4); box-sizing: border-box; pointer-events: none; opacity: 0.9; }
+/* outer sprint ring is ~2.2× the stick radius (246px vs 112px base); JS may inset the stick so the ring stays on screen */
+#sprintRing { position: absolute; left: 50%; top: 50%; width: 246px; height: 246px; margin: -123px 0 0 -123px; border-radius: 50%; border: 2px dashed rgba(255, 220, 140, 0.4); box-sizing: border-box; pointer-events: none; opacity: 0.9; }
 #stick.edge #sprintRing { border-color: rgba(255, 220, 140, 0.7); border-style: solid; }
 #stick.sprint #sprintRing { border-style: solid; border-color: #ffe08a; opacity: 1; box-shadow: 0 0 16px rgba(255, 224, 138, 0.8), inset 0 0 10px rgba(255, 224, 138, 0.25); }
 #stick.sprint #knob { background: rgba(255, 224, 138, 0.88); }

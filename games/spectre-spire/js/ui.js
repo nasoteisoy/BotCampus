@@ -1,6 +1,6 @@
 // Menu helpers: screens, icon hydration, hunter cards, tap-for-more tips, toasts and the guide text.
-import { HUNTERS, SHOP, shopPrice } from './config.js?v=10';
-import { icon, ABILITY_ICON } from './icons.js?v=10';
+import { HUNTERS, SHOP, shopPrice } from './config.js?v=11';
+import { icon, ABILITY_ICON } from './icons.js?v=11';
 
 export const $ = (s, root = document) => root.querySelector(s);
 const SCREENS = ['sMenu', 'sSetup', 'sJoin', 'sLobby', 'sPause', 'sSettings', 'sShop', 'sLift', 'sResult', 'sHelp', 'sGuide'];

@@ -2,11 +2,11 @@
 // finished with a film pass (grain, vignette, slight colour fringing, soft bloom). Everything that
 // moves is drawn from snapshots.
 import * as THREE from 'three';
-import { HUNTERS, GHOSTS, T } from './config.js?v=10';
-import { GHOST_KINDS, LOOT_KINDS } from './sim.js?v=10';
-import { makeHunter, makeGhost, makeHead, makeViewGun, makeBeamCone, makeOpenable } from './models.js?v=10';
-import { hunterAnim, animateHunter, kickHunter, creatureAnim, animateCreature } from './anim.js?v=10';
-import { flowField, flowDir } from './tower.js?v=10';
+import { HUNTERS, GHOSTS, T } from './config.js?v=11';
+import { GHOST_KINDS, LOOT_KINDS } from './sim.js?v=11';
+import { makeHunter, makeGhost, makeHead, makeViewGun, makeBeamCone, makeOpenable } from './models.js?v=11';
+import { hunterAnim, animateHunter, kickHunter, creatureAnim, animateCreature } from './anim.js?v=11';
+import { flowField, flowDir } from './tower.js?v=11';
 
 const RED = new THREE.Color(0xff3020), WHITE = new THREE.Color(0xffffff);
 const PAD_COL = { idle: 0x2e4a40, active: 0x3fcf8a, extracting: 0xe0b040, done: 0x1c2a24 };

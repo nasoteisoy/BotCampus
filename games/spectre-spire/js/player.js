@@ -1,6 +1,6 @@
 // The local hunter: first-person movement with collision, jump, knockback, dash and head bob.
-import { T } from './config.js?v=10';
-import { collideCircle, groundAt } from './tower.js?v=10';
+import { T } from './config.js?v=11';
+import { collideCircle, groundAt } from './tower.js?v=11';
 
 export class LocalPlayer {
   constructor() { this.reset(0, 0, 0); }

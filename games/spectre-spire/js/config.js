@@ -91,8 +91,8 @@ export const T = {
   shopTime: 45, liftTime: 3.5,
   wakeRange: 5.5, padSize: 2.6, extractTime: 3.2,
   sprintMul: 1.55, stamTime: 3, stamRegen: 2.2, stamWait: 0.7, stamRestart: 0.25, sprintFovKick: 4,
-  // stickMag is thumb distance / stick-base radius; 1 = the stick rim, sprintRing (~1.5) is a larger outer circle
-  sprintRing: 1.5, useRange: 2.1,
+  // stickMag is thumb distance / stick-base radius; 1 = the stick rim, sprintRing (~2.2) is the outer run circle
+  sprintRing: 2.2, useRange: 2.1,
   // visual headlamp: wide cone, soft edge; distance/decay stay put so it does not reach farther
   flashAngle: 0.75, flashPenumbra: 0.85, flashDistance: 20, flashDecay: 1.2,
 };

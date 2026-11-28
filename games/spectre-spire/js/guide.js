@@ -1,9 +1,9 @@
 // Ghost Guide: one card per creature, with a live Three.js preview rendered from the real models
 // (a single shared renderer, copied onto each card canvas — phones cannot open eight WebGL contexts).
 import * as THREE from 'three';
-import { GHOSTS, GUIDE, GHOST_ORDER } from './config.js?v=10';
-import { makeGhost } from './models.js?v=10';
-import { creatureAnim, animateCreature } from './anim.js?v=10';
+import { GHOSTS, GUIDE, GHOST_ORDER } from './config.js?v=11';
+import { makeGhost } from './models.js?v=11';
+import { creatureAnim, animateCreature } from './anim.js?v=11';
 
 let raf = 0, renderer = null, items = [], last = 0;
 
@@ -12,8 +12,15 @@ function frameMesh(mesh, cam) {
   const c = box.getCenter(new THREE.Vector3());
   const s = box.getSize(new THREE.Vector3());
   const span = Math.max(s.x, s.y, s.z, 0.5);
-  cam.position.set(c.x + span * 0.45, c.y + span * 0.22, c.z + span * 2.15);
-  cam.lookAt(c.x, c.y, c.z);
+  // eye-level 3/4, not from above — Wisp/Puff were reading as top-down on wide phone canvases
+  const ground = !!mesh.userData.ground;
+  if (ground) {
+    cam.position.set(c.x + span * 0.55, c.y + span * 0.28, c.z + span * 2.25);
+    cam.lookAt(c.x, c.y - span * 0.02, c.z);
+  } else {
+    cam.position.set(c.x + span * 0.65, c.y + span * 0.02, c.z + span * 2.45);
+    cam.lookAt(c.x, c.y + span * 0.02, c.z);
+  }
 }
 
 function fitCanvas(canvas) {
@@ -35,6 +42,8 @@ function loop(now) {
     fitCanvas(it.canvas);
     animateCreature(it.mesh, it.anim, 0, 0, 0, 0, 0, dt, t);
     it.pivot.rotation.y = t * 0.55;
+    const aspect = it.canvas.width / Math.max(1, it.canvas.height);
+    if (Math.abs(it.cam.aspect - aspect) > 0.01) { it.cam.aspect = aspect; it.cam.updateProjectionMatrix(); }
     renderer.setSize(it.canvas.width, it.canvas.height, false);
     renderer.render(it.scene, it.cam);
     const ctx = it.canvas.getContext('2d');

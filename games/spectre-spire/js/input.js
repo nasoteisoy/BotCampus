@@ -1,5 +1,5 @@
 // Touch (left stick, right drag to look, big buttons) and desktop (WASD, mouse with pointer lock).
-import { T } from './config.js?v=10';
+import { T } from './config.js?v=11';
 export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, buttons, onPause, settings }) {
   const s = { mx: 0, my: 0, lookDx: 0, lookDy: 0, suck: false, sprint: false, stickMag: 0, touch: false, locked: false, enabled: false };
   const edges = { grab: false, skill: false, jump: false, guide: false, use: false };
@@ -7,26 +7,58 @@ export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, butt
   let stick = null, look = null;
 
   // ---- touch stick: appears under the thumb, stays live if the thumb slides off
-  // R is the stick base; the sprint ring sits farther out (T.sprintRing × R). Walk inside it, run past it.
-  const R = 56, RING = T.sprintRing * R;
+  // R is the stick base; the sprint ring sits farther out (T.sprintRing × R, ~2.2). Walk inside it, run past it.
+  const R = 56;
+  const safeN = (prop) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(prop)) || 0;
+  // shrink only if even a fully inset ring would go off a tiny screen; 390×844 and 844×390 keep the full 2.2×
+  const stickRingR = () => {
+    const want = T.sprintRing * R;
+    const room = Math.min(window.innerWidth, window.innerHeight) / 2 - 16;
+    return Math.min(want, Math.max(R * 1.15, room));
+  };
+  const clampStick = (x, y) => {
+    const r = stickRingR();
+    const m = r + 8;
+    const minX = m + safeN('--safe-l'), maxX = window.innerWidth - m - safeN('--safe-r');
+    const minY = m + safeN('--safe-t'), maxY = window.innerHeight - m - safeN('--safe-b');
+    return { x: Math.round(Math.min(Math.max(x, minX), Math.max(minX, maxX))), y: Math.round(Math.min(Math.max(y, minY), Math.max(minY, maxY))), r };
+  };
+  const placeStick = (x, y) => {
+    const p = clampStick(x, y);
+    const ringEl = stickEl.querySelector('#sprintRing');
+    if (ringEl) {
+      ringEl.style.width = (p.r * 2) + 'px';
+      ringEl.style.height = (p.r * 2) + 'px';
+      ringEl.style.marginLeft = -p.r + 'px';
+      ringEl.style.marginTop = -p.r + 'px';
+    }
+    stickEl.style.left = p.x + 'px';
+    stickEl.style.top = p.y + 'px';
+    s.ringMul = p.r / R;
+    return p;
+  };
   stickZone.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' || stick) return;
     s.touch = true; e.preventDefault();
-    stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY };
+    const p = placeStick(e.clientX, e.clientY);
+    stick = { id: e.pointerId, x0: p.x, y0: p.y, r: p.r };
     stickZone.setPointerCapture(e.pointerId);
-    stickEl.style.left = e.clientX + 'px'; stickEl.style.top = e.clientY + 'px'; stickEl.classList.add('on');
+    stickEl.classList.add('on');
     knobEl.style.transform = 'translate(-50%,-50%)';
   });
   stickZone.addEventListener('pointermove', (e) => {
     if (!stick || e.pointerId !== stick.id) return;
     let dx = e.clientX - stick.x0, dy = e.clientY - stick.y0;
     const l = Math.hypot(dx, dy);
-    s.stickMag = l / R; // 1 = stick rim, T.sprintRing (~1.5) = the outer run circle
+    const ringR = stick.r || stickRingR();
+    const ringMul = ringR / R;
+    s.ringMul = ringMul;
+    s.stickMag = l / R; // 1 = stick rim, ringMul (~2.2) = the outer run circle
     const walk = l > R ? R / l : 1;
     s.mx = (dx / R) * walk; s.my = (-dy / R) * walk;
-    const vis = l > RING ? RING / l : 1;
+    const vis = l > ringR ? ringR / l : 1;
     const vx = dx * vis, vy = dy * vis;
-    stickEl.classList.toggle('edge', s.stickMag >= T.sprintRing);
+    stickEl.classList.toggle('edge', s.stickMag >= ringMul);
     knobEl.style.transform = `translate(calc(-50% + ${vx}px), calc(-50% + ${vy}px))`;
   });
   const endStick = (e) => { if (!stick || e.pointerId !== stick.id) return; stick = null; s.mx = 0; s.my = 0; s.sprint = false; s.stickMag = 0; stickEl.classList.remove('on', 'sprint', 'edge'); };
@@ -108,12 +140,13 @@ export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, butt
       }
       const shift = keys.has('ShiftLeft') || keys.has('ShiftRight');
       const out = { mx, my, lookDx: s.lookDx, lookDy: s.lookDy * (settings.invertY ? -1 : 1), suck: s.suck || mouseSuck || keys.has('KeyR'),
-        stickMag: s.stickMag || 0, runBtn: !!shift, shift, ...edges };
+        stickMag: s.stickMag || 0, ringMul: s.ringMul || T.sprintRing, runBtn: !!shift, shift, ...edges };
       s.lookDx = 0; s.lookDy = 0;
       edges.grab = edges.skill = edges.jump = edges.guide = edges.use = false;
       return out;
     },
-    reset() { s.mx = s.my = 0; s.suck = false; s.sprint = false; s.stickMag = 0; mouseSuck = false; keys.clear(); stick = null; look = null; stickEl.classList.remove('on', 'sprint', 'edge'); },
+    reset() { s.mx = s.my = 0; s.suck = false; s.sprint = false; s.stickMag = 0; s.ringMul = T.sprintRing; mouseSuck = false; keys.clear(); stick = null; look = null; stickEl.classList.remove('on', 'sprint', 'edge'); },
+    placeStick, clampStick, stickRingR,
     unlock() { if (document.pointerLockElement) document.exitPointerLock(); },
   };
 }
