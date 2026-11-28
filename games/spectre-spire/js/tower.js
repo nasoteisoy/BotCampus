@@ -1,8 +1,8 @@
 // Builds one level (a whole haunted building) from a seed: outline, rooms, doors, walls, furniture, lamps,
 // containment pads, sleeping creatures, the van bay, colliders and a walk grid. Pure data, so host and guests match exactly.
-import { makeRng, hashSeed } from './rng.js?v=6';
-import { T, GHOSTS, LEVEL_THEMES, THEME_ORDER, padsFor, quotaCurve } from './config.js?v=6';
-import { FURNITURE, THEMES } from './furniture.js?v=6';
+import { makeRng, hashSeed } from './rng.js?v=8';
+import { T, GHOSTS, LEVEL_THEMES, THEME_ORDER, padsFor, quotaCurve } from './config.js?v=8';
+import { FURNITURE, THEMES } from './furniture.js?v=8';
 
 
 // Level shapes grow over a run; every level is a different building (shape, size, theme, palette).

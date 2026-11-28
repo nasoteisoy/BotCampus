@@ -1,6 +1,6 @@
 // Touch (left stick, right drag to look, big buttons) and desktop (WASD, mouse with pointer lock).
 export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, buttons, onPause, settings }) {
-  const s = { mx: 0, my: 0, lookDx: 0, lookDy: 0, suck: false, touch: false, locked: false, enabled: false };
+  const s = { mx: 0, my: 0, lookDx: 0, lookDy: 0, suck: false, sprint: false, touch: false, locked: false, enabled: false };
   const edges = { grab: false, skill: false, jump: false, guide: false };
   const keys = new Set();
   let stick = null, look = null;
@@ -21,9 +21,11 @@ export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, butt
     const l = Math.hypot(dx, dy);
     if (l > R) { dx *= R / l; dy *= R / l; }
     s.mx = dx / R; s.my = -dy / R;
+    s.sprint = Math.hypot(s.mx, s.my) >= 0.85;
+    stickEl.classList.toggle('sprint', s.sprint);
     knobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   });
-  const endStick = (e) => { if (!stick || e.pointerId !== stick.id) return; stick = null; s.mx = 0; s.my = 0; stickEl.classList.remove('on'); };
+  const endStick = (e) => { if (!stick || e.pointerId !== stick.id) return; stick = null; s.mx = 0; s.my = 0; s.sprint = false; stickEl.classList.remove('on', 'sprint'); };
   stickZone.addEventListener('pointerup', endStick); stickZone.addEventListener('pointercancel', endStick);
 
   // ---- touch look: drag anywhere on the right side
@@ -36,7 +38,7 @@ export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, butt
   });
   lookZone.addEventListener('pointermove', (e) => {
     if (!look || e.pointerId !== look.id) return;
-    const ts = settings.sensTouch ?? settings.sens ?? 1;
+    const ts = Math.min(4, Math.max(0.2, settings.sensTouch ?? settings.sens ?? 1));
     s.lookDx += (e.clientX - look.x) * 0.0055 * ts; s.lookDy += (e.clientY - look.y) * 0.0055 * ts;
     look.x = e.clientX; look.y = e.clientY;
   });
@@ -64,7 +66,7 @@ export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, butt
   });
   document.addEventListener('mousemove', (e) => {
     if (!s.locked) return;
-    const ms = settings.sensMouse ?? settings.sens ?? 1;
+    const ms = Math.min(2.5, Math.max(0.2, settings.sensMouse ?? settings.sens ?? 1));
     s.lookDx += e.movementX * 0.0022 * ms; s.lookDy += e.movementY * 0.0022 * ms;
   });
   canvas.addEventListener('mousedown', (e) => {
@@ -98,12 +100,13 @@ export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, butt
         const ky = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
         if (kx || ky) { const l = Math.hypot(kx, ky); mx = kx / l; my = ky / l; }
       }
-      const out = { mx, my, lookDx: s.lookDx, lookDy: s.lookDy * (settings.invertY ? -1 : 1), suck: s.suck || mouseSuck || keys.has('KeyR'), ...edges };
+      const shift = keys.has('ShiftLeft') || keys.has('ShiftRight');
+      const out = { mx, my, lookDx: s.lookDx, lookDy: s.lookDy * (settings.invertY ? -1 : 1), suck: s.suck || mouseSuck || keys.has('KeyR'), sprint: !!(s.sprint || shift), ...edges };
       s.lookDx = 0; s.lookDy = 0;
       edges.grab = edges.skill = edges.jump = edges.guide = false;
       return out;
     },
-    reset() { s.mx = s.my = 0; s.suck = false; mouseSuck = false; keys.clear(); stick = null; look = null; stickEl.classList.remove('on'); },
+    reset() { s.mx = s.my = 0; s.suck = false; s.sprint = false; mouseSuck = false; keys.clear(); stick = null; look = null; stickEl.classList.remove('on', 'sprint'); },
     unlock() { if (document.pointerLockElement) document.exitPointerLock(); },
   };
 }

@@ -91,7 +91,7 @@ input.code { width: 100%; text-align: center; font-size: 34px; letter-spacing: .
 @keyframes bankflash { 0%, 100% { transform: none; } 40% { transform: scale(1.12); color: var(--mint); } }
 #sShop { overflow: hidden; padding-bottom: 0; align-items: stretch; }
 #sShop .panel { flex: 1; min-height: 0; display: flex; flex-direction: column; max-width: 960px; margin: 0 auto; width: 100%; }
-#shopItems { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; padding: 2px 2px 12px; }
+#shopItems { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; padding: 2px 2px 24px; }
 .sitem { display: grid; grid-template-columns: 40px 1fr; gap: 4px 10px; align-items: center; padding: 10px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line); }
 .sitem .ic { width: 32px; height: 32px; color: var(--mint); grid-row: span 2; }
 .sitem b { font-size: 15px; } .sitem .ds { font-size: 12.5px; color: var(--dim); grid-column: 2; }
@@ -118,6 +118,17 @@ input.code { width: 100%; text-align: center; font-size: 34px; letter-spacing: .
 #stick { position: absolute; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.06); opacity: 0; transition: opacity .15s; pointer-events: none; }
 #stick.on { opacity: 1; }
 #knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.55); transform: translate(-50%,-50%); }
+
+/* sprint threshold ring sits at 85% of the stick radius; lights up when you push past it */
+#sprintRing { position: absolute; left: 50%; top: 50%; width: 95px; height: 95px; margin: -47.5px 0 0 -47.5px; border-radius: 50%; border: 2px dashed rgba(255, 220, 140, 0.42); box-sizing: border-box; pointer-events: none; }
+#stick.sprint #sprintRing { border-style: solid; border-color: #ffe08a; box-shadow: 0 0 14px rgba(255, 224, 138, 0.75), inset 0 0 10px rgba(255, 224, 138, 0.25); }
+#stick.sprint #knob { background: rgba(255, 224, 138, 0.88); }
+#stamStick { position: absolute; left: 10%; right: 10%; bottom: -18px; height: 6px; background: rgba(0, 0, 0, 0.55); border-radius: 4px; overflow: hidden; pointer-events: none; }
+#stamStick i, #stamBar i { display: block; height: 100%; width: 100%; transform-origin: left center; background: linear-gradient(90deg, #5ecf88, #d6f5a0); }
+#stamStick.low i, #stamBar.low i { background: #e8a050; }
+#stamStick.empty i, #stamBar.empty i { background: #d4544a; }
+#stamBar { position: absolute; left: 50%; bottom: calc(18px + var(--safe-b)); transform: translateX(-50%); width: 148px; height: 8px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; overflow: hidden; pointer-events: none; }
+body:not(.desk) #stamBar { display: none; }
 .topbar { position: absolute; top: calc(8px + var(--safe-t)); left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); display: flex; gap: 8px; align-items: flex-start; }
 .tbtn { pointer-events: auto; display: grid; place-items: center; width: 54px; min-height: 54px; border-radius: 14px; background: rgba(14,11,9,.62); border: 1px solid var(--line); font-size: 11px; font-weight: 700; padding: 4px 0; }
 .tbtn .ic { width: 22px; height: 22px; }
@@ -259,7 +270,12 @@ body.desk .actions { transform: scale(.85); transform-origin: bottom right; }
 .lg::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
 .lg.van::before { background: #af3623; } .lg.pad::before { background: #58ffb0; border-radius: 50%; } .lg.head::before { border: 2px solid #ff6a5a; border-radius: 50%; background: none; }
 #banner { background: rgba(10,8,6,.7) !important; border-color: var(--line) !important; }
-@media (max-width: 560px) { .floorchip .fl span { display: none; } .bagchip, .floorchip { padding: 4px 8px; } }
+@media (max-width: 560px) {
+  .floorchip .fl span { display: none; }
+  .bagchip, .floorchip { padding: 4px 8px; }
+  #shopItems { padding-bottom: 28px; gap: 8px; }
+  .sitem { padding: 8px; }
+}
 
 /* r5: settings + pause must fit or scroll on short landscape phones */
 #sSettings { overflow: hidden; padding-bottom: 0; align-items: stretch; }

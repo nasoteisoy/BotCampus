@@ -1,10 +1,10 @@
 // In-game HUD, kept minimal: a small level chip, hearts, the bag, a pad readout only while a pad is on, and the map.
 import * as THREE from 'three';
-import { HUNTERS, GHOSTS } from './config.js?v=6';
-import { GHOST_KINDS, LOOT_KINDS, HI } from './sim.js?v=6';
-import { icon, ABILITY_ICON } from './icons.js?v=6';
-import { $ } from './ui.js?v=6';
-import { lineClear } from './tower.js?v=6';
+import { HUNTERS, GHOSTS } from './config.js?v=8';
+import { GHOST_KINDS, LOOT_KINDS, HI } from './sim.js?v=8';
+import { icon, ABILITY_ICON } from './icons.js?v=8';
+import { $ } from './ui.js?v=8';
+import { lineClear } from './tower.js?v=8';
 
 const cache = new Map();
 const set = (el, key, val, prop = 'textContent') => { const k = key + prop; if (cache.get(k) !== val) { cache.set(k, val); el[prop] = val; } };

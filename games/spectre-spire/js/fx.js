@@ -37,8 +37,26 @@ export function createParticles(scene, max = 700) {
         api.spawn(x, y, z, Math.cos(a) * Math.cos(b) * s, Math.sin(b) * s + speed * 0.3, Math.sin(a) * Math.cos(b) * s, color, sz * (0.6 + Math.random() * 0.8), lifeS * (0.6 + Math.random() * 0.6), gravity);
       }
     },
-    // a particle that flies into a moving target (the vacuum nozzle)
-    stream(x, y, z, tgt, color, sz = 0.16) { api.spawn(x, y, z, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, color, sz, 0.45, 0, tgt); },
+    streamCount() {
+      let n = 0;
+      for (let i = 0; i < max; i++) if (life[i] > 0 && target[i]) n++;
+      return n;
+    },
+    // a particle that flies into a moving target (the vacuum nozzle). short life so they don't hang after you let go.
+    stream(x, y, z, tgt, color, sz = 0.16) {
+      if (api.streamCount() >= 90) return;
+      api.spawn(x, y, z, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, color, sz, 0.18, 0, tgt);
+    },
+    // snap remaining beam particles down so they fade within ~0.3s once Suck is released
+    fadeStreams(tgt, dt) {
+      if (!tgt) return;
+      for (let i = 0; i < max; i++) {
+        if (life[i] <= 0 || target[i] !== tgt) continue;
+        life[i] = Math.min(life[i], 0.22);
+        life[i] -= dt * 1.6;
+        if (life[i] <= 0) { life[i] = 0; size[i] = 0; target[i] = null; }
+      }
+    },
     update(dt) {
       for (let i = 0; i < max; i++) {
         if (life[i] <= 0) { size[i] = 0; continue; }

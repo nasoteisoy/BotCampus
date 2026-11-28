@@ -10,6 +10,19 @@ export const mat = (color, opts = {}) => {
   if (!matCache.has(k)) matCache.set(k, new THREE.MeshLambertMaterial({ color, flatShading: true, ...opts }));
   return matCache.get(k);
 };
+let _haloTex = null;
+function ghostHaloTex() {
+  if (_haloTex) return _haloTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,0.9)');
+  gr.addColorStop(0.35, 'rgba(255,255,255,0.35)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  _haloTex = new THREE.CanvasTexture(c);
+  return _haloTex;
+}
 const mesh = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); return o; };
 const BOX = () => geo('box', () => new THREE.BoxGeometry(1, 1, 1));
 const box = (sx, sy, sz, m, x, y, z) => { const o = mesh(BOX(), m, x, y, z); o.scale.set(sx, sy, sz); return o; };
@@ -122,10 +135,10 @@ export function makeGhost(kind, def) {
   const g = new THREE.Group();
   const inner = new THREE.Group(); g.add(inner);
   const s = def.size;
-  // grimier, darker bodies for the gloom; their eyes glow so you spot them in the dark first
-  const body = new THREE.Color(def.color).lerp(new THREE.Color(0x2a2620), def.ground ? 0.35 : 0.15);
-  const m = new THREE.MeshLambertMaterial({ color: body, emissive: def.color, emissiveIntensity: def.ground ? 0.06 : 0.22, transparent: !def.ground, opacity: def.ground ? 1 : 0.85, flatShading: true });
-  const eyeM = def.dmg > 0 ? mat(0xfff0b0, { emissive: 0xffb040 }) : mat(0xe8fff4, { emissive: 0x9fffd8 });
+  // self-lit bodies: they stay grimy, but a glow and rim keep them readable in the dark without lighting the room
+  const body = new THREE.Color(def.color).lerp(new THREE.Color(0x2a2620), def.ground ? 0.28 : 0.1);
+  const m = new THREE.MeshLambertMaterial({ color: body, emissive: def.color, emissiveIntensity: def.ground ? 0.16 : 0.42, transparent: !def.ground, opacity: def.ground ? 1 : 0.92, flatShading: true });
+  const eyeM = def.dmg > 0 ? mat(0xfff6c8, { emissive: 0xffc060, emissiveIntensity: 2.4 }) : mat(0xf4fffb, { emissive: 0xb8ffe8, emissiveIntensity: 2.2 });
   const darkM = mat(0x140c10);
   const legs = [], arms = [], tail = [];
   let face, skirt = null, mouth = null;
@@ -197,7 +210,19 @@ export function makeGhost(kind, def) {
   const stars = pivot(0, 0.6 * s, 0, inner); stars.visible = false;
   const starG = geo('star', () => new THREE.OctahedronGeometry(0.08, 0));
   for (let i = 0; i < 3; i++) stars.add(mesh(starG, mat(0xfff27a, { emissive: 0xaa9900 }), Math.cos(i * 2.1) * 0.4 * s, 0, Math.sin(i * 2.1) * 0.4 * s));
-  g.userData = { kind, inner, m, eyeM, stars, eL: face.eL, eR: face.eR, eyeBase: face.eyeBase, mouth, legs, arms, tail, skirt, ground: !!def.ground, s, baseColor: new THREE.Color(def.color) };
+  const rimM = new THREE.MeshBasicMaterial({
+    color: def.color, transparent: true, opacity: def.ground ? 0.16 : 0.3,
+    side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: true,
+  });
+  const rim = add(inner, mesh(geo('grim', () => new THREE.SphereGeometry(0.62, 12, 8)), rimM, 0, (def.ground ? 0.06 : 0.12) * s, 0), s * (def.ground ? 1.2 : 1.38));
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: ghostHaloTex(), color: def.color, transparent: true, opacity: def.ground ? 0.22 : 0.38,
+    depthWrite: false, blending: THREE.AdditiveBlending, fog: true,
+  }));
+  halo.scale.set(s * 2.4, s * 2.6, 1);
+  halo.position.y = (def.ground ? 0.25 : 0.4) * s;
+  inner.add(halo);
+  g.userData = { kind, inner, m, eyeM, stars, eL: face.eL, eR: face.eR, eyeBase: face.eyeBase, mouth, legs, arms, tail, skirt, ground: !!def.ground, s, baseColor: new THREE.Color(def.color), rim, halo };
   return g;
 }
 

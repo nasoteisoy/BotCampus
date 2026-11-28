@@ -1,16 +1,16 @@
 // Spectre Spire: Haunt Haulers. Boot, menus, online rooms, the game loop and juice.
 import * as THREE from 'three';
-import { HUNTERS, T, TOWER_SIZES, GHOSTS } from './config.js?v=6';
-import { Sim, GHOST_KINDS, LOOT_KINDS, HI, aimVector } from './sim.js?v=6';
-import { buildFloor, flowField, flowDir } from './tower.js?v=6';
-import { View } from './world3d.js?v=6';
-import { createInput } from './input.js?v=6';
-import { createParticles, createPopups, createShake } from './fx.js?v=6';
-import { initAudio, sfx, setHum, setSound, startAmbience, stopAmbience, setDanger } from './audio.js?v=6';
-import { LocalPlayer } from './player.js?v=6';
-import * as net from './net.js?v=6';
-import { $, show, current, hydrateIcons, toast, initTips, renderHunters, renderShop, helpHTML, settingsFieldsHTML } from './ui.js?v=6';
-import { resetHud, updateTopBar, updateAim, aimText, updateLabels, esc, drawMap } from './hud.js?v=6';
+import { HUNTERS, T, TOWER_SIZES, GHOSTS } from './config.js?v=8';
+import { Sim, GHOST_KINDS, LOOT_KINDS, HI, aimVector } from './sim.js?v=8';
+import { buildFloor, flowField, flowDir } from './tower.js?v=8';
+import { View } from './world3d.js?v=8';
+import { createInput } from './input.js?v=8';
+import { createParticles, createPopups, createShake } from './fx.js?v=8';
+import { initAudio, sfx, setHum, setSound, startAmbience, stopAmbience, setDanger, setGhostNear } from './audio.js?v=8';
+import { LocalPlayer } from './player.js?v=8';
+import * as net from './net.js?v=8';
+import { $, show, current, hydrateIcons, toast, initTips, renderHunters, renderShop, helpHTML, settingsFieldsHTML } from './ui.js?v=8';
+import { resetHud, updateTopBar, updateAim, aimText, updateLabels, esc, drawMap } from './hud.js?v=8';
 
 const QA = new URLSearchParams(location.search).has('qa');
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -21,9 +21,64 @@ const SKEY = 'spectreSpire:settings';
 const settings = { sens: 1, sensMouse: 1, sensTouch: 1, fov: 75, invertY: false, shake: true, bob: true, sound: true, name: '', hunter: 0, tower: 4, bots: 3 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) { /* fresh settings */ }
 if (!TOWER_SIZES.includes(settings.tower)) settings.tower = TOWER_SIZES[0];
+const clamp = (v, lo, hi, fallback) => { v = +v; return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback; };
+
+// slider is a 16:9-equivalent vertical FOV (75° default matches today's desktop).
+// on tall/narrow screens we add vertical FOV so the horizontal view doesn't shrink to a tunnel.
+function verticalFov(slider, aspect) {
+  const s = Math.max(60, Math.min(110, slider));
+  if (!(aspect > 0) || aspect >= 1) return s;
+  const t = Math.min(1, (1 - aspect) / (1 - 9 / 16));
+  return Math.min(120, s + t * 20);
+}
+function viewFov() {
+  const aspect = (view.w || window.innerWidth) / Math.max(1, view.h || window.innerHeight);
+  return verticalFov(settings.fov, aspect);
+}
+function syncStaminaUI() {
+  const v = Math.max(0, Math.min(1, S && S.stamina != null ? S.stamina : 1));
+  const stickBar = document.getElementById('stamStick');
+  if (stickBar) {
+    const i = stickBar.querySelector('i');
+    if (i) i.style.transform = `scaleX(${v})`;
+    stickBar.classList.toggle('low', v < 0.35 && v > 0.02);
+    stickBar.classList.toggle('empty', v <= 0.12);
+  }
+  const deskBar = document.getElementById('stamBar');
+  if (deskBar) {
+    const i = deskBar.querySelector('i');
+    if (i) i.style.transform = `scaleX(${v})`;
+    const show = document.body.classList.contains('desk') && S && (S.sprintOn || v < 0.999);
+    deskBar.hidden = !show;
+    deskBar.classList.toggle('low', v < 0.35);
+    deskBar.classList.toggle('empty', v <= 0.12);
+  }
+}
+function cueGhosts(snap, dt) {
+  if (!snap || snap.ph !== 'play') { setGhostNear(0); return; }
+  let nearest = 99, nearCol = 0xb8ffe8;
+  for (const g of snap.g) {
+    const dist = Math.hypot(g[2] - player.x, g[4] - player.z);
+    if (dist < nearest) {
+      nearest = dist;
+      const def = GHOSTS[GHOST_KINDS[g[1]]];
+      if (def) nearCol = def.color;
+    }
+    if (dist < 9 && Math.random() < dt * 2.4) {
+      const def = GHOSTS[GHOST_KINDS[g[1]]];
+      particles.spawn(g[2] + (Math.random() - 0.5) * 0.5, g[3] + 0.35 + Math.random() * 0.4, g[4] + (Math.random() - 0.5) * 0.5, 0, 0.25 + Math.random() * 0.2, 0, def ? def.color : 0xb8ffe8, 0.07, 0.45, 0);
+    }
+  }
+  setGhostNear(nearest < 10 ? 1 - nearest / 10 : 0);
+}
+
 if (settings.sensMouse == null) settings.sensMouse = settings.sens ?? 1;
 if (settings.sensTouch == null) settings.sensTouch = settings.sens ?? 1;
+settings.sensMouse = clamp(settings.sensMouse, 0.2, 2.5, 1);
+settings.sensTouch = clamp(settings.sensTouch, 0.2, 4, 1);
+settings.fov = clamp(settings.fov, 60, 110, 75);
 const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* private mode */ } };
+saveSettings();
 
 // ---------- boot
 hydrateIcons();
@@ -105,7 +160,9 @@ function bindSettings() {
     el.addEventListener('input', () => {
       const key = el.dataset.set;
       settings[key] = SET_NUM.has(key) ? +el.value : el.checked;
-      if (key === 'sensMouse' || key === 'sensTouch') settings.sens = settings[key];
+      if (key === 'sensMouse') settings.sensMouse = settings.sens = clamp(settings.sensMouse, 0.2, 2.5, 1);
+      if (key === 'sensTouch') settings.sensTouch = settings.sens = clamp(settings.sensTouch, 0.2, 4, 1);
+      if (key === 'fov') settings.fov = clamp(settings.fov, 60, 110, 75);
       saveSettings(); setSound(settings.sound); syncSettingsUI();
     });
   });
@@ -173,7 +230,7 @@ function leaveGame(msg) {
   s.stopFns.forEach((f) => f());
   if (s.role === 'host') { net.netPatch(s.code, 'meta', { phase: 'closed' }).catch(() => {}); setTimeout(() => net.netDelete(s.code).catch(() => {}), 4000); }
   if (s.role === 'guest') { net.netDelete(s.code, 'p/' + MY_ID).catch(() => {}); net.netDelete(s.code, 'lobby/' + MY_ID).catch(() => {}); }
-  setHum(false); input.unlock(); input.reset(); input.state.enabled = false;
+  setHum(false); setGhostNear(0); input.unlock(); input.reset(); input.state.enabled = false;
   $('#hud').hidden = true;
   popups.clear(); particles.clear(); resetHud();
   view.clearFloor(); for (const o of view.hunters.values()) view.scene.remove(o.mesh); view.hunters.clear();
@@ -519,6 +576,7 @@ function enterFloor(snap) {
   view.setGun(HUNTERS[mine ? mine[HI.h] : settings.hunter].color); view.gun.visible = true;
   S.want = -1; S.revealShown = false; S.hint = null; $('#hint').hidden = true;
   popups.clear(); particles.clear(); resetHud();
+  S.stamina = 1; S.stamWait = 0; S.sprintOn = false; S.sprintFovKick = 0;
   // one quiet line at the start of a level, nothing else
   banner(`Level ${snap.n} · ${S.floor.themeName}`, snap.n === 1 ? 'It is quiet. Head in, find creatures, cash them in at a pad.' : `Quota $${S.floor.quota}`, 4200);
   startAmbience(S.floor.type);
@@ -663,7 +721,22 @@ function frame(now) {
   }
   S.suckOn = playing && inp.suck && !down;
   const carry = 1;
-  const mul = 1 + 0.1 * (snap.up.shoes || 0);
+  // sprint: stick past 85% of the ring, or Shift on a computer. a few seconds of stamina, then walk until it partly refills.
+  if (S.stamina == null) { S.stamina = 1; S.stamWait = 0; S.sprintOn = false; S.sprintFovKick = 0; }
+  const moving = Math.abs(inp.mx) + Math.abs(inp.my) > 0.2;
+  const wantSprint = playing && !down && player.onGround && inp.sprint && moving;
+  const canStart = S.stamina > T.stamRestart;
+  S.sprintOn = !!(wantSprint && (S.sprintOn ? S.stamina > 0 : canStart));
+  if (S.sprintOn) {
+    S.stamina = Math.max(0, S.stamina - dt / T.stamTime);
+    S.stamWait = T.stamWait;
+    if (S.stamina <= 0) S.sprintOn = false;
+  } else if (playing) {
+    if (S.stamWait > 0) S.stamWait -= dt;
+    else S.stamina = Math.min(1, S.stamina + dt / T.stamRegen);
+  }
+  syncStaminaUI();
+  const mul = (1 + 0.1 * (snap.up.shoes || 0)) * (S.sprintOn ? T.sprintMul : 1);
   if (snap.ph === 'play') player.update(dt, inp, S.floor, { speedMul: mul, down: !!down, carry, jump: inp.jump });
   if (S.role === 'guest') { S.sendT -= rawDt; if (S.sendT <= 0) { S.sendT = 1 / 12; S.sender.send(myInput()); } }
 
@@ -675,7 +748,9 @@ function frame(now) {
   if (myHead) cam.position.set(myHead[1], myHead[2] + 0.12, myHead[3]);
   else cam.position.set(player.x + sh.x, player.y + (down ? 0.45 : T.eye) + bob + sh.y, player.z);
   cam.rotation.set(player.pitch, player.yaw, sh.roll + (down ? 0.35 : 0));
-  if (cam.fov !== settings.fov) { cam.fov = settings.fov; cam.updateProjectionMatrix(); }
+  const wantFov = viewFov() + (S.sprintFovKick || 0);
+  S.sprintFovKick = (S.sprintFovKick || 0) + (((S.sprintOn && playing) ? T.sprintFovKick : 0) - (S.sprintFovKick || 0)) * Math.min(1, dt * 8);
+  if (Math.abs(cam.fov - wantFov) > 0.05) { cam.fov = wantFov; cam.updateProjectionMatrix(); }
   const g = view.gun;
   g.visible = !down && snap.ph === 'play';
   const sway = Math.sin(player.bob * 0.5) * 0.012 * Math.min(1, player.moving);
@@ -694,6 +769,7 @@ function frame(now) {
   view.sync(snap, MY_ID, dt, now / 1000, {});
   trackExplored(snap);
   suckFx(snap, dt);
+  cueGhosts(snap, dt);
   view.updatePath(rawDt);
   if (snap.rv > 0 && !S.revealShown) { S.revealShown = true; view.showPath(player.x, player.z, 8, guideTarget(snap)); }
   if (snap.rv <= 0) S.revealShown = false;
@@ -736,6 +812,7 @@ function suckFx(snap, dt) {
     const p = o.mesh.position, col = GHOSTS[GHOST_KINDS[gs[1]]].color;
     if (S.suckOn && Math.hypot(p.x - player.x, p.z - player.z) < T.suckRange + 1) for (let i = 0; i < 2; i++) particles.stream(p.x + (Math.random() - 0.5) * 0.5, p.y + (Math.random() - 0.5) * 0.5, p.z + (Math.random() - 0.5) * 0.5, nozzle, col, 0.16);
   }
+  if (!S.suckOn) particles.fadeStreams(nozzle, dt);
   for (const o of view.hunters.values()) {
     if (!o.suck || Math.random() > 0.5) continue;
     const m = o.mesh, f = -Math.sin(m.rotation.y), fz = -Math.cos(m.rotation.y);
@@ -774,7 +851,7 @@ function phaseScreens(snap) {
     if (['sLift', 'sShop', 'sResult'].includes(current())) { show(null); $('#hud').hidden = false; input.state.enabled = true; }
     return;
   }
-  input.state.enabled = false; input.unlock(); input.reset(); setHum(false);
+  input.state.enabled = false; input.unlock(); input.reset(); setHum(false); setGhostNear(0);
   $('#hud').hidden = true; $('#toast').hidden = true;
   if (ph === 'lift') {
     const lf = snap.lf;
@@ -842,6 +919,17 @@ if (QA) {
     toVan: () => { const e = S.floor.elevator; player.x = e.x; player.z = e.z; },
     openShop: (gold) => { if (!S || !S.sim) return false; const sim = S.sim; if (gold != null) sim.gold = gold; sim.phase = 'shop'; sim.shopT = 45; return true; },
     settings: () => ({ sensMouse: settings.sensMouse, sensTouch: settings.sensTouch, invertY: settings.invertY, fov: settings.fov }),
+    setFov: (v) => { settings.fov = clamp(v, 60, 110, 75); saveSettings(); syncSettingsUI(); return settings.fov; },
+    stam: () => ({ stamina: S.stamina, sprintOn: S.sprintOn, fov: view.camera.fov, want: viewFov() }),
+    streams: () => particles.streamCount(),
+    testStreams: () => {
+      const tgt = { x: 0, y: 1, z: 0 };
+      for (let i = 0; i < 40; i++) particles.stream(0, 1, 2, tgt, 0xffffff, 0.1);
+      const mid = particles.streamCount();
+      let steps = 0;
+      while (particles.streamCount() > 0 && steps < 50) { particles.fadeStreams(tgt, 0.016); particles.update(0.016); steps++; }
+      return { mid, after: particles.streamCount(), ms: steps * 16 };
+    },
 
     toPad: () => { const t = guideTarget(S.snap); if (t) { player.x = t.x; player.z = t.z; } return t; },
     skipQuiet: () => { if (!S.sim) return false; const sim = S.sim; sim.levelT = Math.max(sim.levelT, sim.quiet); sim.spawnT = 0; return true; },

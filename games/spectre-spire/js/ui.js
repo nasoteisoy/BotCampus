@@ -1,6 +1,6 @@
 // Menu helpers: screens, icon hydration, hunter cards, tap-for-more tips, toasts and the guide text.
-import { HUNTERS, SHOP, shopPrice } from './config.js?v=6';
-import { icon, ABILITY_ICON } from './icons.js?v=6';
+import { HUNTERS, SHOP, shopPrice } from './config.js?v=8';
+import { icon, ABILITY_ICON } from './icons.js?v=8';
 
 export const $ = (s, root = document) => root.querySelector(s);
 const SCREENS = ['sMenu', 'sSetup', 'sJoin', 'sLobby', 'sPause', 'sSettings', 'sShop', 'sLift', 'sResult', 'sHelp'];
@@ -13,9 +13,9 @@ export function settingsFieldsHTML() {
     <label><span class="sl">Mouse turn <b class="sv" data-sv="sensMouse"></b></span>
       <input type="range" data-set="sensMouse" min="0.2" max="2.5" step="0.05" aria-label="Mouse turn speed"></label>
     <label><span class="sl">Touch turn <b class="sv" data-sv="sensTouch"></b></span>
-      <input type="range" data-set="sensTouch" min="0.2" max="2.5" step="0.05" aria-label="Touch turn speed"></label>
+      <input type="range" data-set="sensTouch" min="0.2" max="4" step="0.05" aria-label="Touch turn speed"></label>
     <label><span class="sl">Field of view <b class="sv" data-sv="fov"></b></span>
-      <input type="range" data-set="fov" min="60" max="95" step="1" aria-label="Field of view"></label>
+      <input type="range" data-set="fov" min="60" max="110" step="1" aria-label="Field of view"></label>
     <label class="tog"><input type="checkbox" data-set="invertY"> Invert look up/down</label>
     <label class="tog"><input type="checkbox" data-set="shake"> Screen shake</label>
     <label class="tog"><input type="checkbox" data-set="bob"> Head bob</label>
@@ -122,8 +122,9 @@ export function helpHTML() {
   <h3>${icon('users')} Hunters</h3><ul>${hunters}</ul>
   <h3>${icon('gear')} Controls</h3>
   <div class="keys">
-    <b>Phone</b><span>Left thumb: move · Right thumb: drag to look · Buttons: Suck (hold), Map, Skill, Jump · Hold any button for help</span>
+    <b>Phone</b><span>Left thumb: move (push past the outer ring to sprint) · Right thumb: drag to look · Buttons: Suck (hold), Map, Skill, Jump · Hold any button for help</span>
     <span><kbd>W A S D</kbd></span><span>Move (arrow keys work too)</span>
+    <span><kbd>Shift</kbd></span><span>Sprint. A short burst; the bar under the stick (or at the bottom on a computer) is your stamina</span>
     <span><kbd>Mouse</kbd></span><span>Look (click the game first)</span>
     <span><kbd>Left mouse</kbd> <kbd>R</kbd></span><span>Hold to suck</span>
     <span><kbd>M</kbd> <kbd>E</kbd> <kbd>Right mouse</kbd></span><span>Map</span>

@@ -77,6 +77,7 @@ export const T = {
   breakSpeed: 4.6, lootGravity: 12,
   shopTime: 45, liftTime: 3.5,
   wakeRange: 5.5, padSize: 2.6, extractTime: 3.2,
+  sprintMul: 1.55, stamTime: 3, stamRegen: 2.2, stamWait: 0.7, stamRestart: 0.25, sprintFovKick: 4,
 };
 
 export function shopPrice(item, owned) { return item.base + item.step * owned; }

@@ -90,6 +90,21 @@ export function startAmbience() {
   amb.g.gain.setTargetAtTime(0.09, ctx.currentTime, 1.5);
 }
 export function stopAmbience() { if (amb && ctx) amb.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.4); }
+
+// faint shimmer when a creature is close in the dark, so you can hear them before you see them
+let nearG = null;
+export function setGhostNear(strength = 0) {
+  if (!ctx) return;
+  if (strength > 0.02 && !nearG) {
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 292;
+    const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = 301;
+    const g = ctx.createGain(); g.gain.value = 0.0001;
+    o.connect(g); o2.connect(g); g.connect(master);
+    o.start(); o2.start();
+    nearG = { o, o2, g };
+  }
+  if (nearG) nearG.g.gain.setTargetAtTime(Math.max(0.0001, 0.015 * Math.max(0, strength)), ctx.currentTime, 0.45);
+}
 export function setDanger(d, leaving) {
   if (!ctx || !amb) return;
   dangerNow = d;

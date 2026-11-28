@@ -2,11 +2,11 @@
 // finished with a film pass (grain, vignette, slight colour fringing, soft bloom). Everything that
 // moves is drawn from snapshots.
 import * as THREE from 'three';
-import { HUNTERS, GHOSTS, T } from './config.js?v=6';
-import { GHOST_KINDS, LOOT_KINDS } from './sim.js?v=6';
-import { makeHunter, makeGhost, makeHead, makeViewGun, makeBeamCone } from './models.js?v=6';
-import { hunterAnim, animateHunter, kickHunter, creatureAnim, animateCreature } from './anim.js?v=6';
-import { flowField, flowDir } from './tower.js?v=6';
+import { HUNTERS, GHOSTS, T } from './config.js?v=8';
+import { GHOST_KINDS, LOOT_KINDS } from './sim.js?v=8';
+import { makeHunter, makeGhost, makeHead, makeViewGun, makeBeamCone } from './models.js?v=8';
+import { hunterAnim, animateHunter, kickHunter, creatureAnim, animateCreature } from './anim.js?v=8';
+import { flowField, flowDir } from './tower.js?v=8';
 
 const RED = new THREE.Color(0xff3020), WHITE = new THREE.Color(0xffffff);
 const PAD_COL = { idle: 0x2e4a40, active: 0x3fcf8a, extracting: 0xe0b040, done: 0x1c2a24 };
@@ -94,6 +94,10 @@ export class View {
     this.near = new THREE.PointLight(0xffe0b8, 0.35, 3, 2); this.near.position.set(0, 0.6, 0.6); this.camera.add(this.near); // faint spill so your own feet are not pitch black
     this.mateLights = [0, 1].map(() => { const l = new THREE.SpotLight(0xffe7c0, 18, 14, 0.45, 0.55, 1.6); this.scene.add(l, l.target); l.visible = false; return l; });
     this.lampLights = Array.from({ length: LAMP_POOL }, () => { const l = new THREE.PointLight(0xffb060, 0, 7, 1.8); this.scene.add(l); return l; });
+    // tiny lights on the closest creatures only, so they read in the dark without washing the level
+    this.ghostLights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 4.2, 2); this.scene.add(l); return l; });
+    this._fwd = new THREE.Vector3();
+    this._toG = new THREE.Vector3();
     this.gun = null;
     this.static = null;
     this.ghosts = new Map(); this.loot = new Map(); this.hunters = new Map(); this.pads = []; this.wards = [];
@@ -214,15 +218,35 @@ export class View {
       m.position.set(x, y + (u.ground ? 0.14 * def.size : 0), z);
       let df = face - m.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df)); m.rotation.y += df * Math.min(1, dt * 6);
       const { stunned, wind, sleep } = animateCreature(m, o.a, x, y, z, st, cap / 100, dt, t);
-      u.m.emissiveIntensity = (u.ground ? 0.05 : 0.2) + (wind ? 0.9 : 0) + (acc / 100) * 0.5 + (stunned ? 0.1 : 0);
-      u.m.color.copy(u.baseColor).lerp(new THREE.Color(0x2a2620), u.ground ? 0.35 : 0.15);
+      const cam = this.camera;
+      this._toG.set(x - cam.position.x, y - cam.position.y, z - cam.position.z);
+      const dist = this._toG.length();
+      if (dist > 0.001) this._toG.multiplyScalar(1 / dist);
+      this._fwd.set(0, 0, -1).applyQuaternion(cam.quaternion);
+      const facing = this._fwd.dot(this._toG);
+      const inBeam = facing > 0.78 && dist < 18;
+      u.m.emissiveIntensity = (u.ground ? 0.16 : 0.42) + (wind ? 0.9 : 0) + (acc / 100) * 0.5 + (stunned ? 0.1 : 0) + (inBeam ? 0.55 : 0.08);
+      u.m.color.copy(u.baseColor).lerp(new THREE.Color(0x2a2620), u.ground ? 0.28 : 0.1);
+      if (inBeam) u.m.color.lerp(WHITE, 0.12);
       if (wind) { u.m.color.lerp(RED, 0.6); u.m.emissive.copy(RED); } else u.m.emissive.copy(u.baseColor);
       if (stunned) u.m.color.lerp(WHITE, 0.25);
-      u.eyeM.emissiveIntensity = sleep ? 0.1 : 1;
+      u.eyeM.emissiveIntensity = sleep ? 0.15 : (inBeam ? 3.2 : 2.2);
+      if (u.rim) u.rim.material.opacity = (u.ground ? 0.16 : 0.3) + (inBeam ? 0.16 : 0) + Math.sin(t * 2.2) * 0.05;
+      if (u.halo) u.halo.material.opacity = (u.ground ? 0.2 : 0.36) + (inBeam ? 0.12 : 0) + Math.sin(t * 1.7) * 0.04;
       u.m.depthTest = !reveal; m.renderOrder = reveal ? 10 : 0;
       o.st = st; o.cap = cap; o.hp = hp;
+      o.lx = x; o.ly = y + 0.45 * def.size; o.lz = z; o.dist = dist; o.facing = facing;
     }
     for (const [id, o] of this.ghosts) if (!seen.has(id)) { this.scene.remove(o.mesh); this.ghosts.delete(id); }
+    const lit = [...this.ghosts.values()].filter((o) => o.facing > 0.12 && o.dist < 14).sort((a, b) => a.dist - b.dist);
+    this.ghostLights.forEach((L, i) => {
+      const o = lit[i];
+      if (!o) { L.intensity = 0; return; }
+      L.color.copy(o.mesh.userData.baseColor);
+      L.position.set(o.lx, o.ly, o.lz);
+      L.intensity = o.mesh.userData.ground ? 0.45 : 0.7;
+      L.distance = o.mesh.userData.ground ? 3.2 : 4.4;
+    });
 
     // fallen hunters' heads: settle where they land, glow softly so friends can find them
     seen.clear();

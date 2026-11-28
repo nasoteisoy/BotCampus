@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0a0707">
 <title>Spectre Spire: Haunt Haulers</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cpath d=%22M12 60V30a20 20 0 0 1 40 0v30l-7-6-6 6-7-6-6 6-7-6z%22 fill=%22%237dffb2%22/%3E%3Ccircle cx=%2224%22 cy=%2230%22 r=%225%22 fill=%22%232b1238%22/%3E%3Ccircle cx=%2240%22 cy=%2230%22 r=%225%22 fill=%22%232b1238%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=8">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -16,7 +16,7 @@
 <div id="hud" hidden>
   <div id="stickZone"></div>
   <div id="lookZone"></div>
-  <div id="stick"><div id="knob"></div></div>
+  <div id="stick"><div id="sprintRing"></div><div id="knob"></div><div id="stamStick"><i></i></div></div>
   <div class="topbar">
     <button class="tbtn" id="pauseBtn" data-tip="Pause the game, change settings or leave.">ICON:pause<span>Pause</span></button>
     <div class="floorchip" data-tip="Which level you are on and how many pads are done.">
@@ -36,6 +36,7 @@
   <div id="cross"><i></i></div>
   <div id="aimLabel"></div>
   <div id="hearts"></div>
+  <div id="stamBar" hidden><i></i></div>
   <div id="downNote" hidden>You fell. A friend standing by your head brings you back, or a pad finishing its extraction.</div>
   <div id="labels"></div>
   <div id="pops"></div>
@@ -66,7 +67,7 @@
         <button class="big" id="mSolo">ICON:play<span><b>Play solo</b><small>You plus helper hunters</small></span></button>
         <button class="big" id="mHost">ICON:users<span><b>Create a room</b><small>Get a code for friends</small></span></button>
         <button class="big" id="mJoin">ICON:door<span><b>Join a room</b><small>Type a friend's code</small></span></button>
-        <button class="big ghosty" id="mSettings">ICON:gear<span><b>Settings</b><small>Turn speed, sound and more</small></span></button>
+        <button class="big ghosty" id="mSettings">ICON:gear<span><b>Settings</b><small>Turn speed, field of view and more</small></span></button>
         <button class="big ghosty" id="mHelp">ICON:help<span><b>How to play</b><small>1 minute guide</small></span></button>
       </div>
     </div>
@@ -173,6 +174,6 @@
 <div id="tip" hidden></div>
 <div id="toast" hidden></div>
 <div id="loading">Loading…</div>
-<script type="module" src="js/main.js?v=6"></script>
+<script type="module" src="js/main.js?v=8"></script>
 </body>
 </html>
