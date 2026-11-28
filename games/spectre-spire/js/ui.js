@@ -1,6 +1,6 @@
 // Menu helpers: screens, icon hydration, hunter cards, tap-for-more tips, toasts and the guide text.
-import { HUNTERS, SHOP, FLOOR_TYPES, shopPrice } from './config.js';
-import { icon, ABILITY_ICON } from './icons.js';
+import { HUNTERS, SHOP, FLOOR_TYPES, shopPrice } from './config.js?v=4';
+import { icon, ABILITY_ICON } from './icons.js?v=4';
 
 export const $ = (s, root = document) => root.querySelector(s);
 const SCREENS = ['sMenu', 'sSetup', 'sJoin', 'sLobby', 'sPause', 'sShop', 'sLift', 'sResult', 'sHelp'];
@@ -89,14 +89,16 @@ export function helpHTML() {
   return `
   <h3>${icon('star')} Goal</h3>
   <ul><li>Climb the haunted hotel floor by floor with your crew.</li><li>Each floor has a <b>gold quota</b> and a <b>timer</b>.</li>
-  <li>Loot sitting in the elevator plus ghosts you bag count toward the quota.</li><li>Quota met: everyone standing gets in the elevator to go up.</li>
+  <li>Money comes only from creatures: bag ghosts and monsters, then carry their jars into the elevator to cash in.</li><li>Quota met: everyone standing gets in the elevator to go up.</li>
   <li>Win at the top. Lose if the timer runs out short of the quota, or everyone is spooked.</li></ul>
-  <h3>${icon('ghost')} Ghosts</h3>
-  <ul><li>Your flashlight is always on. Keep it on a ghost until it gets dizzy (yellow stars).</li><li>Then <b>hold Suck</b> while aiming at it.</li>
-  <li>Big horned ghosts need <b>two hunters</b> sucking at once.</li><li>A ghost that glows red is about to swoop. Step aside!</li></ul>
-  <h3>${icon('hand')} Loot</h3>
-  <ul><li>Aim at a valuable and tap <b>Grab</b>. Tap again to drop it.</li><li>Bumping walls or dropping it from high up costs money. Fragile things lose more.</li>
-  <li><b>Heavy</b> loot (clocks, golden toilets) needs two hunters to lift; alone you can only drag it slowly.</li><li>A ghost hit makes you drop what you carry.</li></ul>
+  <h3>${icon('ghost')} Creatures</h3>
+  <ul><li>Your flashlight is always on. Keep it on a creature until it gets dizzy (yellow stars).</li><li>Then <b>hold Suck</b> while aiming at it. It pops out sealed in a jar.</li>
+  <li>Bigger creatures pay more: wisps $25, imps $45, jelly blobs $65, horned ghosts $120, bellhop brutes $160, gold ghosts $180.</li>
+  <li>Horned ghosts and brutes need <b>two hunters</b> sucking at once.</li><li>A creature that glows red is about to lunge. Step aside!</li>
+  <li>Monster dens: stand at a den together to pry it open, then bag the dizzy monster inside.</li></ul>
+  <h3>${icon('hand')} Jars</h3>
+  <ul><li>Aim at a jar and tap <b>Grab</b>. Tap again to drop it. Carry it into the elevator to cash in.</li><li>Bumping walls or dropping a jar cracks it and costs money. Crack it too much and the jar bursts: the creature escapes!</li>
+  <li><b>Crates</b> hold big monsters and need two hunters to lift; alone you can only drag one slowly.</li><li>A creature hit makes you drop what you carry.</li></ul>
   <h3>${icon('heart')} Hearts</h3>
   <ul><li>You have 3 hearts. At zero you are spooked and can only crawl.</li><li>A friend standing next to you for a moment brings you back. Bram's Mend does it at once.</li></ul>
   <h3>${icon('lift')} Floors</h3><ul>${floors}<li>Between floors the elevator shop sells upgrades for the whole team.</li></ul>

@@ -1,8 +1,9 @@
-// The authoritative game: ghosts, loot physics, quota, timer, hearts, abilities, bots and the shop.
+// The authoritative game: creatures, capture-jar physics, quota, timer, hearts, abilities, bots and the shop.
+// Income: a bagged creature drops into a jar; the jar counts toward the quota once it sits in the elevator.
 // Runs on the host's browser (or alone in solo). Guests only send their pose and button presses.
-import { HUNTERS, GHOSTS, LOOT, SHOP, T, floorTypeFor, shopPrice } from './config.js';
-import { buildFloor, collideCircle, lineClear, inElevator, flowField, flowDir } from './tower.js';
-import { makeRng, hashSeed } from './rng.js';
+import { HUNTERS, GHOSTS, LOOT, ESCAPE_AT, SHOP, T, floorTypeFor, shopPrice } from './config.js?v=4';
+import { buildFloor, collideCircle, lineClear, inElevator, flowField, flowDir } from './tower.js?v=4';
+import { makeRng, hashSeed } from './rng.js?v=4';
 
 export const GHOST_KINDS = Object.keys(GHOSTS);
 export const LOOT_KINDS = Object.keys(LOOT);
@@ -37,7 +38,7 @@ export class Sim {
     return { pid: p.pid, name: p.name, h: p.h, ctrl: p.ctrl, slot: i, x: 0, y: 0, z: 0, yaw: 0, pitch: 0,
       suck: false, want: -1, hold: -1, hp: T.maxHearts, down: false, revive: 0, cd: 0, turbo: 0, dash: 0, inv: 0,
       abSeq: 0, lastAb: 0, buySeq: 0, lastBuy: 0, ready: 0, bot: p.ctrl === 'bot' ? { think: 0, goal: null } : null,
-      stats: { caught: 0, hauled: 0, broken: 0, saves: 0 } };
+      stats: { caught: 0, hauled: 0, broken: 0, escaped: 0 } };
   }
 
   emit(e) { e.id = ++this.eid; this.events.push(e); if (this.events.length > 40) this.events.shift(); }
@@ -55,9 +56,8 @@ export class Sim {
     this.floor = buildFloor({ runSeed: this.runSeed, n, type: this.type, extraTime: this.up.clock, players: this.hunters.size });
     const f = this.floor;
     this.timeLeft = f.time;
-    this.bounty = 0;
-    this.saved = 0;
     this.depart = 0;
+    this.respawnT = 28;
     this.revealT = 0;
     this.bossDone = this.type !== 'boss';
     this.quotaMetOnce = false;
@@ -65,9 +65,9 @@ export class Sim {
     this.elevFlow = flowField(f, f.elevator.x, f.elevator.z);
     this.ghosts = f.ghosts.map((g) => this.newGhost(g.kind, g.x, g.z, g.id));
     this.nextGhostId = this.ghosts.length;
-    this.loot = f.loot.map((l) => ({ ...l, base: l.value, vx: 0, vy: 0, vz: 0, ry: this.rng.range(0, 6.28), holders: [], gone: false, inZone: false, bumpT: 0, last: null }));
+    this.loot = [];
+    this.nextLootId = 0;
     this.cages = f.cages.map((c) => ({ ...c, prog: 0, freed: false }));
-    this.guests = [];
     this.wards = [];
     let i = 0;
     for (const h of this.hunters.values()) {
@@ -82,11 +82,12 @@ export class Sim {
 
   newGhost(kind, x, z, id) {
     const def = GHOSTS[kind];
-    return { id, kind, def, x, y: 1.5, z, vx: 0, vz: 0, face: 0, mode: 'idle', t: this.rng.range(0, 2), wx: x, wz: z,
+    return { id, kind, def, x, y: def.ground ? def.size * 0.5 : 1.5, z, vx: 0, vz: 0, face: 0, mode: 'idle', t: this.rng.range(0, 2), wx: x, wz: z,
       stunAcc: 0, stunT: 0, immune: 0, cap: 0, hp: kind === 'boss' ? def.hp : 1, target: null, suckers: 0, power: 0, sx: 0, sy: 0, sz: 0, gone: false, summon: 6 };
   }
 
-  get collected() { let v = this.bounty + this.saved; for (const l of this.loot) if (!l.gone && l.inZone) v += l.value; return v; }
+  // only jars sitting in the elevator count: that is the whole economy
+  get collected() { let v = 0; for (const l of this.loot) if (!l.gone && l.inZone) v += l.value; return v; }
 
   // ---------- inputs
   setInput(pid, inp) {
@@ -125,6 +126,8 @@ export class Sim {
     this.ghosts = this.ghosts.filter((g) => !g.gone);
     this.stepLoot(dt);
     this.stepCages(dt);
+    this.stepRespawn(dt);
+    if (this.type === 'boss') this.bossDone = this.loot.some((l) => !l.gone && l.ghost === 'boss' && l.inZone);
 
     const col = this.collected;
     const met = col >= f.quota && this.bossDone;
@@ -151,7 +154,7 @@ export class Sim {
     // grabbing
     if (h.down) h.want = -1;
     if (h.want !== h.hold) {
-      if (h.hold >= 0) { const l = this.loot.find((x) => x.id === h.hold); if (l) l.holders = l.holders.filter((x) => x !== h.pid); h.hold = -1; }
+      if (h.hold >= 0) { const l = this.loot.find((x) => x.id === h.hold); if (l) { l.holders = l.holders.filter((x) => x !== h.pid); if (!l.holders.length) l.bumpT = Math.max(l.bumpT, 0.9); } h.hold = -1; }
       if (h.want >= 0) {
         const l = this.loot.find((x) => x.id === h.want && !x.gone);
         if (l && Math.hypot(l.x - h.x, l.y - (h.y + T.eye), l.z - h.z) < T.grabRange + 1.2) { h.hold = l.id; l.holders.push(h.pid); l.last = h.pid; }
@@ -246,10 +249,49 @@ export class Sim {
       return;
     }
     g.gone = true;
-    this.bounty += g.def.bounty;
-    if (g.kind === 'boss') this.bossDone = true;
     for (const pid of by) { const h = this.hunters.get(pid); if (h) h.stats.caught += 1 / by.length; }
-    this.emit({ k: 'cap', gid: g.id, kind: g.kind, v: g.def.bounty, by, x: r2(g.x), y: r2(g.y), z: r2(g.z) });
+    const jar = this.makeJar(g.kind, g.x, g.y, g.z, by[0] || null);
+    this.emit({ k: 'cap', gid: g.id, kind: g.kind, v: g.def.bounty, lid: jar.id, jar: jar.kind, by, x: r2(g.x), y: r2(g.y), z: r2(g.z) });
+  }
+
+  // a bagged creature pops out of the vacuum sealed in a jar (or a crate for big ones)
+  makeJar(kind, x, y, z, by) {
+    const def = GHOSTS[kind], J = LOOT[def.jar], v = def.bounty;
+    const l = { id: this.nextLootId++, kind: def.jar, ghost: kind, x, y: Math.max(J.r, Math.min(1.6, y)), z, value: v, base: v,
+      vx: this.rng.range(-0.6, 0.6), vy: 3, vz: this.rng.range(-0.6, 0.6), ry: this.rng.range(0, 6.28), holders: [], gone: false, inZone: false, bumpT: 1.4, last: by };
+    [l.x, l.z] = collideCircle(this.floor, l.x, l.z, J.r);
+    this.loot.push(l);
+    return l;
+  }
+
+  // a cracked jar bursts: the creature is loose again, a little angry
+  escapeJar(l) {
+    l.gone = true;
+    for (const pid of l.holders) { const hh = this.hunters.get(pid); if (hh) hh.hold = -1; }
+    l.holders = [];
+    const h = l.last && this.hunters.get(l.last); if (h) h.stats.escaped++;
+    const g = this.newGhost(l.ghost, l.x, l.z, this.nextGhostId++);
+    if (!g.def.ground) g.y = Math.max(1, l.y);
+    g.immune = 1.2; g.mode = 'recover'; g.t = 1.4;
+    if (l.ghost === 'boss') g.hp = 1;
+    this.ghosts.push(g);
+    this.emit({ k: 'escape', lid: l.id, kind: l.ghost, gid: g.id, x: r2(l.x), y: r2(l.y), z: r2(l.z), loss: l.value });
+  }
+
+  // a few cheap creatures drift in over time, so a floor never dead-ends after jars burst
+  stepRespawn(dt) {
+    if (this.type === 'boss' && !this.ghosts.some((g) => g.kind === 'boss') && !this.loot.some((l) => !l.gone && l.ghost === 'boss')) {
+      const far = this.floor.rooms.filter((r) => !r.start).pop();
+      if (far) { this.spawnGhost('boss', far.x0 + this.floor.S / 2, far.z0 + this.floor.S / 2); this.emit({ k: 'summon', gid: this.nextGhostId - 1 }); }
+    }
+    this.respawnT -= dt;
+    if (this.respawnT > 0) return;
+    this.respawnT = 26;
+    if (this.ghosts.length >= 6) return;
+    const rooms = this.floor.rooms.filter((r) => !r.start && ![...this.hunters.values()].some((h) => h.x > r.x0 && h.x < r.x0 + this.floor.S && h.z > r.z0 && h.z < r.z0 + this.floor.S));
+    const room = rooms.length ? this.rng.pick(rooms) : null; if (!room) return;
+    const kind = this.rng.pick(this.n >= 3 ? ['imp', 'puff', 'blob'] : ['wisp', 'imp', 'puff']);
+    this.spawnGhost(kind, room.x0 + this.floor.S / 2, room.z0 + this.floor.S / 2);
   }
 
   spawnGhost(kind, x, z) {
@@ -269,7 +311,7 @@ export class Sim {
         if (g.suckers) { g.cap *= 0.5; this.emit({ k: 'free', gid: g.id }); }
         g.immune = 1.2; g.mode = 'recover'; g.t = 0.8;
       }
-      if (!g.suckers) { g.vx *= 0.9; g.vz *= 0.9; g.x += g.vx * dt * 0.3; g.z += g.vz * dt * 0.3; g.y += (1.3 + bob * 0.3 - g.y) * dt * 2; }
+      if (!g.suckers) { g.vx *= 0.9; g.vz *= 0.9; g.x += g.vx * dt * 0.3; g.z += g.vz * dt * 0.3; g.y += ((def.ground ? def.size * 0.5 : 1.3 + bob * 0.3) - g.y) * dt * (def.ground ? 6 : 2); }
       return;
     }
     // pick a target: the nearest standing hunter (the gold ghost runs away instead)
@@ -286,7 +328,8 @@ export class Sim {
     } else if (g.mode === 'wind') {
       speed = 0; if (g.t <= 0) { g.mode = 'swoop'; g.t = 0.4; }
     } else if (g.mode === 'swoop') {
-      g.x += g.vx * dt; g.z += g.vz * dt; g.y += (1.1 - g.y) * dt * 6;
+      g.x += g.vx * dt; g.z += g.vz * dt; g.y += ((def.ground ? def.size * 0.5 : 1.1) - g.y) * dt * 6;
+      if (def.ground) [g.x, g.z] = collideCircle(f, g.x, g.z, def.size * 0.4);
       for (const h of this.hunters.values()) {
         if (h.down || h.inv > 0 || this.inWard(h.x, h.z)) continue;
         if (Math.hypot(h.x - g.x, h.z - g.z) < 0.6 + def.size * 0.45 && def.dmg) this.hitHunter(h, g);
@@ -314,7 +357,8 @@ export class Sim {
       g.face = Math.atan2(-g.vx, -g.vz);
     } else { g.vx *= 0.9; g.vz *= 0.9; }
     g.x += g.vx * dt; g.z += g.vz * dt;
-    g.y += (1.45 + bob + (g.kind === 'boss' ? 0.5 : 0) - g.y) * dt * 3;
+    if (def.ground) { [g.x, g.z] = collideCircle(f, g.x, g.z, def.size * 0.4); g.y += (def.size * 0.5 - g.y) * dt * 8; }
+    else g.y += (1.45 + bob + (g.kind === 'boss' ? 0.5 : 0) - g.y) * dt * 3;
     // wards push ghosts out
     for (const w of this.wards) {
       const wx = g.x - w.x, wz = g.z - w.z, wd = Math.hypot(wx, wz);
@@ -342,7 +386,7 @@ export class Sim {
     g.mode = 'recover'; g.t = 1.2;
   }
 
-  // ---------- valuables: spring to the holders, gravity otherwise, lose value on hard bumps
+  // ---------- capture jars: spring to the holders, gravity otherwise; hard bumps crack them
   stepLoot(dt) {
     const f = this.floor, m = this.mul;
     for (const l of this.loot) {
@@ -393,7 +437,7 @@ export class Sim {
       }
       l.x = Math.max(0.3, Math.min(f.worldW - 0.3, l.x));
       l.z = Math.max(0.3, Math.min(f.worldD + f.cab.d - 0.3, l.z));
-      if (impact > T.breakSpeed && l.bumpT <= 0) this.damageLoot(l, impact, m.pad);
+      if (impact > T.breakSpeed && l.bumpT <= 0) { this.damageLoot(l, impact, m.pad); if (l.gone) continue; }
       if (impact > 2 && l.bumpT <= 0 && impact <= T.breakSpeed) { this.emit({ k: 'bump', lid: l.id, x: r2(l.x), y: r2(l.y), z: r2(l.z) }); l.bumpT = 0.3; }
       const wasIn = l.inZone;
       l.inZone = inElevator(f, l.x, l.z) && l.y < 2.6;
@@ -404,33 +448,26 @@ export class Sim {
 
   damageLoot(l, speed, padMul) {
     const def = LOOT[l.kind];
-    const loss = Math.max(5, Math.round(l.base * def.fragile * (speed - T.breakSpeed) * 0.08 * padMul / 5) * 5);
-    l.value -= loss; l.bumpT = 0.35;
-    const h = l.last && this.hunters.get(l.last); if (h) h.stats.broken += Math.min(loss, l.value + loss);
-    if (l.value < l.base * 0.12) {
-      l.gone = true;
-      for (const pid of l.holders) { const hh = this.hunters.get(pid); if (hh) hh.hold = -1; }
-      l.holders = [];
-      this.emit({ k: 'smash', lid: l.id, x: r2(l.x), y: r2(l.y), z: r2(l.z), loss: loss + l.value });
-    } else this.emit({ k: 'dmg', lid: l.id, loss, x: r2(l.x), y: r2(l.y), z: r2(l.z) });
+    const loss = Math.max(5, Math.round(l.base * def.crack * (speed - T.breakSpeed) * 0.08 * padMul / 5) * 5);
+    l.value = Math.max(0, l.value - loss); l.bumpT = 0.35;
+    const h = l.last && this.hunters.get(l.last); if (h) h.stats.broken += loss;
+    if (l.value < l.base * ESCAPE_AT) this.escapeJar(l);
+    else this.emit({ k: 'dmg', lid: l.id, loss, x: r2(l.x), y: r2(l.y), z: r2(l.z) });
   }
 
+  // monster dens: hunters standing close pry the bars open; the monster inside tumbles out dizzy
   stepCages(dt) {
     for (const c of this.cages) {
       if (c.freed) continue;
       let near = 0;
-      for (const h of this.hunters.values()) if (!h.down && Math.hypot(h.x - c.x, h.z - c.z) < 1.9) near++;
+      for (const h of this.hunters.values()) if (!h.down && Math.hypot(h.x - c.x, h.z - c.z) < 2.1) near++;
       c.prog = near ? Math.min(1, c.prog + dt * near / 3) : Math.max(0, c.prog - dt * 0.2);
-      if (c.prog >= 1) { c.freed = true; this.guests.push({ id: c.id, x: c.x, z: c.z + 0.9, safe: false }); this.emit({ k: 'freed', cid: c.id, x: c.x, z: c.z }); }
-    }
-    for (const g of this.guests) {
-      if (g.safe) continue;
-      const d = flowDir(this.floor, this.elevFlow, g.x, g.z);
-      if (d) { g.x += d.x * 2.4 * dt; g.z += d.z * 2.4 * dt; }
-      if (inElevator(this.floor, g.x, g.z) && Math.hypot(g.x - this.floor.elevator.x, g.z - this.floor.elevator.z) < 1.6) {
-        g.safe = true; this.saved += 90; this.emit({ k: 'saved', x: r2(g.x), z: r2(g.z), v: 90 });
-        let near = null, nd = 1e9; for (const h of this.hunters.values()) { const dd = Math.hypot(h.x - g.x, h.z - g.z); if (dd < nd) { nd = dd; near = h; } }
-        if (near) near.stats.saves++;
+      if (c.prog >= 1) {
+        c.freed = true;
+        const kind = this.floor.denKinds[c.id] || 'imp';
+        const g = this.newGhost(kind, c.x, c.z + 1.2, this.nextGhostId++);
+        g.stunT = T.stunTime; this.ghosts.push(g);
+        this.emit({ k: 'freed', cid: c.id, kind, gid: g.id, x: c.x, z: c.z });
       }
     }
   }
@@ -487,7 +524,7 @@ export class Sim {
       const o = this.hunters.get(goal.pid);
       if (o) go(o.x, o.z, 1.0);
     } else if (goal.kind === 'cage') {
-      const c = this.cages.find((x) => x.id === goal.cid); if (c) go(c.x, c.z + 1.2, 0.9);
+      const c = this.cages.find((x) => x.id === goal.cid); if (c && !c.freed) go(c.x, c.z + 1.1, 0.4); else b.think = 0;
     } else if (goal.kind === 'follow') {
       const o = this.hunters.get(goal.pid); if (o) go(o.x, o.z, 3);
     } else if (goal.kind === 'elevator') {
@@ -628,29 +665,20 @@ export class Sim {
       const lid = row[8];
       if (lid >= 0) { (holding[lid] || (holding[lid] = [])).push(pid); }
     }
-    const baseById = new Map(this.floor.loot.map((l) => [l.id, l]));
-    const seen = new Set();
     this.loot = (snap.l || []).map((row) => {
-      const [id, x, y, z, ry, value, , inZone] = row;
-      seen.add(id);
-      const base = baseById.get(id) || { id, kind: 'vase', value };
-      return { ...base, x, y, z, ry, value, base: base.base ?? base.value, vx: 0, vy: 0, vz: 0,
-        holders: holding[id] || [], gone: false, inZone: !!inZone, bumpT: 0, last: (holding[id] || [])[0] || null };
+      const [id, x, y, z, ry, value, , inZone, ki, gi] = row;
+      const ghost = GHOST_KINDS[gi] || 'wisp';
+      return { id, kind: LOOT_KINDS[ki] || GHOSTS[ghost].jar, ghost, x, y, z, ry, value, base: GHOSTS[ghost].bounty, vx: 0, vy: 0, vz: 0,
+        holders: holding[id] || [], gone: false, inZone: !!inZone, bumpT: 0.5, last: (holding[id] || [])[0] || null };
     });
-    for (const l of this.floor.loot) if (!seen.has(l.id)) this.loot.push({ ...l, base: l.value, vx: 0, vy: 0, vz: 0, holders: [], gone: true, inZone: false, bumpT: 0, last: null });
-
-    if (snap.bn != null || snap.sv != null) { this.bounty = snap.bn || 0; this.saved = snap.sv || 0; }
-    else {
-      const zone = this.loot.reduce((n, l) => n + (!l.gone && l.inZone ? l.value : 0), 0);
-      this.bounty = Math.max(0, (snap.col || 0) - zone); this.saved = 0;
-    }
+    this.nextLootId = this.loot.reduce((m, l) => Math.max(m, l.id), -1) + 1;
+    this.respawnT = 26;
 
     const cageSnap = new Map((snap.c || []).map((c) => [c[0], c]));
     this.cages = this.floor.cages.map((c) => {
       const s = cageSnap.get(c.id);
       return { ...c, prog: s ? s[1] / 100 : 0, freed: s ? !!s[2] : false };
     });
-    this.guests = (snap.gu || []).map(([id, x, z, safe]) => ({ id, x, z, safe: !!safe }));
     this.wards = (snap.w || []).map(([x, z, t, r]) => ({ x, z, t, r }));
     this.quotaMetOnce = this.collected >= this.floor.quota && this.bossDone;
 
@@ -680,12 +708,13 @@ export class Sim {
       ph: this.phase, n: this.n, tot: this.tower, ty: this.type, seed: this.runSeed, np: this.hunters.size,
       tl: Math.round(this.timeLeft * 10) / 10, col: this.collected, gold: this.gold, up: this.up, rv: r2(this.revealT), dep: r2(this.depart), boss: this.bossDone ? 1 : 0,
       shopT: this.phase === 'shop' ? Math.round(this.shopT) : 0, liftT: this.phase === 'lift' ? Math.round(this.liftT * 10) / 10 : 0,
-      bn: this.bounty, sv: this.saved, lf: this.lastFloor || null, res: this.result,
+      lf: this.lastFloor || null, res: this.result,
       h: hs,
       g: this.ghosts.map((g) => [g.id, GHOST_KINDS.indexOf(g.kind), r2(g.x), r2(g.y), r2(g.z), r2(g.face), (g.stunT > 0 ? 1 : 0) | (g.suckers ? 2 : 0) | (g.mode === 'wind' ? 4 : 0) | (g.mode === 'swoop' ? 8 : 0) | (g.needMore && g.suckers && g.suckers < g.needMore ? 16 : 0), Math.round(g.cap * 100), g.hp, Math.round(Math.min(1, g.stunAcc) * 100)]),
-      l: this.loot.filter((l) => !l.gone).map((l) => [l.id, r2(l.x), r2(l.y), r2(l.z), r2(l.ry), l.value, l.holders.length, l.inZone ? 1 : 0]),
+      // jar rows: id, x, y, z, ry, value, holders, inZone, container kind, creature kind, crack %
+      l: this.loot.filter((l) => !l.gone).map((l) => [l.id, r2(l.x), r2(l.y), r2(l.z), r2(l.ry), l.value, l.holders.length, l.inZone ? 1 : 0,
+        LOOT_KINDS.indexOf(l.kind), GHOST_KINDS.indexOf(l.ghost), Math.round((1 - l.value / l.base) * 100)]),
       c: this.cages.map((c) => [c.id, Math.round(c.prog * 100), c.freed ? 1 : 0]),
-      gu: this.guests.map((g) => [g.id, r2(g.x), r2(g.z), g.safe ? 1 : 0]),
       w: this.wards.map((w) => [r2(w.x), r2(w.z), r2(w.t), w.r]),
       e: this.events.slice(-30),
     };

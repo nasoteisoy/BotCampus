@@ -1,9 +1,9 @@
 // In-game HUD: top bar, team chips, hearts, aim label, world labels and the elevator button.
 import * as THREE from 'three';
-import { HUNTERS, FLOOR_TYPES, GHOSTS, LOOT } from './config.js';
-import { GHOST_KINDS } from './sim.js';
-import { icon, ABILITY_ICON } from './icons.js';
-import { $ } from './ui.js';
+import { HUNTERS, FLOOR_TYPES, GHOSTS, LOOT } from './config.js?v=4';
+import { GHOST_KINDS } from './sim.js?v=4';
+import { icon, ABILITY_ICON } from './icons.js?v=4';
+import { $ } from './ui.js?v=4';
 
 const cache = new Map();
 const set = (el, key, val, prop = 'textContent') => { const k = key + prop; if (cache.get(k) !== val) { cache.set(k, val); el[prop] = val; } };
@@ -62,20 +62,21 @@ export function updateAim(target) {
 
 export function aimText(target, holdId) {
   if (target.type === 'loot') {
-    const d = LOOT[target.kind];
+    const d = LOOT[target.kind], c = GHOSTS[target.ghost];
     const tags = [];
     if (d.weight >= 3) tags.push('<span class="hv">Heavy: 2 hunters</span>');
-    else if (d.fragile >= 0.8) tags.push('<span class="f">Fragile</span>');
-    if (target.inZone) tags.push('in elevator');
+    if (target.crack >= 30) tags.push(`<span class="f">Cracked ${target.crack}%: careful!</span>`);
+    else if (target.crack > 0) tags.push(`<span class="f">cracked ${target.crack}%</span>`);
+    if (target.inZone) tags.push('cashed in');
     const act = holdId === target.id ? 'Grab = drop' : 'Grab';
-    return `${d.name} · <span class="v">$${target.value}</span>${tags.length ? ' · ' + tags.join(' · ') : ''} · ${act}`;
+    return `${c ? c.name : 'Creature'} in a ${d.name.toLowerCase()} · <span class="v">$${target.value}</span>${tags.length ? ' · ' + tags.join(' · ') : ''} · ${act}`;
   }
   const d = GHOSTS[target.kind];
   if (target.stunned) return `${d.name} · <b>dizzy! Hold Suck</b>${d.need > 1 ? ' · 2 hunters' : ''}`;
   return `${d.name} · keep your light on it${d.need > 1 ? ' · needs 2 hunters' : ''}`;
 }
 
-// labels that float over ghosts, hunters, cages and (with Lantern) loot
+// labels that float over creatures, hunters, dens and jars
 const labelEls = new Map();
 const v3 = new THREE.Vector3();
 export function updateLabels(view, snap, me, floor, w, h) {
@@ -97,9 +98,9 @@ export function updateLabels(view, snap, me, floor, w, h) {
   for (const [id, prog, freed] of snap.c || []) {
     if (freed) continue;
     const c = floor.cages[id];
-    add('c' + id, c.x, 2.4, c.z, `Free the guest: stand here<div class="bar"><i style="width:${prog}%"></i></div>`);
+    add('c' + id, c.x, 2.4, c.z, `${GHOSTS[(floor.denKinds && floor.denKinds[id]) || 'imp'].name} den: stand here to pry it open<div class="bar"><i style="width:${prog}%"></i></div>`);
   }
-  if (snap.rv > 0) for (const l of snap.l) if (!l[7]) add('l' + l[0], l[1], l[2] + 0.5, l[3], `$${l[5]}`);
+  for (const l of snap.l) if (!l[7]) add('l' + l[0], l[1], l[2] + (l[8] === 2 ? 0.85 : 0.55), l[3], `$${l[5]}`, (l[10] || 0) >= 30 ? 'need' : '');
   const layer = $('#labels');
   for (const [k, el] of labelEls) if (!want.has(k)) { el.remove(); labelEls.delete(k); }
   for (const [k, d] of want) {
@@ -111,8 +112,16 @@ export function updateLabels(view, snap, me, floor, w, h) {
     el.style.display = '';
     if (el._html !== d.html) { el.innerHTML = d.html; el._html = d.html; }
     el.className = 'wl ' + d.cls;
-    el.style.transform = `translate(-50%,-100%) translate(${(v3.x * 0.5 + 0.5) * w}px, ${(-v3.y * 0.5 + 0.5) * h}px)`;
+    // labels never sit on the top bar (quota, timer): ones that would are pushed just below it
+    const ly = Math.max(topBarBottom() + 30, (-v3.y * 0.5 + 0.5) * h);
+    el.style.transform = `translate(-50%,-100%) translate(${(v3.x * 0.5 + 0.5) * w}px, ${ly}px)`;
   }
+}
+let barY = 0, barAt = 0;
+function topBarBottom() {
+  const now = performance.now();
+  if (now - barAt > 500) { barAt = now; barY = 0; for (const sel of ['.topbar', '#team']) { const r = document.querySelector(sel)?.getBoundingClientRect(); if (r && r.height) barY = Math.max(barY, r.bottom); } }
+  return barY;
 }
 
 export function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#150b1f">
 <title>Spectre Spire: Haunt Haulers</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cpath d=%22M12 60V30a20 20 0 0 1 40 0v30l-7-6-6 6-7-6-6 6-7-6z%22 fill=%22%237dffb2%22/%3E%3Ccircle cx=%2224%22 cy=%2230%22 r=%225%22 fill=%22%232b1238%22/%3E%3Ccircle cx=%2240%22 cy=%2230%22 r=%225%22 fill=%22%232b1238%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -23,7 +23,7 @@
       <div class="fl"><b id="hFloor">Floor 1/5</b><span id="hType">Ghost Hunt</span></div>
       <div class="timer" id="hTimer">2:45</div>
     </div>
-    <div class="quota" data-tip="Quota: loot sitting in the elevator plus ghosts you bagged on this floor. Reach it, then everyone gets in the elevator.">
+    <div class="quota" data-tip="Quota: creature jars cashed in at the elevator on this floor. Reach it, then everyone gets in the elevator.">
       <div class="qtop"><span>Quota</span><b id="hQuota">$0 / $260</b></div>
       <div class="qbar"><i id="hQbar"></i></div>
       <div class="bank">ICON:coin<span id="hBank">Bank $0</span></div>
@@ -42,7 +42,7 @@
   <button id="guideBtn" class="guide" data-tip="Shows a glowing trail to the elevator. When the quota is met, everyone standing must be inside it.">ICON:lift<span id="guideText">To elevator</span></button>
   <div class="actions">
     <button class="abtn suck" id="bSuck" data-tip="Hold to vacuum. Shine your flashlight on a ghost until it is dizzy (stars), then hold Suck. Big horned ghosts need two hunters.">ICON:vac<span>Suck</span><em class="key">Mouse L</em></button>
-    <button class="abtn grab" id="bGrab" data-tip="Pick up the loot you are aiming at, tap again to drop it. Heavy loot needs two hunters. Bumps lose value!">ICON:hand<span id="grabText">Grab</span><em class="key">E</em></button>
+    <button class="abtn grab" id="bGrab" data-tip="Pick up the jar you are aiming at, tap again to drop it. Crates need two hunters. Bumps crack jars!">ICON:hand<span id="grabText">Grab</span><em class="key">E</em></button>
     <button class="abtn skill" id="bSkill" data-tip="Your hunter's special ability. It recharges after use.">ICON:bolt<span id="skillText">Skill</span><em class="key">Q</em><svg class="cdring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/></svg></button>
     <button class="abtn jump" id="bJump" data-tip="Hop. You can stand on furniture.">ICON:jump<span>Jump</span><em class="key">Space</em></button>
   </div>
@@ -55,7 +55,7 @@
   <section class="screen" id="sMenu">
     <div class="titlebox">
       <h1>SPECTRE SPIRE</h1>
-      <div class="sub">Haunt Haulers · co-op ghost hunting and loot hauling</div>
+      <div class="sub">Haunt Haulers · co-op monster catching and jar hauling</div>
     </div>
     <div class="panel narrow">
       <label class="field"><span>Your name</span><input id="nameIn" maxlength="14" autocomplete="off" placeholder="Hunter"></label>
@@ -166,6 +166,6 @@
 <div id="tip" hidden></div>
 <div id="toast" hidden></div>
 <div id="loading">Loading the hotel…</div>
-<script type="module" src="js/main.js?v=3"></script>
+<script type="module" src="js/main.js?v=4"></script>
 </body>
 </html>

@@ -68,12 +68,16 @@ export function createParticles(scene, max = 700) {
 export function createPopups(layer, camera) {
   const list = [];
   const v = new THREE.Vector3();
+  // keep popups below the top bar (quota, timer) so a "+$" never sits on top of the numbers
+  let topY = 0, topT = 0;
+  const topEdge = () => { let b = 0; for (const sel of ['.topbar', '#team']) { const r = document.querySelector(sel)?.getBoundingClientRect(); if (r && r.height) b = Math.max(b, r.bottom); } return b ? b + 26 : 0; };
   return {
     add(text, x, y, z, cls = '', dur = 1.2) {
       const el = document.createElement('div'); el.className = 'pop ' + cls; el.textContent = text; layer.appendChild(el);
-      list.push({ el, x, y, z, t: 0, dur });
+      list.push({ el, x, y, z, t: 0, dur, off: (list.length % 3) * 26 });
     },
     update(dt, w, h) {
+      topT -= dt; if (topT <= 0 && list.length) { topY = topEdge(); topT = 0.5; }
       for (let i = list.length - 1; i >= 0; i--) {
         const p = list[i]; p.t += dt;
         if (p.t > p.dur) { p.el.remove(); list.splice(i, 1); continue; }
@@ -81,7 +85,10 @@ export function createPopups(layer, camera) {
         if (v.z > 1) { p.el.style.opacity = 0; continue; }
         const k = p.t / p.dur;
         p.el.style.opacity = String(k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3);
-        p.el.style.transform = `translate(-50%,-50%) translate(${(v.x * 0.5 + 0.5) * w}px, ${(-v.y * 0.5 + 0.5) * h}px) scale(${k < 0.15 ? 0.6 + k * 4 : 1.2 - k * 0.2})`;
+        const px = (v.x * 0.5 + 0.5) * w, py = (-v.y * 0.5 + 0.5) * h + p.off;
+        if (px < -40 || px > w + 40 || py > h + 40) { p.el.style.opacity = 0; continue; }
+        const sx = Math.max(70, Math.min(w - 70, px)), sy = Math.max(topY, Math.min(h - 120, py));
+        p.el.style.transform = `translate(-50%,-50%) translate(${sx}px, ${sy}px) scale(${k < 0.15 ? 0.6 + k * 4 : 1.2 - k * 0.2})`;
       }
     },
     clear() { list.forEach((p) => p.el.remove()); list.length = 0; },

@@ -1,16 +1,16 @@
 // Spectre Spire: Haunt Haulers. Boot, menus, online rooms, the game loop and juice.
 import * as THREE from 'three';
-import { HUNTERS, SHOP, T, TOWER_SIZES, FLOOR_TYPES, LOOT, GHOSTS } from './config.js';
-import { Sim, GHOST_KINDS, HI, aimVector } from './sim.js';
-import { buildFloor, flowField, flowDir, lineClear } from './tower.js';
-import { View } from './world3d.js';
-import { createInput } from './input.js';
-import { createParticles, createPopups, createShake } from './fx.js';
-import { initAudio, sfx, setHum, setSound } from './audio.js';
-import { LocalPlayer } from './player.js';
-import * as net from './net.js';
-import { $, show, current, hydrateIcons, toast, initTips, renderHunters, renderShop, helpHTML } from './ui.js';
-import { resetHud, updateTopBar, updateAim, aimText, updateLabels, esc } from './hud.js';
+import { HUNTERS, SHOP, T, TOWER_SIZES, FLOOR_TYPES, LOOT, GHOSTS } from './config.js?v=4';
+import { Sim, GHOST_KINDS, LOOT_KINDS, HI, aimVector } from './sim.js?v=4';
+import { buildFloor, flowField, flowDir, lineClear } from './tower.js?v=4';
+import { View } from './world3d.js?v=4';
+import { createInput } from './input.js?v=4';
+import { createParticles, createPopups, createShake } from './fx.js?v=4';
+import { initAudio, sfx, setHum, setSound } from './audio.js?v=4';
+import { LocalPlayer } from './player.js?v=4';
+import * as net from './net.js?v=4';
+import { $, show, current, hydrateIcons, toast, initTips, renderHunters, renderShop, helpHTML } from './ui.js?v=4';
+import { resetHud, updateTopBar, updateAim, aimText, updateLabels, esc } from './hud.js?v=4';
 
 const QA = new URLSearchParams(location.search).has('qa');
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -314,6 +314,7 @@ function attachHostNet(sess, code) {
 function attachGuestNet(sess, code) {
   sess.stopFns.push(net.listen(code, 's', (s) => {
     if (!S || S !== sess || !s || !s.h) return;
+    for (const k of ['g', 'l', 'c', 'w', 'e']) if (!Array.isArray(s[k])) s[k] = s[k] ? Object.values(s[k]) : []; // the database drops empty lists
     sess.buf.push({ at: performance.now(), s }); if (sess.buf.length > 12) sess.buf.shift();
     sess.lastSnapAt = performance.now();
   }));
@@ -523,16 +524,16 @@ function onEvent(e) {
     case 'stun': { const p = ghostPos(e.gid); if (p) { particles.burst(p.x, p.y + 0.3, p.z, 0xfff27a, 12, 2.5, 0.18, 0.5, 0); if (nearMe(p.x, p.z)) sfx.stun(); } if (mine) { hintDone('light'); hint('suck', 'Dizzy! Now HOLD Suck while aiming at it'); } break; }
     case 'cap': {
       particles.burst(e.x, e.y, e.z, GHOSTS[e.kind].color, 30, 4, 0.25, 0.8, 0); particles.burst(e.x, e.y, e.z, 0xffd34d, 12, 3, 0.15, 0.9, 6);
-      popups.add(`+$${e.v}`, e.x, e.y + 0.4, e.z, e.kind === 'boss' ? 'big' : '');
-      if (nearMe(e.x, e.z, 25)) { sfx.capture(); setTimeout(sfx.coin, 180); }
-      if (mine) { shake.add(0.3); shake.hitStop(0.07); S.tankGlow = 1; hintDone('suck'); hint('grab', 'Aim at loot and tap GRAB. Carry it into the elevator.'); }
+      popups.add(`Bagged! $${e.v}`, e.x, e.y + 0.4, e.z, e.kind === 'boss' || e.jar === 'crate' ? 'big' : '');
+      if (nearMe(e.x, e.z, 25)) sfx.capture();
+      if (mine) { shake.add(0.3); shake.hitStop(0.07); S.tankGlow = 1; hintDone('suck'); hint('grab', e.jar === 'crate' ? 'Bagged! The crate is heavy: grab it with a friend and haul it to the elevator.' : 'Bagged! Tap GRAB on the jar and carry it to the elevator to cash in.'); }
       break; }
     case 'need': if (mine) { const p = ghostPos(e.gid); if (p) popups.add(`Need ${e.n} hunters!`, p.x, p.y + 0.6, p.z, 'bad', 1.4); } break;
     case 'free': { const p = ghostPos(e.gid); if (p) { popups.add('Broke free!', p.x, p.y + 0.5, p.z, 'bad'); if (nearMe(p.x, p.z)) sfx.boo(); } break; }
     case 'wind': { const p = ghostPos(e.gid); if (p && nearMe(p.x, p.z, 8)) sfx.boo(); break; }
     case 'hit':
       if (e.pid === MY_ID) { player.knock(e.dx, e.dz); shake.add(0.6); shake.hitStop(0.08); flash('red'); sfx.hit(); S.want = -1; }
-      else { const o = view.hunters.get(e.pid); if (o && nearMe(o.mesh.position.x, o.mesh.position.z)) sfx.hit(); }
+      else { view.kick(e.pid, e.dx, e.dz); const o = view.hunters.get(e.pid); if (o && nearMe(o.mesh.position.x, o.mesh.position.z)) sfx.hit(); }
       break;
     case 'down': if (e.pid === MY_ID) sfx.down(); else toast(`${nameOf(e.pid)} is spooked! Stand next to them.`); break;
     case 'rev': if (e.pid === MY_ID) { sfx.revive(); toast('Back on your feet!'); } else if (nearMe(...posOf(e.pid))) sfx.revive(); break;
@@ -544,14 +545,14 @@ function onEvent(e) {
       if (e.a === 'lantern') view.showPath(player.x, player.z, 8);
       if (e.pid !== MY_ID) toast(`${nameOf(e.pid)} used ${H.abilityName}`, 1600);
       break; }
-    case 'dmg': popups.add(`-$${e.loss}`, e.x, e.y + 0.3, e.z, 'bad'); particles.burst(e.x, e.y, e.z, 0xffffff, 8, 2, 0.1, 0.4, 6); if (nearMe(e.x, e.z)) sfx.crack(); break;
-    case 'smash': popups.add(`Smashed! -$${e.loss}`, e.x, e.y + 0.3, e.z, 'bad big', 1.6); particles.burst(e.x, e.y, e.z, 0x9ad0ff, 26, 4, 0.14, 0.9, 9); if (nearMe(e.x, e.z)) { sfx.smash(); shake.add(0.2); } break;
+    case 'dmg': popups.add(`Crack! -$${e.loss}`, e.x, e.y + 0.3, e.z, 'bad'); particles.burst(e.x, e.y, e.z, 0xd8f4ff, 8, 2, 0.1, 0.4, 6); if (nearMe(e.x, e.z)) sfx.crack(); break;
+    case 'escape': popups.add(`Jar burst! ${GHOSTS[e.kind]?.name || 'It'} got out`, e.x, e.y + 0.4, e.z, 'bad big', 1.8); particles.burst(e.x, e.y, e.z, 0xd8f4ff, 26, 4, 0.14, 0.9, 9); if (nearMe(e.x, e.z)) { sfx.smash(); setTimeout(sfx.boo, 150); shake.add(0.2); } break;
     case 'bump': if (nearMe(e.x, e.z, 10)) sfx.bump(); break;
-    case 'in': popups.add(`+$${e.v}`, e.x, e.y + 0.4, e.z, 'mint'); particles.burst(e.x, e.y, e.z, 0xffd34d, 14, 2.5, 0.16, 0.8, 4); sfx.coin(); hintDone('grab'); break;
+    case 'in': popups.add(`Cashed in +$${e.v}`, e.x, e.y + 0.4, e.z, 'mint'); particles.burst(e.x, e.y, e.z, 0xffd34d, 18, 2.5, 0.16, 0.8, 4); sfx.coin(); hintDone('grab'); break;
+    case 'out': break;
     case 'quota': sfx.quota(); banner('Quota met!', 'Everyone standing: get in the elevator', 2600); hint('lift', 'Quota met! Everyone into the elevator', false); break;
     case 'depart': sfx.ding(); break;
-    case 'freed': popups.add('Guest freed!', e.x, 2.2, e.z, 'mint'); sfx.free(); break;
-    case 'saved': popups.add(`+$${e.v} guest safe`, e.x, 1.5, e.z, 'mint'); sfx.coin(); break;
+    case 'freed': popups.add('Den open! Bag it while it is dizzy', e.x, 2.2, e.z, 'mint', 1.6); sfx.free(); setTimeout(sfx.boo, 200); break;
     case 'roar': popups.add(`${e.hp} to go!`, e.x, e.y + 2, e.z, 'bad big'); sfx.roar(); shake.add(0.5); particles.burst(e.x, e.y, e.z, 0xb5ffcf, 40, 6, 0.3, 0.8, 0); break;
     case 'summon': { const p = ghostPos(e.gid); if (p && nearMe(p.x, p.z)) sfx.boo(); break; }
     case 'buy': sfx.buy(); if (e.pid !== MY_ID) toast(`${nameOf(e.pid)} bought ${SHOP.find((s) => s.id === e.item)?.name}`, 1800); break;
@@ -579,8 +580,8 @@ function findAim(snap) {
     const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z, d = Math.hypot(dx, dy, dz);
     if (d > T.grabRange + 0.6 || d < 0.05) continue;
     const ang = Math.acos(Math.min(1, (dx * a.x + dy * a.y + dz * a.z) / d));
-    const kind = S.floor.loot[id]?.kind || 'vase';
-    if (ang < 0.32 + Math.atan2(LOOT[kind].r, d) && ang * 3 + d * 0.2 < bestScore) { bestScore = ang * 3 + d * 0.2; best = { type: 'loot', id, kind, value, holders, inZone }; }
+    const kind = LOOT_KINDS[l[8]] || 'jar', ghost = GHOST_KINDS[l[9]] || 'wisp';
+    if (ang < 0.32 + Math.atan2(LOOT[kind].r, d) && ang * 3 + d * 0.2 < bestScore) { bestScore = ang * 3 + d * 0.2; best = { type: 'loot', id, kind, ghost, crack: l[10] || 0, value, holders, inZone }; }
   }
   if (best) return best;
   for (const g of snap.g) {
@@ -648,7 +649,7 @@ function frame(now) {
     if (inp.grab && !down) {
       if (S.want >= 0) { S.want = -1; sfx.click(); }
       else if (S.aim && S.aim.type === 'loot') { S.want = S.aim.id; S.wantT = 1.5; sfx.click(); }
-      else toast('Aim at loot to grab it', 1200);
+      else toast('Aim at a jar to grab it', 1200);
     }
     if (S.want >= 0) { if (hold === S.want) S.wantT = 1.5; else { S.wantT -= rawDt; if (S.wantT <= 0) S.want = -1; } }
     if (inp.skill) {
@@ -661,7 +662,7 @@ function frame(now) {
   }
   S.suckOn = playing && inp.suck && !down && S.want < 0;
   let carry = 1;
-  if (hold >= 0) { const it = snap.l.find((l) => l[0] === hold); const w = LOOT[S.floor.loot[hold]?.kind]?.weight || 1; carry = w >= 3 ? (it && it[6] >= 2 ? 0.7 : 0.4) : w > 1 ? 0.8 : 0.95; }
+  if (hold >= 0) { const it = snap.l.find((l) => l[0] === hold); const w = LOOT[LOOT_KINDS[it?.[8]]]?.weight || 1; carry = w >= 3 ? (it && it[6] >= 2 ? 0.7 : 0.4) : w > 1 ? 0.8 : 0.95; }
   const mul = 1 + 0.1 * (snap.up.shoes || 0);
   if (snap.ph === 'play') player.update(dt, inp, S.floor, { speedMul: mul, down: !!down, carry, jump: inp.jump });
   if (S.role === 'guest') { S.sendT -= rawDt; if (S.sendT <= 0) { S.sendT = 1 / 12; S.sender.send(myInput()); } }
@@ -688,7 +689,7 @@ function frame(now) {
   const aim = playing ? findAim(snap) : null; S.aim = aim;
   let heldPred = null;
   if (hold >= 0) {
-    const it = snap.l.find((l) => l[0] === hold), kind = S.floor.loot[hold]?.kind;
+    const it = snap.l.find((l) => l[0] === hold), kind = it && LOOT_KINDS[it[8]];
     if (it && kind && LOOT[kind].weight < 3 && it[6] === 1) {
       const a = aimVector(player.yaw, Math.max(-0.7, Math.min(0.6, player.pitch)));
       heldPred = { id: hold, x: player.x + a.x * T.holdDist, y: Math.max(LOOT[kind].r, player.y + T.eye - 0.25 + a.y * T.holdDist), z: player.z + a.z * T.holdDist };
@@ -752,7 +753,7 @@ function hintsTick(snap, dt) {
   if (S.hint) { S.hintT -= dt; if (S.hintT <= 0) { if (S.hintPersist) hintDone(S.hint); else { S.hint = null; } $('#hint').hidden = true; } return; }
   const ghostNear = snap.g.some((g) => Math.hypot(g[2] - player.x, g[4] - player.z) < 10 && lineClear(S.floor, player.x, player.z, g[2], g[4]));
   if (ghostNear) hint('light', 'Ghost! Keep your flashlight on it until it gets dizzy');
-  else if (performance.now() - S.startedAt > 25000) hint('grab', 'Aim at loot and tap GRAB. Carry it into the elevator.');
+  else if (performance.now() - S.startedAt > 25000) hint('grab', 'Bag creatures, then GRAB the jar and carry it into the elevator.');
 }
 
 // ---------- lift, shop and result screens
@@ -799,8 +800,8 @@ function showResult(snap) {
   show('sResult');
   $('#resTitle').textContent = r.win ? 'You topped the Spire!' : `Run over on floor ${r.n}`;
   $('#resText').textContent = r.win ? `All ${snap.tot} floors cleared with $${r.gold} in the bank.` : `${LOSE_TEXT[r.reason] || ''} Bank: $${r.gold}.`;
-  $('#resTable').innerHTML = '<tr><th>Hunter</th><th>Ghosts</th><th>Hauled</th><th>Broke</th><th>Saves</th></tr>' +
-    r.stats.map((s) => `<tr><td><span class="dot" style="--c:${HUNTERS[s.h].css}"></span>${esc(s.name)}</td><td>${s.caught}</td><td>$${Math.max(0, s.hauled)}</td><td>$${s.broken}</td><td>${s.saves}</td></tr>`).join('');
+  $('#resTable').innerHTML = '<tr><th>Hunter</th><th>Bagged</th><th>Cashed</th><th>Cracked</th><th>Escaped</th></tr>' +
+    r.stats.map((s) => `<tr><td><span class="dot" style="--c:${HUNTERS[s.h].css}"></span>${esc(s.name)}</td><td>${s.caught}</td><td>$${Math.max(0, s.hauled)}</td><td>$${s.broken}</td><td>${s.escaped || 0}</td></tr>`).join('');
   $('#resAgain').hidden = S.role === 'guest';
   $('#resText').textContent += S.role === 'guest' ? ' The host can start another run.' : '';
 }
@@ -827,6 +828,8 @@ if (QA) {
     lobbyCode: () => L && L.code,
     toElevator: () => { const e = S.floor.elevator; player.x = e.x; player.z = e.z; },
     look: (yaw, pitch) => { player.yaw = yaw; player.pitch = pitch; },
+    bagAll: () => { if (!S.sim) return false; const sim = S.sim, by = [...sim.hunters.keys()].slice(0, 1); for (const g of [...sim.ghosts]) { if (g.gone) continue; g.byList = by; g.hp = 1; sim.captureGhost(g); } return sim.loot.filter((l) => !l.gone).length; },
+    jars: () => S.snap.l.map((l) => ({ id: l[0], x: l[1], y: l[2], z: l[3], value: l[5], kind: LOOT_KINDS[l[8]], ghost: GHOST_KINDS[l[9]], crack: l[10], inZone: l[7] })),
     haul: () => { if (!S.sim) return false; const e = S.sim.floor.elevator; S.sim.loot.forEach((l, i) => { if (!l.gone && !l.inZone) { l.x = e.x - 1 + (i % 3); l.z = e.z - 0.5 + ((i / 3) | 0) % 2; l.y = 0.5; l.vx = l.vy = l.vz = 0; } }); return true; },
     faceNearest: (kind) => { const list = kind === 'loot' ? S.snap.l.map((l) => [l[1], l[2], l[3]]) : S.snap.g.map((g) => [g[2], g[3], g[4]]); if (!list.length) return false; list.sort((a, b) => Math.hypot(a[0] - player.x, a[2] - player.z) - Math.hypot(b[0] - player.x, b[2] - player.z)); const [x, y, z] = list[0]; const dx = x - player.x, dz = z - player.z; player.yaw = Math.atan2(-dx, -dz); player.pitch = Math.atan2(y - (player.y + T.eye), Math.hypot(dx, dz)); return Math.hypot(dx, dz); },
     walkTo: (x, z) => { player.x = x; player.z = z; },

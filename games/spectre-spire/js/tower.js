@@ -1,8 +1,8 @@
-// Builds one haunted hotel floor from a seed: rooms, doors, walls, furniture, loot, ghosts,
-// cages, the elevator, colliders and a walk grid. Pure data, so host and guests match exactly.
-import { makeRng, hashSeed } from './rng.js';
-import { T, LOOT, quotaFor, timeFor } from './config.js';
-import { FURNITURE, THEMES } from './furniture.js';
+// Builds one haunted hotel floor from a seed: rooms, doors, walls, furniture, creatures,
+// monster dens, the elevator, colliders and a walk grid. Pure data, so host and guests match exactly.
+import { makeRng, hashSeed } from './rng.js?v=4';
+import { T, GHOSTS, quotaFor, timeFor } from './config.js?v=4';
+import { FURNITURE, THEMES } from './furniture.js?v=4';
 
 const PAL = { floorA: 0x3d2249, floorB: 0x452853, wall: 0xdcbc8c, wainscot: 0x8c5a3c, trim: 0x5a3626,
   ceiling: 0x5a3a70, cabFloor: 0xb8893a, cabWall: 0x7a4a34, gold: 0xf2c94c };
@@ -109,7 +109,6 @@ export function buildFloor({ runSeed, n, type, extraTime = 0, players = 1 }) {
   // ---- furniture
   const occupied = [];
   const free = (minx, maxx, minz, maxz) => occupied.every((o) => maxx < o.minx || minx > o.maxx || maxz < o.minz || minz > o.maxz);
-  const surfaces = []; // places loot can sit: {x,z,y,hw,hd,room}
   const place = (room, name, side, u) => {
     const f = FURNITURE[name](r);
     const rot = { N: 0, S: 2, W: 1, E: 3 }[side] || 0;
@@ -131,13 +130,12 @@ export function buildFloor({ runSeed, n, type, extraTime = 0, players = 1 }) {
       box(wx + ox, y, wz + oz, rot % 2 ? sz : sx, sy, rot % 2 ? sx : sz, col);
     }
     solids.push({ minx: wx - fw / 2, maxx: wx + fw / 2, miny: 0, maxy: f.h, minz: wz - fd / 2, maxz: wz + fd / 2, top: f.top || f.h });
-    if (f.top) surfaces.push({ x: wx, z: wz, y: f.top, hw: fw / 2 - 0.25, hd: fd / 2 - 0.25, room: room.id });
     if (f.glow) { const [gx, gz] = tf(f.glow[0], f.glow[2]); glows.push({ x: wx + gx, y: f.glow[1], z: wz + gz }); }
     return true;
   };
   const cages = [];
   const cageRooms = [];
-  if (type === 'rescue') {
+  if (type === 'den') {
     const cand = r.shuffle(rooms.filter((rm) => !rm.start));
     cageRooms.push(...cand.slice(0, Math.min(cand.length, 3 + (n > 6 ? 1 : 0))).map((rm) => rm.id));
   }
@@ -192,53 +190,32 @@ export function buildFloor({ runSeed, n, type, extraTime = 0, players = 1 }) {
     return { x: room.x0 + S / 2, z: room.z0 + S / 2 };
   };
 
-  // ---- loot
+  // ---- creatures: the only money on a floor. Spawn enough bounty to beat the quota with room for mistakes.
   const others = rooms.filter((rm) => !rm.start);
-  const loot = [];
-  const lightKinds = ['vase', 'orb', 'frame', 'trophy', 'musicbox', 'bars'];
+  const loot = []; // capture jars appear during play; floors start with none
   const quota = quotaFor(n, type);
-  const lootTarget = quota * (type === 'treasure' ? 1.9 : 1.25) - (type === 'rescue' ? 80 * cages.length : 0);
-  const minLight = 6 + Math.floor(n / 2) + (type === 'treasure' ? 4 : 0);
-  let total = 0, lid = 0;
-  const heavyCount = Math.min(1 + Math.floor(n / 3), 3) + (type === 'treasure' ? 1 : 0);
-  for (let k = 0; k < heavyCount; k++) {
-    const room = r.pick(others); const p = openSpot(room);
-    const kind = r.chance(0.5) ? 'clock' : 'throne';
-    const def = LOOT[kind]; const v = Math.round(r.range(def.value[0], def.value[1]) / 5) * 5;
-    loot.push({ id: lid++, kind, x: p.x, y: def.r, z: p.z, value: v });
-  }
-  r.shuffle(surfaces);
-  let si = 0, guard = 0, light = 0;
-  while ((total < lootTarget || light < minLight) && guard++ < 80) {
-    light++;
-    const kind = r.pick(lightKinds); const def = LOOT[kind];
-    let x, y, z;
-    const s = surfaces[si++];
-    if (s && rooms[s.room] && !rooms[s.room].start) { x = s.x + r.range(-1, 1) * Math.max(0, s.hw); z = s.z + r.range(-1, 1) * Math.max(0, s.hd); y = s.y + def.r; }
-    else { const p = openSpot(r.pick(others)); x = p.x; z = p.z; y = def.r; }
-    const v = Math.round(r.range(def.value[0], def.value[1]) / 5) * 5;
-    loot.push({ id: lid++, kind, x, y, z, value: v }); total += v;
-  }
-
-  // ---- ghosts
   const ghosts = [];
   let gid = 0;
-  const addGhost = (kind, room) => { const p = openSpot(room); ghosts.push({ id: gid++, kind, x: p.x, y: 1.5, z: p.z }); };
+  const addGhost = (kind, room) => { const p = openSpot(room); ghosts.push({ id: gid++, kind, x: p.x, y: 1.5, z: p.z }); return GHOSTS[kind].bounty; };
   const extra = Math.max(0, players - 2);
+  let total = 0;
   if (type === 'boss') {
     const far = others.reduce((a, b) => (Math.hypot(b.c - startC, b.r - startR) > Math.hypot(a.c - startC, a.r - startR) ? b : a), others[0]);
-    addGhost('boss', far);
-    for (let k = 0; k < 2 + Math.floor(n / 5); k++) addGhost('wisp', r.pick(others));
+    total += addGhost('boss', far);
+    let guard = 0;
+    while ((total < quota * 1.5 + extra * 60 || guard < 3) && guard++ < 30) total += addGhost(r.pick(n >= 10 ? ['imp', 'puff', 'blob'] : ['wisp', 'imp', 'puff']), r.pick(others));
   } else {
-    const count = 3 + Math.floor(n * 0.7) + extra;
-    for (let k = 0; k < count; k++) {
-      const roll = r.next();
-      const kind = n >= 2 && roll < 0.18 + n * 0.02 ? 'horn' : roll < 0.6 ? 'puff' : 'wisp';
-      addGhost(kind, r.pick(others));
-    }
-    if (type === 'treasure') addGhost('gold', r.pick(others));
-    if (type === 'rescue') for (const cg of cages) ghosts.push({ id: gid++, kind: 'puff', x: cg.x + 2, y: 1.5, z: cg.z });
+    const pool = ['wisp', 'puff', 'imp'];
+    if (n >= 2) pool.push('blob');
+    if (n >= 3) pool.push('horn', 'brute');
+    if (type === 'rush') { total += addGhost('gold', r.pick(others)); total += addGhost('gold', r.pick(others)); }
+    // dens hold a monster each, released when hunters pry the den open
+    if (type === 'den') total += cages.length * GHOSTS.brute.bounty * 0.6;
+    const target = quota * 1.55 + extra * 60;
+    let guard = 0;
+    while (total < target && guard++ < 40) total += addGhost(r.pick(pool), r.pick(others));
   }
+  const denKinds = cages.map((c, i) => (i === 0 && n >= 2 ? 'brute' : r.pick(['imp', 'blob', n >= 3 ? 'brute' : 'imp'])));
 
   // ---- spawn points in front of the cab
   const spawns = [];
@@ -249,9 +226,8 @@ export function buildFloor({ runSeed, n, type, extraTime = 0, players = 1 }) {
     spawns.push({ x, z, yaw: 0 });
   }
 
-  total += loot.filter((l) => LOOT[l.kind].weight >= 3).reduce((a, l) => a + l.value, 0);
   return { seed, n, type, cols, rows, S, worldW, worldD, cab: { x: cabX, z0: cabZ0, w: cabW, d: cabD }, boxes, solids, glows,
-    rooms, elevator, grid, loot, ghosts, cages, spawns, quota, time: timeFor(n, type, extraTime), lootTotal: total };
+    rooms, elevator, grid, loot, ghosts, cages, denKinds, spawns, quota, time: timeFor(n, type, extraTime), bountyTotal: total };
 }
 
 // ---- shared collision helpers

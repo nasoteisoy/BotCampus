@@ -1,9 +1,12 @@
 // Three.js view: renderer, the merged static floor, and everything that moves (drawn from snapshots).
 import * as THREE from 'three';
-import { HUNTERS, GHOSTS, T } from './config.js';
-import { GHOST_KINDS } from './sim.js';
-import { makeHunter, makeGhost, makeLoot, makeGuest, makeCage, makeViewGun, makeBeamCone } from './models.js';
-import { flowField, flowDir } from './tower.js';
+import { HUNTERS, GHOSTS, T } from './config.js?v=4';
+import { GHOST_KINDS, LOOT_KINDS } from './sim.js?v=4';
+import { makeHunter, makeGhost, makeJar, makeCage, makeViewGun, makeBeamCone } from './models.js?v=4';
+import { hunterAnim, animateHunter, kickHunter, creatureAnim, animateCreature, jarAnim, animateJar } from './anim.js?v=4';
+import { flowField, flowDir } from './tower.js?v=4';
+
+const RED = new THREE.Color(0xff5070), WHITE = new THREE.Color(0xffffff);
 
 export class View {
   constructor(canvas) {
@@ -29,7 +32,7 @@ export class View {
     this.cabLight = new THREE.PointLight(0xffd9a0, 6, 8, 1.6); this.scene.add(this.cabLight);
     this.gun = null;
     this.static = null;
-    this.ghosts = new Map(); this.loot = new Map(); this.hunters = new Map(); this.cages = new Map(); this.guests = new Map(); this.wards = [];
+    this.ghosts = new Map(); this.loot = new Map(); this.hunters = new Map(); this.cages = new Map(); this.wards = [];
     this.tmp = new THREE.Vector3();
     this.path = null; this.pathT = 0;
     this.resize();
@@ -96,8 +99,11 @@ export class View {
     this.scene.add(this.zoneRing);
     for (const cg of floor.cages) {
       const m3 = makeCage(); m3.position.set(cg.x, 0, cg.z); this.scene.add(m3);
-      const guest = makeGuest(); guest.position.set(cg.x, 0.12, cg.z); this.scene.add(guest);
-      this.cages.set(cg.id, { mesh: m3, guest, x: cg.x, z: cg.z });
+      // a grumpy monster rattles inside each den until the hunters pry it open
+      const kind = (floor.denKinds && floor.denKinds[cg.id]) || 'imp';
+      const def = GHOSTS[kind], inmate = makeGhost(kind, def);
+      inmate.scale.setScalar(Math.min(1, 0.85 / def.size)); inmate.position.set(cg.x, 0.45, cg.z); this.scene.add(inmate);
+      this.cages.set(cg.id, { mesh: m3, guest: inmate, a: creatureAnim(), x: cg.x, z: cg.z });
     }
   }
 
@@ -105,7 +111,7 @@ export class View {
     const rm = (o) => { if (o) { this.scene.remove(o); } };
     rm(this.static); rm(this.glows); rm(this.sign); rm(this.zoneRing);
     if (this.static) this.static.geometry.dispose();
-    for (const m of [this.ghosts, this.loot, this.cages, this.guests]) { for (const v of m.values()) { rm(v.mesh); rm(v.guest); } m.clear(); }
+    for (const m of [this.ghosts, this.loot, this.cages]) { for (const v of m.values()) { rm(v.mesh); rm(v.guest); } m.clear(); }
     this.wards.forEach((w) => rm(w)); this.wards = [];
     if (this.path) { rm(this.path); this.path = null; }
   }
@@ -113,76 +119,72 @@ export class View {
   // ---------- dynamic things from a (possibly interpolated) snapshot
   sync(snap, me, dt, t, opts) {
     const reveal = snap.rv > 0;
-    // ghosts
+    // creatures: ghosts float, monsters walk; all wiggle, and thrash when caught in a beam
     const seen = new Set();
     for (const g of snap.g) {
       const [id, ki, x, y, z, face, st, cap, hp, acc] = g;
       seen.add(id);
       let o = this.ghosts.get(id);
-      const kind = GHOST_KINDS[ki];
-      if (!o) { const mesh = makeGhost(kind, GHOSTS[kind]); this.scene.add(mesh); o = { mesh, kind, wob: Math.random() * 6 }; this.ghosts.set(id, o); }
-      o.wob += dt;
+      const kind = GHOST_KINDS[ki], def = GHOSTS[kind];
+      if (!o) { const mesh = makeGhost(kind, def); this.scene.add(mesh); o = { mesh, kind, a: creatureAnim() }; this.ghosts.set(id, o); }
       const m = o.mesh, u = m.userData;
-      m.position.set(x, y, z);
+      m.position.set(x, y + (u.ground ? 0.14 * def.size : 0), z);
+      if (st & 4) m.position.x += Math.sin(t * 60) * 0.05;
+      if (st & 2) { m.position.x += Math.sin(t * 47 + id) * 0.06 * (1 - cap / 100); m.position.z += Math.cos(t * 41 + id) * 0.05 * (1 - cap / 100); }
       let df = face - m.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df)); m.rotation.y += df * Math.min(1, dt * 8);
-      const stunned = st & 1, sucked = st & 2, wind = st & 4, swoop = st & 8;
-      let sx = 1 + Math.sin(o.wob * 3) * 0.05, sy = 1 - Math.sin(o.wob * 3) * 0.05, sz = 1;
-      if (wind) { sx = 1.2; sy = 0.8; m.position.x += Math.sin(t * 60) * 0.06; }
-      if (swoop) { sz = 1.5; sx = 0.8; sy = 0.85; }
-      if (sucked) { const k = cap / 100; sx = sy = 1 - k * 0.55; sz = 1 + 0.6 + k; m.position.x += Math.sin(t * 50) * 0.05 * (1 - k); }
-      u.inner.scale.set(sx, sy, sz);
-      u.stars.visible = !!stunned; u.stars.rotation.y += dt * 5;
-      const glow = stunned ? 0.15 : wind ? 1.0 : 0.35 + (acc / 100) * 0.8;
-      u.m.emissiveIntensity = glow;
-      u.m.color.copy(u.baseColor); if (wind) u.m.color.lerp(new THREE.Color(0xff5070), 0.6); if (stunned) u.m.color.lerp(new THREE.Color(0xffffff), 0.4);
-      u.eL.scale.y = u.eR.scale.y = (stunned ? 0.35 : 1.3) * GHOSTS[kind].size;
+      const { stunned, wind } = animateCreature(m, o.a, x, y, z, st, cap / 100, dt, t);
+      u.m.emissiveIntensity = stunned ? 0.15 : wind ? 1.0 : 0.35 + (acc / 100) * 0.8;
+      u.m.color.copy(u.baseColor); if (wind) u.m.color.lerp(RED, 0.6); if (stunned) u.m.color.lerp(WHITE, u.ground ? 0.15 : 0.4);
       u.m.depthTest = !reveal; m.renderOrder = reveal ? 10 : 0;
       o.st = st; o.cap = cap; o.hp = hp;
     }
     for (const [id, o] of this.ghosts) if (!seen.has(id)) { this.scene.remove(o.mesh); this.ghosts.delete(id); }
 
-    // loot
+    // capture jars and crates: tilt, slosh and crack; the creature inside pounds on the glass
     seen.clear();
     for (const l of snap.l) {
-      const [id, x, y, z, ry, value, holders, inZone] = l;
+      const [id, x, y, z, ry, value, holders, inZone, ki, gi, crack] = l;
       seen.add(id);
       let o = this.loot.get(id);
-      const kind = this.floor.loot[id] ? this.floor.loot[id].kind : 'vase';
-      if (!o) { const mesh = makeLoot(kind); this.scene.add(mesh); o = { mesh, kind }; this.loot.set(id, o); }
+      const kind = LOOT_KINDS[ki] || 'jar', ghost = GHOST_KINDS[gi] || 'wisp';
+      if (!o || o.kind !== kind || o.ghost !== ghost) {
+        if (o) this.scene.remove(o.mesh);
+        const mesh = makeJar(kind, ghost, GHOSTS[ghost]); this.scene.add(mesh); o = { mesh, kind, ghost, a: jarAnim() }; this.loot.set(id, o);
+      }
       const pred = opts.heldPred && opts.heldPred.id === id ? opts.heldPred : null;
       if (pred) { o.mesh.position.lerp(this.tmp.set(pred.x, pred.y, pred.z), Math.min(1, dt * 18)); }
       else o.mesh.position.set(x, y, z);
+      const near = crack >= 45 ? Math.sin(t * 70) * 0.025 : 0; // about to burst: it shudders
+      o.mesh.position.x += near;
       o.mesh.rotation.y = ry;
-      o.value = value; o.holders = holders; o.inZone = inZone;
+      const pp = o.mesh.position;
+      animateJar(o.mesh, o.a, pp.x, pp.y, pp.z, ry, crack || 0, inZone, dt, t);
+      o.value = value; o.holders = holders; o.inZone = inZone; o.crack = crack || 0;
       o.mesh.traverse((c) => { if (c.isMesh) { c.renderOrder = reveal ? 9 : 0; } });
     }
     for (const [id, o] of this.loot) if (!seen.has(id)) { this.scene.remove(o.mesh); this.loot.delete(id); }
 
-    // other hunters (not me) as toy figures
+    // other hunters (not me): springy bobble-headed toys driven by how they actually move
     seen.clear();
     let mates = [];
     for (const pid of Object.keys(snap.h)) {
       if (pid === me) continue;
       const h = snap.h[pid];
-      const [, hi, , hp, down, , turbo, , , , x, y, z, yaw, pitch, suck] = h;
+      const [, hi, , hp, down, , turbo, , hold, , x, y, z, yaw, pitch, suck] = h;
       seen.add(pid);
       let o = this.hunters.get(pid);
       if (!o) {
         const mesh = makeHunter(HUNTERS[hi].color); this.scene.add(mesh);
         const cone = makeBeamCone(); cone.position.set(0, 1.5, 0); mesh.add(cone);
-        o = { mesh, cone, hi, walk: 0, lx: x, lz: z }; this.hunters.set(pid, o);
+        o = { mesh, cone, hi, a: hunterAnim() }; this.hunters.set(pid, o);
       }
-      const moved = Math.hypot(x - o.lx, z - o.lz); o.lx = x; o.lz = z;
-      o.walk += moved * 4;
       const m = o.mesh, u = m.userData;
       m.position.set(x, y, z); m.rotation.y = yaw;
-      u.body.rotation.x = down ? -Math.PI / 2 * 0.95 : 0;
-      u.body.position.y = down ? 0.25 : Math.abs(Math.sin(o.walk)) * 0.08;
-      u.body.position.z = down ? 0.6 : 0;
-      u.armL.rotation.x = Math.sin(o.walk) * 0.6;
+      animateHunter(m, o.a, { x, y, z, yaw, pitch, down, suck: suck && !down, hold: hold ?? -1 }, dt, t);
       o.cone.visible = !down; o.cone.rotation.x = pitch;
       o.cone.material.opacity = suck ? 0.09 : 0.04;
       u.ring.material.opacity = down ? 0.35 : 0.85;
+      u.glass.material.emissiveIntensity = turbo ? 1 + Math.sin(t * 12) * 0.5 : 1;
       o.suck = suck && !down; o.down = down; o.hp = hp; o.turbo = turbo;
       if (!down) mates.push({ x, y, z, yaw, pitch, d: 0 });
     }
@@ -199,23 +201,20 @@ export class View {
       l.target.position.set(m2.x - Math.sin(m2.yaw) * cpch * 5, m2.y + 1.45 + Math.sin(m2.pitch) * 5, m2.z - Math.cos(m2.yaw) * cpch * 5);
     });
 
-    // cages and guests
+    // monster dens: the cage rattles while its inmate pounds the bars; when pried open it sinks away
     for (const [id, prog, freed] of snap.c || []) {
       const c = this.cages.get(id); if (!c) continue;
       c.prog = prog; c.freed = freed;
       if (freed) { c.mesh.position.y = Math.max(-2.2, c.mesh.position.y - dt * 3); c.guest.visible = false; }
-      else { c.guest.position.y = 0.12 + Math.abs(Math.sin(t * 4 + id)) * 0.12; c.guest.rotation.y = Math.sin(t * 2 + id) * 0.5; }
+      else {
+        const rattle = Math.sin(t * 2.5 + id * 1.7) > 0.6 ? 1 : 0.15;
+        c.mesh.position.x = c.x + Math.sin(t * 50) * 0.02 * rattle; c.mesh.rotation.z = Math.sin(t * 43) * 0.015 * rattle;
+        c.guest.rotation.y = Math.atan2(-(this.camera.position.x - c.x), -(this.camera.position.z - c.z)) + Math.sin(t * 1.3 + id) * 0.6; // glares at you
+        c.a.bang = rattle > 0.5 ? 0.1 : 1;
+        animateCreature(c.guest, c.a, 0, 0, 0, 0, 0, dt, t, 'jar');
+        c.guest.position.y = 0.45 + Math.abs(Math.sin(t * 6)) * 0.05 * rattle;
+      }
     }
-    seen.clear();
-    for (const [id, x, z, safe] of snap.gu || []) {
-      seen.add(id);
-      let o = this.guests.get(id);
-      if (!o) { const mesh = makeGuest(); this.scene.add(mesh); o = { mesh, lx: x, lz: z }; this.guests.set(id, o); }
-      const dx = x - o.lx, dz = z - o.lz; if (Math.hypot(dx, dz) > 0.001) o.mesh.rotation.y = Math.atan2(dx, dz);
-      o.lx = x; o.lz = z;
-      o.mesh.position.set(x, safe ? Math.abs(Math.sin(t * 6 + id)) * 0.3 : Math.abs(Math.sin(t * 10)) * 0.06, z);
-    }
-    for (const [id, o] of this.guests) if (!seen.has(id)) { this.scene.remove(o.mesh); this.guests.delete(id); }
 
     // wards
     const wl = snap.w || [];
@@ -233,6 +232,9 @@ export class View {
     this.zoneRing.material.color.set(ready ? 0x7dffa8 : 0xffd34d);
     this.zoneRing.material.opacity = 0.14 + Math.sin(t * 3) * 0.06;
   }
+
+  // a hunter got spooked or shoved: knock their figure around
+  kick(pid, dx, dz) { const o = this.hunters.get(pid); if (o) kickHunter(o.a, dx, dz, o.mesh.rotation.y); }
 
   // breadcrumb trail from the player to the elevator (guide button and Lantern)
   showPath(fromX, fromZ, seconds) {
