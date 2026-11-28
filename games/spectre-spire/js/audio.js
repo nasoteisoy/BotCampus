@@ -70,3 +70,40 @@ export function setHum(on, strength = 0) {
     else { const h = hum; hum = null; h.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05); setTimeout(() => { try { h.s.stop(); h.o.stop(); } catch (e) { /* already stopped */ } }, 300); }
   }
 }
+
+// ---------- moody ambience: a low drone that thickens with danger, plus random creaks, drips and lamp buzz
+let amb = null, ambT = 0, dangerNow = 0;
+export function startAmbience() {
+  if (!ctx) return;
+  if (!amb) {
+    if (!noiseBuf) noise(0.01, 100);
+    const g = ctx.createGain(); g.gain.value = 0.0001; g.connect(master);
+    const o1 = ctx.createOscillator(); o1.type = 'sine'; o1.frequency.value = 46;
+    const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = 46.7; // slow beating
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 180;
+    const ng = ctx.createGain(); ng.gain.value = 0.25;
+    o1.connect(g); o2.connect(g); s.connect(f); f.connect(ng); ng.connect(g);
+    o1.start(); o2.start(); s.start();
+    amb = { g, f, o1, o2 };
+  }
+  amb.g.gain.setTargetAtTime(0.09, ctx.currentTime, 1.5);
+}
+export function stopAmbience() { if (amb && ctx) amb.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.4); }
+export function setDanger(d, leaving) {
+  if (!ctx || !amb) return;
+  dangerNow = d;
+  amb.f.frequency.setTargetAtTime(160 + d * 500, ctx.currentTime, 1);
+  amb.o2.frequency.setTargetAtTime(46.7 + d * 3 + (leaving ? 4 : 0), ctx.currentTime, 1);
+  amb.g.gain.setTargetAtTime(0.07 + d * 0.08, ctx.currentTime, 1);
+  // now and then: a creak, a drip, or a buzzing lamp
+  const now = ctx.currentTime;
+  if (now > ambT) {
+    ambT = now + 3 + Math.random() * (9 - dangerNow * 5);
+    const r = Math.random();
+    if (r < 0.4) { tone('sawtooth', 70 + Math.random() * 40, 50, 0.6, 0.03); noise(0.5, 300 + Math.random() * 300, 6, 0.04); } // floor creak
+    else if (r < 0.7) tone('sine', 1400 + Math.random() * 600, 700, 0.08, 0.05); // drip
+    else noise(0.4, 120, 8, 0.04); // lamp buzz
+  }
+}
+sfx.stir = () => { tone('sine', 80, 40, 1.6, 0.18); noise(1.2, 200, 1, 0.12, 'lowpass'); };

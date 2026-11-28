@@ -1,16 +1,16 @@
 // Spectre Spire: Haunt Haulers. Boot, menus, online rooms, the game loop and juice.
 import * as THREE from 'three';
-import { HUNTERS, SHOP, T, TOWER_SIZES, FLOOR_TYPES, LOOT, GHOSTS } from './config.js?v=4';
-import { Sim, GHOST_KINDS, LOOT_KINDS, HI, aimVector } from './sim.js?v=4';
-import { buildFloor, flowField, flowDir, lineClear } from './tower.js?v=4';
-import { View } from './world3d.js?v=4';
-import { createInput } from './input.js?v=4';
-import { createParticles, createPopups, createShake } from './fx.js?v=4';
-import { initAudio, sfx, setHum, setSound } from './audio.js?v=4';
-import { LocalPlayer } from './player.js?v=4';
-import * as net from './net.js?v=4';
-import { $, show, current, hydrateIcons, toast, initTips, renderHunters, renderShop, helpHTML } from './ui.js?v=4';
-import { resetHud, updateTopBar, updateAim, aimText, updateLabels, esc } from './hud.js?v=4';
+import { HUNTERS, T, TOWER_SIZES, GHOSTS } from './config.js?v=5';
+import { Sim, GHOST_KINDS, LOOT_KINDS, HI, aimVector } from './sim.js?v=5';
+import { buildFloor, flowField, flowDir } from './tower.js?v=5';
+import { View } from './world3d.js?v=5';
+import { createInput } from './input.js?v=5';
+import { createParticles, createPopups, createShake } from './fx.js?v=5';
+import { initAudio, sfx, setHum, setSound, startAmbience, stopAmbience, setDanger } from './audio.js?v=5';
+import { LocalPlayer } from './player.js?v=5';
+import * as net from './net.js?v=5';
+import { $, show, current, hydrateIcons, toast, initTips, renderHunters, renderShop, helpHTML } from './ui.js?v=5';
+import { resetHud, updateTopBar, updateAim, aimText, updateLabels, esc, drawMap } from './hud.js?v=5';
 
 const QA = new URLSearchParams(location.search).has('qa');
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -18,12 +18,10 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 
 // ---------- settings (saved on this device)
 const SKEY = 'spectreSpire:settings';
-const settings = { sens: 1, fov: 75, invertY: false, shake: true, bob: true, sound: true, name: '', hunter: 0, tower: 5, bots: 3 };
+const settings = { sens: 1, fov: 75, invertY: false, shake: true, bob: true, sound: true, name: '', hunter: 0, tower: 4, bots: 3 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) { /* fresh settings */ }
+if (!TOWER_SIZES.includes(settings.tower)) settings.tower = TOWER_SIZES[0];
 const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* private mode */ } };
-const HKEY = 'spectreSpire:hints';
-let hintsDone = {};
-try { hintsDone = JSON.parse(localStorage.getItem(HKEY) || '{}'); } catch (e) { hintsDone = {}; }
 
 // ---------- boot
 hydrateIcons();
@@ -35,7 +33,7 @@ const shake = createShake();
 const player = new LocalPlayer();
 const input = createInput({
   canvas: $('#view'), stickZone: $('#stickZone'), lookZone: $('#lookZone'), stickEl: $('#stick'), knobEl: $('#knob'),
-  buttons: { suck: $('#bSuck'), grab: $('#bGrab'), skill: $('#bSkill'), jump: $('#bJump'), guide: $('#guideBtn') },
+  buttons: { suck: $('#bSuck'), grab: $('#bMap'), skill: $('#bSkill'), jump: $('#bJump'), guide: $('#guideBtn') },
   onPause: () => openPause(), settings,
 });
 const fine = matchMedia('(pointer: fine)').matches && !('ontouchstart' in window);
@@ -76,7 +74,7 @@ function openSetup(mode) {
   $('#botsBox').hidden = mode !== 'solo';
   const pick = () => renderHunters($('#hunterGrid'), { selected: settings.hunter, onPick: (i) => { settings.hunter = i; saveSettings(); sfx.click(); pick(); } });
   pick();
-  $('#towerSeg').innerHTML = TOWER_SIZES.map((n) => `<button data-n="${n}" class="${n === settings.tower ? 'sel' : ''}">${n}<small>floors</small></button>`).join('');
+  $('#towerSeg').innerHTML = TOWER_SIZES.map((n) => `<button data-n="${n}" class="${n === settings.tower ? 'sel' : ''}">${n}<small>levels</small></button>`).join('');
   $('#towerSeg').onclick = (e) => { const b = e.target.closest('[data-n]'); if (!b) return; settings.tower = +b.dataset.n; saveSettings(); sfx.click(); openSetup(setupMode); };
   $('#botCount').textContent = settings.bots;
   show('sSetup');
@@ -142,7 +140,7 @@ function leaveGame(msg) {
   if (!S) return;
   const s = S; S = null;
   s.quit = true;
-  stopAwayBeat();
+  stopAwayBeat(); stopAmbience();
   showAway(false);
   s.stopFns.forEach((f) => f());
   if (s.role === 'host') { net.netPatch(s.code, 'meta', { phase: 'closed' }).catch(() => {}); setTimeout(() => net.netDelete(s.code).catch(() => {}), 4000); }
@@ -198,7 +196,7 @@ function openLobby({ code, host, meta }) {
   $('#startBtn').hidden = !host; $('#readyBtn').hidden = host;
   $('#addFriend').hidden = !(host && myName() === 'chumiboy');
   $('#lobbyNote').textContent = host ? 'Friends open this game, tap Join a room and type the code.' : 'Waiting for the host to start. Tap Ready when you are set.';
-  $('#lobbyTower').textContent = `Tower: ${L.tower} floors.`;
+  $('#lobbyTower').textContent = `Run: ${L.tower} levels.`;
   show('sLobby');
   L.stop.push(net.listen(code, 'lobby', (m) => { if (!L) return; L.lobby = m || {}; if (L.lobby[MY_ID]) L.myH = L.lobby[MY_ID].h; renderLobby(); }));
   if (!host) L.stop.push(net.listen(code, 'meta', (m) => {
@@ -484,34 +482,24 @@ function enterFloor(snap) {
   if (S.seed !== undefined && S.seed !== snap.seed) S.lastEid = 0; // the host started a new run: event ids restart
   S.seed = snap.seed;
   S.floorKey = snap.n + ':' + snap.seed;
-  S.floor = S.sim ? S.sim.floor : buildFloor({ runSeed: snap.seed, n: snap.n, type: snap.ty, extraTime: snap.up.clock || 0, players: snap.np });
+  S.floor = S.sim ? S.sim.floor : buildFloor({ runSeed: snap.seed, n: snap.n, players: snap.np, tower: snap.tot });
   view.buildFloor(S.floor); view.elevFlow = null;
+  S.explored = new Set(); S.mapOpen = false; $('#map').hidden = true;
   const mine = snap.h[MY_ID];
   const sp = S.floor.spawns[(mine ? mine[HI.slot] : 0) % 6];
   player.reset(sp.x, sp.z, sp.yaw);
   view.setGun(HUNTERS[mine ? mine[HI.h] : settings.hunter].color); view.gun.visible = true;
   S.want = -1; S.revealShown = false; S.hint = null; $('#hint').hidden = true;
   popups.clear(); particles.clear(); resetHud();
-  const ft = FLOOR_TYPES[snap.ty];
-  banner(`Floor ${snap.n} · ${ft.name}`, `${ft.goal} · Quota $${S.floor.quota}`);
-  sfx.ding();
+  // one quiet line at the start of a level, nothing else
+  banner(`Level ${snap.n} · ${S.floor.themeName}`, snap.n === 1 ? 'It is quiet. Head in, find creatures, cash them in at a pad.' : `Quota $${S.floor.quota}`, 4200);
+  startAmbience(S.floor.type);
 }
 
 let bannerT = 0;
 function banner(title, sub, ms = 3200) {
   const b = $('#banner'); b.innerHTML = `<b>${esc(title)}</b><span>${esc(sub)}</span>`; b.hidden = false;
   clearTimeout(bannerT); bannerT = setTimeout(() => { b.hidden = true; }, ms);
-}
-
-// ---------- first-run hints, one at a time
-function hint(key, text, persist = true) {
-  if (hintsDone[key] || S.hint === key) return;
-  S.hint = key; S.hintT = 9; S.hintPersist = persist;
-  const h = $('#hint'); h.textContent = text; h.hidden = false;
-}
-function hintDone(key) {
-  if (S && S.hint === key) { S.hint = null; $('#hint').hidden = true; }
-  if (!hintsDone[key]) { hintsDone[key] = 1; try { localStorage.setItem(HKEY, JSON.stringify(hintsDone)); } catch (e) { /* ignore */ } }
 }
 
 // ---------- events from the host's game: sounds, particles, popups
@@ -521,41 +509,40 @@ function nameOf(pid) { const h = S.snap && S.snap.h[pid]; return h ? h[HI.name] 
 function onEvent(e) {
   const mine = e.pid === MY_ID || (e.by && (Array.isArray(e.by) ? e.by.includes(MY_ID) : e.by === MY_ID));
   switch (e.k) {
-    case 'stun': { const p = ghostPos(e.gid); if (p) { particles.burst(p.x, p.y + 0.3, p.z, 0xfff27a, 12, 2.5, 0.18, 0.5, 0); if (nearMe(p.x, p.z)) sfx.stun(); } if (mine) { hintDone('light'); hint('suck', 'Dizzy! Now HOLD Suck while aiming at it'); } break; }
+    case 'stun': { const p = ghostPos(e.gid); if (p) { particles.burst(p.x, p.y + 0.3, p.z, 0xfff27a, 12, 2.5, 0.18, 0.5, 0); if (nearMe(p.x, p.z)) sfx.stun(); } break; }
     case 'cap': {
       particles.burst(e.x, e.y, e.z, GHOSTS[e.kind].color, 30, 4, 0.25, 0.8, 0); particles.burst(e.x, e.y, e.z, 0xffd34d, 12, 3, 0.15, 0.9, 6);
-      popups.add(`Bagged! $${e.v}`, e.x, e.y + 0.4, e.z, e.kind === 'boss' || e.jar === 'crate' ? 'big' : '');
+      if (mine || nearMe(e.x, e.z, 10)) popups.add(`+$${e.v}`, e.x, e.y + 0.4, e.z, e.kind === 'boss' ? 'big' : '');
       if (nearMe(e.x, e.z, 25)) sfx.capture();
-      if (mine) { shake.add(0.3); shake.hitStop(0.07); S.tankGlow = 1; hintDone('suck'); hint('grab', e.jar === 'crate' ? 'Bagged! The crate is heavy: grab it with a friend and haul it to the elevator.' : 'Bagged! Tap GRAB on the jar and carry it to the elevator to cash in.'); }
+      if (mine) { shake.add(0.3); shake.hitStop(0.07); S.tankGlow = 1; }
       break; }
     case 'need': if (mine) { const p = ghostPos(e.gid); if (p) popups.add(`Need ${e.n} hunters!`, p.x, p.y + 0.6, p.z, 'bad', 1.4); } break;
     case 'free': { const p = ghostPos(e.gid); if (p) { popups.add('Broke free!', p.x, p.y + 0.5, p.z, 'bad'); if (nearMe(p.x, p.z)) sfx.boo(); } break; }
     case 'wind': { const p = ghostPos(e.gid); if (p && nearMe(p.x, p.z, 8)) sfx.boo(); break; }
     case 'hit':
-      if (e.pid === MY_ID) { player.knock(e.dx, e.dz); shake.add(0.6); shake.hitStop(0.08); flash('red'); sfx.hit(); S.want = -1; }
+      if (e.pid === MY_ID) { player.knock(e.dx, e.dz); shake.add(0.6); shake.hitStop(0.08); view.hurt = 1; sfx.hit(); }
       else { view.kick(e.pid, e.dx, e.dz); const o = view.hunters.get(e.pid); if (o && nearMe(o.mesh.position.x, o.mesh.position.z)) sfx.hit(); }
       break;
-    case 'down': if (e.pid === MY_ID) sfx.down(); else toast(`${nameOf(e.pid)} is spooked! Stand next to them.`); break;
+    case 'down': if (e.pid === MY_ID) sfx.down(); else { sfx.down(); toast(`${nameOf(e.pid)} fell. Stand by their head to bring them back.`, 2600); } break;
     case 'rev': if (e.pid === MY_ID) { sfx.revive(); toast('Back on your feet!'); } else if (nearMe(...posOf(e.pid))) sfx.revive(); break;
     case 'ab': {
       const H = HUNTERS[S.snap.h[e.pid]?.[1] ?? 0];
       if (nearMe(e.x, e.z, 22)) sfx.ability();
       if (e.a === 'strobe') { particles.burst(e.x, 1.4, e.z, 0xffffff, 40, 8, 0.3, 0.4, 0); if (nearMe(e.x, e.z, 12)) { flash('white'); sfx.strobe(); } }
       else particles.burst(e.x, 1.2, e.z, H.color, 30, 4, 0.25, 0.7, 0);
-      if (e.a === 'lantern') view.showPath(player.x, player.z, 8);
-      if (e.pid !== MY_ID) toast(`${nameOf(e.pid)} used ${H.abilityName}`, 1600);
+      if (e.a === 'lantern') view.showPath(player.x, player.z, 8, guideTarget(S.snap));
       break; }
-    case 'dmg': popups.add(`Crack! -$${e.loss}`, e.x, e.y + 0.3, e.z, 'bad'); particles.burst(e.x, e.y, e.z, 0xd8f4ff, 8, 2, 0.1, 0.4, 6); if (nearMe(e.x, e.z)) sfx.crack(); break;
-    case 'escape': popups.add(`Jar burst! ${GHOSTS[e.kind]?.name || 'It'} got out`, e.x, e.y + 0.4, e.z, 'bad big', 1.8); particles.burst(e.x, e.y, e.z, 0xd8f4ff, 26, 4, 0.14, 0.9, 9); if (nearMe(e.x, e.z)) { sfx.smash(); setTimeout(sfx.boo, 150); shake.add(0.2); } break;
-    case 'bump': if (nearMe(e.x, e.z, 10)) sfx.bump(); break;
-    case 'in': popups.add(`Cashed in +$${e.v}`, e.x, e.y + 0.4, e.z, 'mint'); particles.burst(e.x, e.y, e.z, 0xffd34d, 18, 2.5, 0.16, 0.8, 4); sfx.coin(); hintDone('grab'); break;
-    case 'out': break;
-    case 'quota': sfx.quota(); banner('Quota met!', 'Everyone standing: get in the elevator', 2600); hint('lift', 'Quota met! Everyone into the elevator', false); break;
+    case 'in': if (nearMe(e.x, e.z, 14)) sfx.coin(); break;
+    case 'padon': popups.add('Pad on', e.x, 1.6, e.z, 'mint', 1.4); sfx.ding(); break;
+    case 'extract': sfx.quota(); shake.add(0.15); break;
+    case 'padDone': sfx.coin(); particles.burst(e.x, 1.2, e.z, 0xffd060, 30, 3, 0.18, 0.9, 2); if (e.left > 0) banner('Pad done', `${e.left} more to go`, 2200); break;
+    case 'leave': banner('Back to the van!', 'Everyone still standing, get in', 3200); sfx.roar(); break;
+    case 'stir': sfx.stir(); break;
+    case 'wake': { const p = ghostPos(e.gid); if (p && nearMe(p.x, p.z, 9)) sfx.boo(); break; }
     case 'depart': sfx.ding(); break;
-    case 'freed': popups.add('Den open! Bag it while it is dizzy', e.x, 2.2, e.z, 'mint', 1.6); sfx.free(); setTimeout(sfx.boo, 200); break;
     case 'roar': popups.add(`${e.hp} to go!`, e.x, e.y + 2, e.z, 'bad big'); sfx.roar(); shake.add(0.5); particles.burst(e.x, e.y, e.z, 0xb5ffcf, 40, 6, 0.3, 0.8, 0); break;
     case 'summon': { const p = ghostPos(e.gid); if (p && nearMe(p.x, p.z)) sfx.boo(); break; }
-    case 'buy': sfx.buy(); if (e.pid !== MY_ID) toast(`${nameOf(e.pid)} bought ${SHOP.find((s) => s.id === e.item)?.name}`, 1800); break;
+    case 'buy': sfx.buy(); break;
     case 'left': toast(`${e.name} left the game`); break;
     case 'lift': sfx.ding(); break;
     case 'win': sfx.win(); break;
@@ -575,15 +562,6 @@ function flash(kind) {
 function findAim(snap) {
   const eye = { x: player.x, y: player.y + T.eye, z: player.z }, a = aimVector(player.yaw, player.pitch);
   let best = null, bestScore = 1e9;
-  for (const l of snap.l) {
-    const [id, x, y, z, , value, holders, inZone] = l;
-    const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z, d = Math.hypot(dx, dy, dz);
-    if (d > T.grabRange + 0.6 || d < 0.05) continue;
-    const ang = Math.acos(Math.min(1, (dx * a.x + dy * a.y + dz * a.z) / d));
-    const kind = LOOT_KINDS[l[8]] || 'jar', ghost = GHOST_KINDS[l[9]] || 'wisp';
-    if (ang < 0.32 + Math.atan2(LOOT[kind].r, d) && ang * 3 + d * 0.2 < bestScore) { bestScore = ang * 3 + d * 0.2; best = { type: 'loot', id, kind, ghost, crack: l[10] || 0, value, holders, inZone }; }
-  }
-  if (best) return best;
   for (const g of snap.g) {
     const [id, ki, x, y, z, , st] = g, kind = GHOST_KINDS[ki];
     const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z, d = Math.hypot(dx, dy, dz);
@@ -640,29 +618,23 @@ function frame(now) {
   phaseScreens(snap);
   const mine = snap.h[MY_ID];
   if (!mine) { view.render(); return; }
-  const [, hi, , , down, cd, , , hold] = mine;
+  const [, hi, , , down, cd] = mine;
   const playing = snap.ph === 'play' && !current();
 
   // 4. local player
   const inp = playing && input.state.enabled ? input.sample() : (input.sample(), { mx: 0, my: 0, lookDx: 0, lookDy: 0, suck: false });
   if (playing) {
-    if (inp.grab && !down) {
-      if (S.want >= 0) { S.want = -1; sfx.click(); }
-      else if (S.aim && S.aim.type === 'loot') { S.want = S.aim.id; S.wantT = 1.5; sfx.click(); }
-      else toast('Aim at a jar to grab it', 1200);
-    }
-    if (S.want >= 0) { if (hold === S.want) S.wantT = 1.5; else { S.wantT -= rawDt; if (S.wantT <= 0) S.want = -1; } }
+    if (inp.grab) { S.mapOpen = !S.mapOpen; $('#map').hidden = !S.mapOpen; sfx.click(); }
     if (inp.skill) {
-      if (down) toast('Spooked hunters cannot use skills', 1200);
+      if (down) { /* nothing while down */ }
       else if (cd > 0) toast(`${HUNTERS[hi].abilityName} recharging: ${Math.ceil(cd)}s`, 1200);
       else { S.abSeq++; if (HUNTERS[hi].ability === 'dash') player.dash(); sfx.ability(); }
     }
-    if (inp.guide) { view.showPath(player.x, player.z, 8); sfx.click(); }
+    if (inp.guide) { view.showPath(player.x, player.z, 8, guideTarget(snap)); sfx.click(); }
     if (inp.jump && player.onGround && !down) sfx.jump();
   }
-  S.suckOn = playing && inp.suck && !down && S.want < 0;
-  let carry = 1;
-  if (hold >= 0) { const it = snap.l.find((l) => l[0] === hold); const w = LOOT[LOOT_KINDS[it?.[8]]]?.weight || 1; carry = w >= 3 ? (it && it[6] >= 2 ? 0.7 : 0.4) : w > 1 ? 0.8 : 0.95; }
+  S.suckOn = playing && inp.suck && !down;
+  const carry = 1;
   const mul = 1 + 0.1 * (snap.up.shoes || 0);
   if (snap.ph === 'play') player.update(dt, inp, S.floor, { speedMul: mul, down: !!down, carry, jump: inp.jump });
   if (S.role === 'guest') { S.sendT -= rawDt; if (S.sendT <= 0) { S.sendT = 1 / 12; S.sender.send(myInput()); } }
@@ -670,8 +642,11 @@ function frame(now) {
   // 5. camera, gun, flashlight
   const cam = view.camera;
   const bob = settings.bob && player.onGround ? Math.sin(player.bob) * 0.045 * Math.min(1, player.moving) : 0;
-  cam.position.set(player.x + sh.x, player.y + (down ? 0.45 : T.eye) + bob + sh.y, player.z);
-  cam.rotation.set(player.pitch, player.yaw, sh.roll + (down ? 0.25 : 0));
+  // while down you see from your own head lying on the floor
+  const myHead = down ? snap.l.find((l) => LOOT_KINDS[l[8]] === 'head' && l[11] === MY_ID) : null;
+  if (myHead) cam.position.set(myHead[1], myHead[2] + 0.12, myHead[3]);
+  else cam.position.set(player.x + sh.x, player.y + (down ? 0.45 : T.eye) + bob + sh.y, player.z);
+  cam.rotation.set(player.pitch, player.yaw, sh.roll + (down ? 0.35 : 0));
   if (cam.fov !== settings.fov) { cam.fov = settings.fov; cam.updateProjectionMatrix(); }
   const g = view.gun;
   g.visible = !down && snap.ph === 'play';
@@ -682,23 +657,17 @@ function frame(now) {
   S.tankGlow = Math.max(0, (S.tankGlow || 0) - rawDt * 1.5);
   g.userData.tank.material.emissiveIntensity = 0.6 + S.tankGlow * 3 + (S.suckOn ? 0.4 : 0);
   view.flash.visible = !down;
-  view.flash.intensity = 15 * (1 + (snap.up.beam || 0) * 0.15);
+  view.flash.intensity = 16 * (1 + (snap.up.beam || 0) * 0.12);
+  view.flash.distance = 20 + (snap.up.lamp || 0) * 4; view.flash.angle = 0.5 + (snap.up.lamp || 0) * 0.04;
   g.userData.noz.getWorldPosition(nozzle);
 
   // 6. world + effects
   const aim = playing ? findAim(snap) : null; S.aim = aim;
-  let heldPred = null;
-  if (hold >= 0) {
-    const it = snap.l.find((l) => l[0] === hold), kind = it && LOOT_KINDS[it[8]];
-    if (it && kind && LOOT[kind].weight < 3 && it[6] === 1) {
-      const a = aimVector(player.yaw, Math.max(-0.7, Math.min(0.6, player.pitch)));
-      heldPred = { id: hold, x: player.x + a.x * T.holdDist, y: Math.max(LOOT[kind].r, player.y + T.eye - 0.25 + a.y * T.holdDist), z: player.z + a.z * T.holdDist };
-    }
-  }
-  view.sync(snap, MY_ID, dt, now / 1000, { heldPred, quota: S.floor.quota });
+  view.sync(snap, MY_ID, dt, now / 1000, {});
+  trackExplored(snap);
   suckFx(snap, dt);
   view.updatePath(rawDt);
-  if (snap.rv > 0 && !S.revealShown) { S.revealShown = true; view.showPath(player.x, player.z, 8); }
+  if (snap.rv > 0 && !S.revealShown) { S.revealShown = true; view.showPath(player.x, player.z, 8, guideTarget(snap)); }
   if (snap.rv <= 0) S.revealShown = false;
   particles.update(dt);
   popups.update(rawDt, view.w, view.h);
@@ -706,14 +675,14 @@ function frame(now) {
 
   // 7. HUD
   updateTopBar(snap, S.floor, MY_ID);
-  updateAim(aim ? { type: aim.type, html: aimText(aim, hold) } : null);
+  updateAim(aim ? { type: aim.type, html: aimText(aim) } : null);
   updateLabels(view, snap, MY_ID, S.floor, view.w, view.h);
-  $('#bGrab').classList.toggle('holding', hold >= 0 || S.want >= 0);
-  $('#grabText').textContent = hold >= 0 || S.want >= 0 ? 'Drop' : 'Grab';
+  $('#bMap').classList.toggle('holding', !!S.mapOpen);
+  if (S.mapOpen) drawMap($('#mapC'), S.floor, S.explored, snap, MY_ID, player);
   $('#depart').hidden = !(snap.dep > 0 && snap.ph === 'play');
-  if (snap.dep > 0) $('#depart').textContent = `Going up in ${Math.max(1, Math.ceil(3 - snap.dep))}…`;
-  if (playing) hintsTick(snap, rawDt);
-  view.render();
+  if (snap.dep > 0) $('#depart').textContent = `Driving off in ${Math.max(1, Math.ceil(2.5 - snap.dep))}…`;
+  setDanger(snap.ph === 'play' ? snap.dg || 0 : 0, !!snap.lv);
+  view.render(now / 1000);
 }
 
 function titleCam(dt) {
@@ -722,7 +691,7 @@ function titleCam(dt) {
   view.camera.position.set(cx + Math.cos(titleT) * 5, 1.7, cz + Math.sin(titleT) * 5);
   view.camera.rotation.set(-0.08, -titleT + Math.PI / 2 + Math.PI, 0);
 }
-function waitingScreen() { if (!S) return; S.waitingConnect = true; if (!$('#sLift').hidden) return; show('sLift'); $('#liftTitle').textContent = 'Connecting…'; $('#liftText').textContent = 'Waiting for the host’s hotel.'; }
+function waitingScreen() { if (!S) return; S.waitingConnect = true; if (!$('#sLift').hidden) return; show('sLift'); $('#liftTitle').textContent = 'Connecting…'; $('#liftText').textContent = 'Waiting for the host’s game.'; }
 
 // vacuum particles: dust flies into my nozzle, ghosts stream in while being sucked
 function suckFx(snap, dt) {
@@ -748,12 +717,24 @@ function suckFx(snap, dt) {
   }
 }
 
-function hintsTick(snap, dt) {
-  if (!$('#banner').hidden) return; // one message at a time
-  if (S.hint) { S.hintT -= dt; if (S.hintT <= 0) { if (S.hintPersist) hintDone(S.hint); else { S.hint = null; } $('#hint').hidden = true; } return; }
-  const ghostNear = snap.g.some((g) => Math.hypot(g[2] - player.x, g[4] - player.z) < 10 && lineClear(S.floor, player.x, player.z, g[2], g[4]));
-  if (ghostNear) hint('light', 'Ghost! Keep your flashlight on it until it gets dizzy');
-  else if (performance.now() - S.startedAt > 25000) hint('grab', 'Bag creatures, then GRAB the jar and carry it into the elevator.');
+// where the guide trail points: the active pad, else the nearest pad still to fill, else the van
+function guideTarget(snap) {
+  const f = S.floor; if (!f || !snap) return null;
+  if (snap.lv) return { x: f.elevator.x, z: f.elevator.z };
+  const st = new Map((snap.pd || []).map((q) => [q[0], q[1]]));
+  const act = f.pads.find((p) => st.get(p.id) === 1 || st.get(p.id) === 2);
+  if (act) return act;
+  let best = null, bd = 1e9;
+  for (const p of f.pads) if (!st.get(p.id)) { const d = Math.hypot(p.x - player.x, p.z - player.z); if (d < bd) { bd = d; best = p; } }
+  return best || { x: f.elevator.x, z: f.elevator.z };
+}
+// rooms you have seen go on the map
+function trackExplored(snap) {
+  const f = S.floor; if (!f || !S.explored) return;
+  const S2 = f.S;
+  for (const r of f.rooms) if (player.x > r.x0 - 0.5 && player.x < r.x0 + S2 + 0.5 && player.z > r.z0 - 0.5 && player.z < r.z0 + S2 + 0.5) S.explored.add(r.id);
+  // teammates explore for you too
+  for (const h of Object.values(snap.h)) for (const r of f.rooms) if (h[HI.x] > r.x0 && h[HI.x] < r.x0 + S2 && h[HI.z] > r.z0 && h[HI.z] < r.z0 + S2) S.explored.add(r.id);
 }
 
 // ---------- lift, shop and result screens
@@ -769,8 +750,8 @@ function phaseScreens(snap) {
   if (ph === 'lift') {
     const lf = snap.lf;
     show('sLift');
-    $('#liftTitle').textContent = `Floor ${lf ? lf.n : snap.n} cleared!`;
-    $('#liftText').textContent = lf ? `You brought $${lf.collected} (quota $${lf.quota}). Bank: $${snap.gold}. Going up…` : 'Going up…';
+    $('#liftTitle').textContent = `${lf ? lf.name : 'Level'} cleared!`;
+    $('#liftText').textContent = lf ? `Cashed in $${lf.collected} (quota $${lf.quota}${lf.bonus ? `, $${lf.bonus} extra` : ''}). Team bank: $${snap.gold}. Driving to the depot…` : 'Driving…';
   } else if (ph === 'shop') {
     if (prev !== 'shop') { S.readyFor = 0; show('sShop'); S.shopBusyUntil = 0; }
     renderShopScreen(snap);
@@ -786,22 +767,22 @@ function renderShopScreen(snap) {
   const key = JSON.stringify([snap.gold, snap.up, busy, S.readyFor, Object.values(snap.h).map((h) => h[HI.ready])]);
   if (key === shopKey) return; shopKey = key;
   $('#shopBank').textContent = '$' + snap.gold;
-  $('#shopNote').textContent = `Next: floor ${snap.n + 1} of ${snap.tot}. Upgrades help the whole team. Anyone can buy with the shared bank.`;
+  $('#shopNote').textContent = `Next: level ${snap.n + 1} of ${snap.tot}. Upgrades help the whole team.`;
   renderShop($('#shopItems'), { gold: snap.gold, up: snap.up, busy, onBuy: (id) => { S.buySeq++; S.buyItem = id; S.shopBusyUntil = performance.now() + 400; sfx.click(); setTimeout(() => { shopKey = ''; }, 420); } });
-  $('#shopReadyText').textContent = S.readyFor === snap.n + 1 ? 'Waiting for friends…' : 'Next floor';
+  $('#shopReadyText').textContent = S.readyFor === snap.n + 1 ? 'Waiting for friends…' : 'Next level';
   $('#shopReady').disabled = S.readyFor === snap.n + 1;
 }
 $('#shopReady').onclick = () => { if (!S || !S.snap) return; S.readyFor = S.snap.n + 1; sfx.click(); shopKey = ''; };
 
-const LOSE_TEXT = { quota: 'The clock ran out before the quota was met.', down: 'Every hunter got spooked.', boss: 'The Night Manager was still loose when time ran out.' };
+const LOSE_TEXT = { down: 'The whole crew fell.' };
 function showResult(snap) {
   const r = snap.res; if (!r) return;
   S.result = r;
   show('sResult');
-  $('#resTitle').textContent = r.win ? 'You topped the Spire!' : `Run over on floor ${r.n}`;
-  $('#resText').textContent = r.win ? `All ${snap.tot} floors cleared with $${r.gold} in the bank.` : `${LOSE_TEXT[r.reason] || ''} Bank: $${r.gold}.`;
-  $('#resTable').innerHTML = '<tr><th>Hunter</th><th>Bagged</th><th>Cashed</th><th>Cracked</th><th>Escaped</th></tr>' +
-    r.stats.map((s) => `<tr><td><span class="dot" style="--c:${HUNTERS[s.h].css}"></span>${esc(s.name)}</td><td>${s.caught}</td><td>$${Math.max(0, s.hauled)}</td><td>$${s.broken}</td><td>${s.escaped || 0}</td></tr>`).join('');
+  $('#resTitle').textContent = r.win ? 'Run complete!' : `Run over on level ${r.n}`;
+  $('#resText').textContent = r.win ? `All ${snap.tot} levels cleared with $${r.gold} in the bank.` : `${LOSE_TEXT[r.reason] || ''} Bank: $${r.gold}.`;
+  $('#resTable').innerHTML = '<tr><th>Hunter</th><th>Bagged</th><th>Worth</th></tr>' +
+    r.stats.map((s) => `<tr><td><span class="dot" style="--c:${HUNTERS[s.h].css}"></span>${esc(s.name)}</td><td>${s.caught}</td><td>$${Math.round(Math.max(0, s.hauled))}</td></tr>`).join('');
   $('#resAgain').hidden = S.role === 'guest';
   $('#resText').textContent += S.role === 'guest' ? ' The host can start another run.' : '';
 }
@@ -824,13 +805,18 @@ requestAnimationFrame(frame);
 // test hooks, only with ?qa=1 in the address
 if (QA) {
   window.__ss = {
-    state: () => S && S.snap && { role: S.role, ph: S.snap.ph, n: S.snap.n, col: S.snap.col, quota: S.floor && S.floor.quota, me: MY_ID, x: player.x, z: player.z, hold: S.snap.h[MY_ID]?.[8], ghosts: S.snap.g.length, loot: S.snap.l.length, players: Object.keys(S.snap.h).length, gold: S.snap.gold, code: S.code },
+    state: () => S && S.snap && { role: S.role, ph: S.snap.ph, n: S.snap.n, col: S.snap.col, quota: S.floor && S.floor.quota, me: MY_ID, x: player.x, z: player.z, bag: S.snap.bg, pads: S.snap.pd, lv: S.snap.lv, lt: S.snap.lt, quiet: S.snap.qt, ghosts: S.snap.g.length, loot: S.snap.l.length, players: Object.keys(S.snap.h).length, gold: S.snap.gold, code: S.code },
     lobbyCode: () => L && L.code,
     toElevator: () => { const e = S.floor.elevator; player.x = e.x; player.z = e.z; },
+    toVan: () => { const e = S.floor.elevator; player.x = e.x; player.z = e.z; },
+    toPad: () => { const t = guideTarget(S.snap); if (t) { player.x = t.x; player.z = t.z; } return t; },
+    skipQuiet: () => { if (!S.sim) return false; const sim = S.sim; sim.levelT = Math.max(sim.levelT, sim.quiet); sim.spawnT = 0; return true; },
+    spawnAll: () => { if (!S.sim) return 0; const sim = S.sim; sim.levelT = Math.max(sim.levelT, sim.quiet); let k = 0; sim.forceSpawn = true; while (sim.qi < sim.queue.length && k++ < 30) { sim.spawnT = 0; sim.stepRespawn(0.001); } sim.forceSpawn = false; return sim.ghosts.length; },
+    map: (on) => { S.mapOpen = !!on; $('#map').hidden = !on; },
     look: (yaw, pitch) => { player.yaw = yaw; player.pitch = pitch; },
-    bagAll: () => { if (!S.sim) return false; const sim = S.sim, by = [...sim.hunters.keys()].slice(0, 1); for (const g of [...sim.ghosts]) { if (g.gone) continue; g.byList = by; g.hp = 1; sim.captureGhost(g); } return sim.loot.filter((l) => !l.gone).length; },
+    bagAll: () => { if (!S.sim) return false; const sim = S.sim, by = [...sim.hunters.keys()].slice(0, 1); for (const g of [...sim.ghosts]) { if (g.gone) continue; g.byList = by; g.hp = 1; sim.captureGhost(g); } sim.ghosts = sim.ghosts.filter((g) => !g.gone); return Math.round(sim.bag); },
     jars: () => S.snap.l.map((l) => ({ id: l[0], x: l[1], y: l[2], z: l[3], value: l[5], kind: LOOT_KINDS[l[8]], ghost: GHOST_KINDS[l[9]], crack: l[10], inZone: l[7] })),
-    haul: () => { if (!S.sim) return false; const e = S.sim.floor.elevator; S.sim.loot.forEach((l, i) => { if (!l.gone && !l.inZone) { l.x = e.x - 1 + (i % 3); l.z = e.z - 0.5 + ((i / 3) | 0) % 2; l.y = 0.5; l.vx = l.vy = l.vz = 0; } }); return true; },
+    haul: () => { const t = guideTarget(S.snap); if (t) { player.x = t.x; player.z = t.z; } return t; },
     faceNearest: (kind) => { const list = kind === 'loot' ? S.snap.l.map((l) => [l[1], l[2], l[3]]) : S.snap.g.map((g) => [g[2], g[3], g[4]]); if (!list.length) return false; list.sort((a, b) => Math.hypot(a[0] - player.x, a[2] - player.z) - Math.hypot(b[0] - player.x, b[2] - player.z)); const [x, y, z] = list[0]; const dx = x - player.x, dz = z - player.z; player.yaw = Math.atan2(-dx, -dz); player.pitch = Math.atan2(y - (player.y + T.eye), Math.hypot(dx, dz)); return Math.hypot(dx, dz); },
     walkTo: (x, z) => { player.x = x; player.z = z; },
     pathTo: (x, z) => { const ff = flowField(S.floor, x, z), pts = []; let px = player.x, pz = player.z; for (let i = 0; i < 800; i++) { const d = flowDir(S.floor, ff, px, pz); if (!d || d.at) break; px += d.x * 0.25; pz += d.z * 0.25; if (i % 4 === 3) pts.push([px, pz]); } return pts; },

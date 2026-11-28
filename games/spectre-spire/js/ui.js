@@ -1,6 +1,6 @@
 // Menu helpers: screens, icon hydration, hunter cards, tap-for-more tips, toasts and the guide text.
-import { HUNTERS, SHOP, FLOOR_TYPES, shopPrice } from './config.js?v=4';
-import { icon, ABILITY_ICON } from './icons.js?v=4';
+import { HUNTERS, SHOP, shopPrice } from './config.js?v=5';
+import { icon, ABILITY_ICON } from './icons.js?v=5';
 
 export const $ = (s, root = document) => root.querySelector(s);
 const SCREENS = ['sMenu', 'sSetup', 'sJoin', 'sLobby', 'sPause', 'sShop', 'sLift', 'sResult', 'sHelp'];
@@ -72,7 +72,7 @@ export function renderHunters(box, { selected, taken = new Set(), onPick, compac
   if (compact) box.classList.add('compact');
 }
 
-// ---- elevator shop list
+// ---- depot shop list
 export function renderShop(box, { gold, up, onBuy, busy }) {
   box.innerHTML = SHOP.map((s) => {
     const owned = up[s.id] || 0, price = shopPrice(s, s.id === 'heal' ? 0 : owned), maxed = owned >= s.max;
@@ -85,34 +85,34 @@ export function renderShop(box, { gold, up, onBuy, busy }) {
 
 export function helpHTML() {
   const hunters = HUNTERS.map((h) => `<li><b style="color:${h.css}">${h.name} · ${h.abilityName}</b>: ${h.short}.</li>`).join('');
-  const floors = Object.values(FLOOR_TYPES).map((f) => `<li><b>${f.name}</b>: ${f.goal}.</li>`).join('');
   return `
   <h3>${icon('star')} Goal</h3>
-  <ul><li>Climb the haunted hotel floor by floor with your crew.</li><li>Each floor has a <b>gold quota</b> and a <b>timer</b>.</li>
-  <li>Money comes only from creatures: bag ghosts and monsters, then carry their jars into the elevator to cash in.</li><li>Quota met: everyone standing gets in the elevator to go up.</li>
-  <li>Win at the top. Lose if the timer runs out short of the quota, or everyone is spooked.</li></ul>
+  <ul><li>Your crew drives the van to one haunted building after another.</li>
+  <li>Each level starts quiet. Creatures turn up after a while and hide. The longer you stay, the more dangerous it gets.</li>
+  <li>Money comes only from creatures. Catching one puts its value straight into the team <b>bag</b>. Nothing to carry.</li>
+  <li>Find a <b>pad</b>, step on it to switch it on, and stand on it to pour the bag in. When it is full, the vent takes it into the team bank.</li>
+  <li>All pads done: <b>back to the van</b>, everyone still standing. Then shop at the Night Depot and drive on.</li>
+  <li>The run ends if the whole crew falls. Clear the last level to win.</li></ul>
   <h3>${icon('ghost')} Creatures</h3>
-  <ul><li>Your flashlight is always on. Keep it on a creature until it gets dizzy (yellow stars).</li><li>Then <b>hold Suck</b> while aiming at it. It pops out sealed in a jar.</li>
-  <li>Bigger creatures pay more: wisps $25, imps $45, jelly blobs $65, horned ghosts $120, bellhop brutes $160, gold ghosts $180.</li>
-  <li>Horned ghosts and brutes need <b>two hunters</b> sucking at once.</li><li>A creature that glows red is about to lunge. Step aside!</li>
-  <li>Monster dens: stand at a den together to pry it open, then bag the dizzy monster inside.</li></ul>
-  <h3>${icon('hand')} Jars</h3>
-  <ul><li>Aim at a jar and tap <b>Grab</b>. Tap again to drop it. Carry it into the elevator to cash in.</li><li>Bumping walls or dropping a jar cracks it and costs money. Crack it too much and the jar bursts: the creature escapes!</li>
-  <li><b>Crates</b> hold big monsters and need two hunters to lift; alone you can only drag one slowly.</li><li>A creature hit makes you drop what you carry.</li></ul>
-  <h3>${icon('heart')} Hearts</h3>
-  <ul><li>You have 3 hearts. At zero you are spooked and can only crawl.</li><li>A friend standing next to you for a moment brings you back. Bram's Mend does it at once.</li></ul>
-  <h3>${icon('lift')} Floors</h3><ul>${floors}<li>Between floors the elevator shop sells upgrades for the whole team.</li></ul>
+  <ul><li>Your headlamp is always on. Keep it on a creature until it gets dizzy (stars), then <b>hold Suck</b>.</li>
+  <li>Wisps, puffs and gold ghosts are harmless and run away. Imps, blobs, horned ghosts and brutes hit back.</li>
+  <li>Horned ghosts, brutes and the Night Manager need <b>two hunters</b> sucking at once.</li>
+  <li>Watch for the wind-up: an imp crouches and shakes, a brute lifts its fists, a blob swells, a ghost puffs up red. Step aside!</li></ul>
+  <h3>${icon('heart')} Falling</h3>
+  <ul><li>You have 3 hearts. At zero you fall and your head rolls loose.</li>
+  <li>A friend standing by your head brings you back. A pad finishing its extraction brings back everyone. Bram's Mend works too.</li></ul>
+  <h3>${icon('map')} Map</h3><ul><li>Tap <b>Map</b> to see rooms your crew has seen, the van, pads and fallen friends.</li></ul>
   <h3>${icon('users')} Hunters</h3><ul>${hunters}</ul>
   <h3>${icon('gear')} Controls</h3>
   <div class="keys">
-    <b>Phone</b><span>Left thumb: move · Right thumb: drag to look · Buttons: Suck (hold), Grab, Skill, Jump · Hold any button for help</span>
+    <b>Phone</b><span>Left thumb: move · Right thumb: drag to look · Buttons: Suck (hold), Map, Skill, Jump · Hold any button for help</span>
     <span><kbd>W A S D</kbd></span><span>Move (arrow keys work too)</span>
     <span><kbd>Mouse</kbd></span><span>Look (click the game first)</span>
     <span><kbd>Left mouse</kbd> <kbd>R</kbd></span><span>Hold to suck</span>
-    <span><kbd>E</kbd> <kbd>Right mouse</kbd></span><span>Grab / drop</span>
+    <span><kbd>M</kbd> <kbd>E</kbd> <kbd>Right mouse</kbd></span><span>Map</span>
     <span><kbd>Q</kbd> <kbd>F</kbd></span><span>Skill</span>
     <span><kbd>Space</kbd></span><span>Jump</span>
-    <span><kbd>G</kbd> <kbd>Tab</kbd></span><span>Trail to the elevator</span>
+    <span><kbd>G</kbd> <kbd>Tab</kbd></span><span>Short trail to the next pad or the van</span>
     <span><kbd>Esc</kbd> <kbd>P</kbd></span><span>Pause and settings</span>
   </div>`;
 }

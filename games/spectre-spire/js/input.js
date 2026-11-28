@@ -78,7 +78,7 @@ export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, butt
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(k)) e.preventDefault();
     if (e.repeat) return;
     keys.add(k);
-    if (k === 'KeyE') edges.grab = true;
+    if (k === 'KeyE' || k === 'KeyM') edges.grab = true;
     if (k === 'KeyQ' || k === 'KeyF') edges.skill = true;
     if (k === 'Space') edges.jump = true;
     if (k === 'KeyG' || k === 'Tab') edges.guide = true;

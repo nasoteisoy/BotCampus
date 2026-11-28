@@ -1,28 +1,35 @@
-// In-game HUD: top bar, team chips, hearts, aim label, world labels and the elevator button.
+// In-game HUD, kept minimal: a small level chip, hearts, the bag, a pad readout only while a pad is on, and the map.
 import * as THREE from 'three';
-import { HUNTERS, FLOOR_TYPES, GHOSTS, LOOT } from './config.js?v=4';
-import { GHOST_KINDS } from './sim.js?v=4';
-import { icon, ABILITY_ICON } from './icons.js?v=4';
-import { $ } from './ui.js?v=4';
+import { HUNTERS, GHOSTS } from './config.js?v=5';
+import { GHOST_KINDS, LOOT_KINDS, HI } from './sim.js?v=5';
+import { icon, ABILITY_ICON } from './icons.js?v=5';
+import { $ } from './ui.js?v=5';
 
 const cache = new Map();
 const set = (el, key, val, prop = 'textContent') => { const k = key + prop; if (cache.get(k) !== val) { cache.set(k, val); el[prop] = val; } };
-const fmtTime = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const heartsHTML = (hp, max = 3) => Array.from({ length: max }, (_, i) => icon('heart', i < hp ? '' : 'empty')).join('');
 
 export function resetHud() { cache.clear(); $('#labels').innerHTML = ''; labelEls.clear(); }
 
 export function updateTopBar(snap, floor, me) {
-  set($('#hFloor'), 'fl', `Floor ${snap.n}/${snap.tot}`);
-  set($('#hType'), 'ty', FLOOR_TYPES[snap.ty].name);
-  const tl = $('#hTimer');
-  set(tl, 'tm', fmtTime(snap.tl));
-  tl.classList.toggle('low', snap.tl < 30 && snap.ph === 'play');
-  const q = floor.quota, met = snap.col >= q && snap.boss;
-  set($('#hQuota'), 'q', `$${snap.col} / $${q}${snap.boss ? '' : ' + boss'}`);
-  $('#hQbar').style.width = Math.min(100, (snap.col / q) * 100) + '%';
-  $('.quota').classList.toggle('met', met);
-  set($('#hBank'), 'bank', `Bank $${snap.gold}`);
+  set($('#hFloor'), 'fl', `Level ${snap.n}/${snap.tot}`);
+  set($('#hType'), 'ty', floor.themeName || '');
+  const pd = snap.pd || [];
+  const done = pd.filter((q) => q[1] === 3).length;
+  set($('#hPads'), 'pads', snap.lv ? 'Back to the van!' : `Pads ${done}/${pd.length}`);
+  $('.floorchip').classList.toggle('leave', !!snap.lv);
+  set($('#hBag'), 'bag', `$${snap.bg || 0}`);
+  // the pad readout appears only while a pad is switched on
+  const act = pd.find((q) => q[1] === 1 || q[1] === 2);
+  const qp = $('.quota');
+  qp.hidden = !act;
+  if (act) {
+    const need = (floor.pads.find((p) => p.id === act[0]) || {}).need || 1, got = Math.round(act[2]);
+    set($('#hQuota'), 'q', act[1] === 2 ? 'Extracting…' : `$${got} / $${need}`);
+    $('#hQbar').style.width = Math.min(100, (got / need) * 100) + '%';
+    qp.classList.toggle('met', act[1] === 2);
+  }
+  set($('#hBank'), 'bank', `$${snap.gold}`);
   // team chips
   const chips = Object.entries(snap.h).map(([pid, h]) => {
     const [name, hi, bot, hp, down] = h, c = HUNTERS[hi].css;
@@ -43,13 +50,10 @@ export function updateTopBar(snap, floor, me) {
     sk.querySelector('.cdring circle').style.strokeDashoffset = String(113 * Math.min(1, cd / H.cd));
     sk.classList.toggle('active', !!turbo);
   }
-  // elevator button
-  const g = $('#guideBtn');
-  let txt = 'To elevator';
-  if (met) txt = snap.dep > 0 ? `Going up in ${Math.max(1, Math.ceil(3 - snap.dep))}…` : 'Quota met! Into the elevator';
-  else if (!snap.boss) txt = 'Bag the boss first';
-  set($('#guideText'), 'gt', txt);
-  g.classList.toggle('ready', met);
+  // guide button
+  const pdOn = pd.some((q) => q[1] === 1 || q[1] === 2);
+  set($('#guideText'), 'gt', snap.lv ? (snap.dep > 0 ? 'Driving off…' : 'To the van') : pdOn ? 'To the pad' : 'To a pad');
+  $('#guideBtn').classList.toggle('ready', !!snap.lv);
 }
 
 export function updateAim(target) {
@@ -60,20 +64,10 @@ export function updateAim(target) {
   set(lab, 'aim', target.html, 'innerHTML');
 }
 
-export function aimText(target, holdId) {
-  if (target.type === 'loot') {
-    const d = LOOT[target.kind], c = GHOSTS[target.ghost];
-    const tags = [];
-    if (d.weight >= 3) tags.push('<span class="hv">Heavy: 2 hunters</span>');
-    if (target.crack >= 30) tags.push(`<span class="f">Cracked ${target.crack}%: careful!</span>`);
-    else if (target.crack > 0) tags.push(`<span class="f">cracked ${target.crack}%</span>`);
-    if (target.inZone) tags.push('cashed in');
-    const act = holdId === target.id ? 'Grab = drop' : 'Grab';
-    return `${c ? c.name : 'Creature'} in a ${d.name.toLowerCase()} · <span class="v">$${target.value}</span>${tags.length ? ' · ' + tags.join(' · ') : ''} · ${act}`;
-  }
+export function aimText(target) {
   const d = GHOSTS[target.kind];
-  if (target.stunned) return `${d.name} · <b>dizzy! Hold Suck</b>${d.need > 1 ? ' · 2 hunters' : ''}`;
-  return `${d.name} · keep your light on it${d.need > 1 ? ' · needs 2 hunters' : ''}`;
+  if (target.stunned) return `${d.name} · <b>hold Suck</b>${d.need > 1 ? ' · 2 hunters' : ''}`;
+  return `${d.name}${d.need > 1 ? ' · 2 hunters' : ''}`;
 }
 
 // labels that float over creatures, hunters, dens and jars
@@ -92,15 +86,11 @@ export function updateLabels(view, snap, me, floor, w, h) {
     if (pid === me) continue;
     const [name, hi, , , down, , , revive, , , x, y, z] = hh;
     const c = HUNTERS[hi].css;
-    if (down) add('h' + pid, x, y + 0.9, z, `<span class="tagc" style="--c:${c}">${esc(name)}</span> spooked · stand close<div class="bar"><i style="width:${Math.round(revive / 2.5 * 100)}%"></i></div>`, 'need');
-    else add('h' + pid, x, y + 2.05, z, `<span class="tagc" style="--c:${c}">${esc(name)}</span>`);
+    if (down) {
+      const hd = snap.l.find((l) => LOOT_KINDS[l[8]] === 'head' && l[11] === pid);
+      if (hd) add('h' + pid, hd[1], hd[2] + 0.5, hd[3], `<span class="tagc" style="--c:${c}">${esc(name)}</span> · stand here<div class="bar"><i style="width:${Math.round(revive / 2.5 * 100)}%"></i></div>`, 'need');
+    } else add('h' + pid, x, y + 2.05, z, `<span class="tagc" style="--c:${c}">${esc(name)}</span>`);
   }
-  for (const [id, prog, freed] of snap.c || []) {
-    if (freed) continue;
-    const c = floor.cages[id];
-    add('c' + id, c.x, 2.4, c.z, `${GHOSTS[(floor.denKinds && floor.denKinds[id]) || 'imp'].name} den: stand here to pry it open<div class="bar"><i style="width:${prog}%"></i></div>`);
-  }
-  for (const l of snap.l) if (!l[7]) add('l' + l[0], l[1], l[2] + (l[8] === 2 ? 0.85 : 0.55), l[3], `$${l[5]}`, (l[10] || 0) >= 30 ? 'need' : '');
   const layer = $('#labels');
   for (const [k, el] of labelEls) if (!want.has(k)) { el.remove(); labelEls.delete(k); }
   for (const [k, d] of want) {
@@ -125,3 +115,53 @@ function topBarBottom() {
 }
 
 export function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// ---------- the map: rooms you (or friends) have seen, the van, pads, friends and fallen heads
+export function drawMap(canvas, floor, explored, snap, me, player) {
+  const W = canvas.clientWidth || 320, H = canvas.clientHeight || 320, dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+  const g = canvas.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const worldD = floor.worldD + floor.cab.d, pad = 14;
+  const k = Math.min((W - pad * 2) / floor.worldW, (H - pad * 2) / worldD);
+  const ox = (W - floor.worldW * k) / 2, oz = (H - worldD * k) / 2;
+  const X = (x) => ox + x * k, Z = (z) => oz + z * k;
+  const S = floor.S;
+  // rooms and doors
+  for (const r of floor.rooms) {
+    const seen = explored.has(r.id);
+    g.fillStyle = seen ? 'rgba(200,184,150,0.28)' : 'rgba(200,184,150,0.05)';
+    g.strokeStyle = seen ? 'rgba(230,214,170,0.75)' : 'rgba(230,214,170,0.15)';
+    g.lineWidth = 1.5;
+    g.fillRect(X(r.x0) + 1, Z(r.z0) + 1, S * k - 2, S * k - 2);
+    g.strokeRect(X(r.x0) + 1, Z(r.z0) + 1, S * k - 2, S * k - 2);
+  }
+  // van bay
+  const cab = floor.cab;
+  g.fillStyle = 'rgba(175,54,35,0.6)'; g.fillRect(X(cab.x - cab.w / 2), Z(cab.z0), cab.w * k, cab.d * k);
+  g.fillStyle = '#f2e6c8'; g.font = 'bold 11px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('VAN', X(cab.x), Z(cab.z0 + cab.d / 2));
+  // pads (shown once their room is seen)
+  const st = new Map((snap.pd || []).map((q) => [q[0], q[1]]));
+  for (const p of floor.pads) {
+    const room = floor.rooms.find((r) => r.id === p.room);
+    if (room && !explored.has(room.id)) continue;
+    const s = st.get(p.id) || 0;
+    g.fillStyle = ['#7aa898', '#58ffb0', '#ffd060', '#3a5a50'][s];
+    g.beginPath(); g.arc(X(p.x), Z(p.z), Math.max(5, k * 0.9), 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#0a0f0c'; g.fillText(s === 3 ? '✓' : String(p.id + 1), X(p.x), Z(p.z) + 0.5);
+  }
+  // heads
+  for (const l of snap.l) if (LOOT_KINDS[l[8]] === 'head') { g.strokeStyle = '#ff6a5a'; g.lineWidth = 2; g.beginPath(); g.arc(X(l[1]), Z(l[3]), 6, 0, Math.PI * 2); g.stroke(); }
+  // friends
+  for (const [pid, h] of Object.entries(snap.h)) {
+    if (pid === me || h[HI.down]) continue;
+    g.fillStyle = HUNTERS[h[HI.h]].css; g.beginPath(); g.arc(X(h[HI.x]), Z(h[HI.z]), 4, 0, Math.PI * 2); g.fill();
+  }
+  // me, with a facing arrow
+  const mx = X(player.x), mz = Z(player.z), a = player.yaw;
+  g.save(); g.translate(mx, mz); g.rotate(-a);
+  g.fillStyle = '#fff4d0'; g.beginPath(); g.moveTo(0, -8); g.lineTo(5, 5); g.lineTo(0, 2); g.lineTo(-5, 5); g.closePath(); g.fill();
+  g.restore();
+}
