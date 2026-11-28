@@ -1,16 +1,17 @@
 // Spectre Spire: Haunt Haulers. Boot, menus, online rooms, the game loop and juice.
 import * as THREE from 'three';
-import { HUNTERS, T, TOWER_SIZES, GHOSTS } from './config.js?v=9';
-import { Sim, GHOST_KINDS, LOOT_KINDS, HI, aimVector } from './sim.js?v=9';
-import { buildFloor, flowField, flowDir, openFront } from './tower.js?v=9';
-import { View } from './world3d.js?v=9';
-import { createInput } from './input.js?v=9';
-import { createParticles, createPopups, createShake } from './fx.js?v=9';
-import { initAudio, sfx, setHum, setSound, startAmbience, stopAmbience, setDanger, setGhostNear } from './audio.js?v=9';
-import { LocalPlayer } from './player.js?v=9';
-import * as net from './net.js?v=9';
-import { $, show, current, hydrateIcons, toast, initTips, renderHunters, renderShop, helpHTML, settingsFieldsHTML } from './ui.js?v=9';
-import { resetHud, updateTopBar, updateAim, aimText, updateLabels, esc, drawMap } from './hud.js?v=9';
+import { HUNTERS, T, TOWER_SIZES, GHOSTS } from './config.js?v=10';
+import { Sim, GHOST_KINDS, LOOT_KINDS, HI, aimVector } from './sim.js?v=10';
+import { buildFloor, flowField, flowDir, openFront } from './tower.js?v=10';
+import { View } from './world3d.js?v=10';
+import { createInput } from './input.js?v=10';
+import { createParticles, createPopups, createShake } from './fx.js?v=10';
+import { initAudio, sfx, setHum, setSound, startAmbience, stopAmbience, setDanger, setGhostNear } from './audio.js?v=10';
+import { LocalPlayer } from './player.js?v=10';
+import * as net from './net.js?v=10';
+import { $, show, current, hydrateIcons, toast, initTips, renderHunters, renderShop, helpHTML, settingsFieldsHTML } from './ui.js?v=10';
+import { startGuide, stopGuide } from './guide.js?v=10';
+import { resetHud, updateTopBar, updateAim, aimText, updateLabels, esc, drawMap } from './hud.js?v=10';
 
 const QA = new URLSearchParams(location.search).has('qa');
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -91,7 +92,7 @@ const shake = createShake();
 const player = new LocalPlayer();
 const input = createInput({
   canvas: $('#view'), stickZone: $('#stickZone'), lookZone: $('#lookZone'), stickEl: $('#stick'), knobEl: $('#knob'),
-  buttons: { suck: $('#bSuck'), grab: $('#bMap'), skill: $('#bSkill'), jump: $('#bJump'), guide: $('#guideBtn'), run: $('#bRun'), use: $('#useBtn') },
+  buttons: { suck: $('#bSuck'), grab: $('#bMap'), skill: $('#bSkill'), jump: $('#bJump'), guide: $('#guideBtn'), use: $('#useBtn') },
   onPause: () => openPause(), settings,
 });
 const fine = matchMedia('(pointer: fine)').matches && !('ontouchstart' in window);
@@ -123,6 +124,25 @@ let helpBack = 'sMenu';
 const openHelp = () => { helpBack = current() || null; show('sHelp'); };
 $('#mHelp').onclick = openHelp;
 $('#helpClose').onclick = () => { if (helpBack && helpBack !== 'sHelp') show(helpBack); else { show(null); resumeInput(); } };
+
+let guideBack = 'sMenu';
+function openGuide() {
+  sfx.click();
+  guideBack = current() || 'sMenu';
+  if (S) { input.state.enabled = false; input.unlock(); if (S.role === 'solo') S.paused = true; }
+  show('sGuide');
+  startGuide($('#guideList'));
+}
+function closeGuide() {
+  stopGuide();
+  if (guideBack && guideBack !== 'sGuide' && guideBack !== 'sHelp') show(guideBack);
+  else if (S) { show(null); resumeInput(); }
+  else show('sMenu');
+}
+$('#mGuide').onclick = openGuide;
+$('#pauseGuide').onclick = openGuide;
+$('#guideClose').onclick = () => { sfx.click(); closeGuide(); };
+$('#guideDone').onclick = () => { sfx.click(); closeGuide(); };
 
 function openSetup(mode) {
   sfx.click();
@@ -577,7 +597,7 @@ function enterFloor(snap) {
   view.setGun(HUNTERS[mine ? mine[HI.h] : settings.hunter].color); view.gun.visible = true;
   S.want = -1; S.revealShown = false; S.hint = null; $('#hint').hidden = true;
   popups.clear(); particles.clear(); resetHud();
-  S.stamina = 1; S.stamWait = 0; S.sprintOn = false; S.sprintFovKick = 0; S.sprintHold = 0;
+  S.stamina = 1; S.stamWait = 0; S.sprintOn = false; S.sprintFovKick = 0;
   const ub = document.getElementById('useBtn'); if (ub) ub.hidden = true;
   // one quiet line at the start of a level, nothing else
   banner(`Level ${snap.n} · ${S.floor.themeName}`, snap.n === 1 ? 'It is quiet. Head in, find creatures, cash them in at a pad.' : `Quota $${S.floor.quota}`, 4200);
@@ -768,17 +788,13 @@ function frame(now) {
   }
   S.suckOn = playing && inp.suck && !down;
   const carry = 1;
-  // sprint: stick past 85% of the ring, or Shift on a computer. a few seconds of stamina, then walk until it partly refills.
+  // sprint: on a phone, drag the thumb past the large outer ring (Joystick run); on a computer, hold Shift.
   if (S.stamina == null) { S.stamina = 1; S.stamWait = 0; S.sprintOn = false; S.sprintFovKick = 0; }
   const moving = Math.abs(inp.mx) + Math.abs(inp.my) > 0.2;
   const mag = inp.stickMag || 0;
-  if (settings.joyRun && mag >= T.sprintOver) S.sprintHold = Math.max(S.sprintHold || 0, T.sprintHold);
-  else if (settings.joyRun && mag >= T.sprintEdge) S.sprintHold = (S.sprintHold || 0) + dt;
-  else S.sprintHold = 0;
-  const stickSprint = settings.joyRun && (S.sprintHold || 0) >= T.sprintHold;
+  const stickSprint = settings.joyRun && mag >= T.sprintRing;
   const wantSprint = playing && !down && player.onGround && moving && (stickSprint || inp.runBtn);
   document.getElementById('stick')?.classList.toggle('sprint', !!(stickSprint && moving && settings.joyRun));
-  document.getElementById('stick')?.classList.toggle('off', !settings.joyRun);
   const canStart = S.stamina > T.stamRestart;
   S.sprintOn = !!(wantSprint && (S.sprintOn ? S.stamina > 0 : canStart));
   if (S.sprintOn) {
@@ -815,7 +831,13 @@ function frame(now) {
   g.userData.tank.material.emissiveIntensity = 0.6 + S.tankGlow * 3 + (S.suckOn ? 0.4 : 0);
   view.flash.visible = !down;
   view.flash.intensity = 16 * (1 + (snap.up.beam || 0) * 0.12);
-  view.flash.distance = 20 + (snap.up.lamp || 0) * 4; view.flash.angle = 0.5 + (snap.up.lamp || 0) * 0.04;
+  // Bright lamp still reaches farther; the wider cone and soft edge stay at the new base (no extra depth from the width change)
+  if (!S.flashHold) {
+    view.flash.distance = T.flashDistance + (snap.up.lamp || 0) * 4;
+    view.flash.angle = T.flashAngle + (snap.up.lamp || 0) * 0.03;
+    view.flash.penumbra = T.flashPenumbra;
+    view.flash.decay = T.flashDecay;
+  }
   g.userData.noz.getWorldPosition(nozzle);
 
   // 6. world + effects
@@ -991,7 +1013,34 @@ if (QA) {
     useOpen: (id) => { S.useSeq++; S.useId = id; return S.useId; },
 
     setFov: (v) => { settings.fov = clamp(v, 60, 110, 75); saveSettings(); syncSettingsUI(); return settings.fov; },
-    stam: () => ({ stamina: S.stamina, sprintOn: S.sprintOn, fov: view.camera.fov, want: viewFov() }),
+    stam: () => ({ stamina: S.stamina, sprintOn: S.sprintOn, fov: view.camera.fov, want: viewFov(), stickMag: input.state.stickMag, joyRun: settings.joyRun }),
+    flash: () => ({ angle: view.flash.angle, penumbra: view.flash.penumbra, distance: view.flash.distance, decay: view.flash.decay, intensity: view.flash.intensity, lamp: (S.snap && S.snap.up && S.snap.up.lamp) || 0 }),
+    setFlash: (opts = {}) => {
+      S.flashHold = opts.hold !== false && (opts.angle != null || opts.penumbra != null || opts.distance != null || opts.decay != null);
+      if (opts.hold === false) S.flashHold = false;
+      if (opts.angle != null) view.flash.angle = opts.angle;
+      if (opts.penumbra != null) view.flash.penumbra = opts.penumbra;
+      if (opts.distance != null) view.flash.distance = opts.distance;
+      if (opts.decay != null) view.flash.decay = opts.decay;
+      return window.__ss.flash();
+    },
+    setLamp: (n) => { if (!S.sim) return false; S.sim.up.lamp = Math.max(0, Math.min(3, n | 0)); return S.sim.up.lamp; },
+    showStick: (mag = 1) => {
+      const el = document.getElementById('stick'), knob = document.getElementById('knob');
+      if (!el || !knob) return null;
+      const R = 56, ring = T.sprintRing, L = Math.min(Math.max(0, mag) * R, ring * R);
+      el.classList.add('on');
+      el.classList.toggle('edge', mag >= ring);
+      el.style.left = '86px';
+      el.style.top = (window.innerHeight - 150) + 'px';
+      knob.style.transform = `translate(calc(-50% + 0px), calc(-50% + ${-L}px))`;
+      input.state.stickMag = mag;
+      input.state.mx = 0; input.state.my = mag > 0 ? 1 : 0;
+      input.state.touch = true;
+      return { mag, ring, sprint: mag >= ring };
+    },
+    openGuide: () => { openGuide(); return true; },
+
     streams: () => particles.streamCount(),
     testStreams: () => {
       const tgt = { x: 0, y: 1, z: 0 };

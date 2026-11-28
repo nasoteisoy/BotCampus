@@ -111,6 +111,39 @@ input.code { width: 100%; text-align: center; font-size: 34px; letter-spacing: .
 .helpbody .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; }
 .helpbody kbd { background: #170c21; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-weight: 700; white-space: nowrap; }
 
+/* Ghost Guide */
+#sGuide .guidebody { flex: 1; min-height: 0; width: 100%; max-width: 960px; margin: 0 auto; padding-bottom: 96px; overflow: visible; }
+#guideList { display: grid; gap: 12px; }
+.gcard { display: grid; grid-template-columns: 148px 1fr; gap: 14px; align-items: center; background: rgba(18, 14, 12, 0.8); border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
+.gpic { width: 148px; height: 148px; border-radius: 12px; background: radial-gradient(ellipse at 50% 60%, #2a221c 0%, #0c0a09 70%); display: block; }
+.ginfo h3 { margin: 0 0 6px; font-size: 18px; color: #f3e6d0; }
+.gmeta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.gdang, .gneed, .gpay { font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; border-radius: 999px; padding: 3px 8px; border: 1px solid var(--line); }
+.gdang.safe { color: var(--mint); border-color: var(--mint); }
+.gdang.hits { color: var(--gold); border-color: var(--gold); }
+.gdang.tough { color: #ff9a6a; border-color: #ff9a6a; }
+.gdang.boss { color: #ff7d8c; border-color: #ff7d8c; }
+.gneed { color: var(--dim); }
+.gpay { color: #ffe08a; border-color: #ffe08a; }
+.gblurb, .gcatch { margin: 0 0 6px; font-size: 14px; line-height: 1.35; color: #d9cbb8; }
+.gcatch { color: #cfc0aa; }
+.gtag { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #2a1600; background: var(--gold); border-radius: 6px; padding: 1px 6px; margin-right: 6px; vertical-align: 1px; }
+@media (max-width: 560px) {
+  .gcard { grid-template-columns: 1fr; justify-items: stretch; }
+  .gpic { width: 100%; height: 160px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #guideList { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .gcard { grid-template-columns: 96px 1fr; gap: 8px; padding: 8px; }
+  .gpic { width: 96px; height: 96px; }
+  .ginfo h3 { font-size: 15px; margin-bottom: 4px; }
+  .gblurb, .gcatch { font-size: 12px; margin-bottom: 4px; }
+  #sGuide .guidebody { margin-bottom: 56px; }
+}
+@media (min-width: 800px) and (min-height: 501px) {
+  #guideList { grid-template-columns: 1fr 1fr; }
+}
+
 /* ---------- HUD */
 #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; user-select: none; -webkit-user-select: none; }
 #stickZone { position: absolute; left: 0; bottom: 0; width: 45%; height: 55%; pointer-events: auto; touch-action: none; }
@@ -119,12 +152,11 @@ input.code { width: 100%; text-align: center; font-size: 34px; letter-spacing: .
 #stick.on { opacity: 1; }
 #knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.55); transform: translate(-50%,-50%); }
 
-/* faint sprint-rim hint at ~98% of the stick; solid gold only once a sprint is actually on */
-#sprintRing { position: absolute; left: 50%; top: 50%; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 2px dashed rgba(255, 220, 140, 0.16); box-sizing: border-box; pointer-events: none; opacity: 0.85; }
-#stick.edge #sprintRing { border-color: rgba(255, 220, 140, 0.35); }
-#stick.sprint #sprintRing { border-style: solid; border-color: #ffe08a; opacity: 1; box-shadow: 0 0 14px rgba(255, 224, 138, 0.75), inset 0 0 10px rgba(255, 224, 138, 0.25); }
+/* outer sprint ring is ~1.5× the stick radius (168px vs 112px base), always a faint hint, gold when running */
+#sprintRing { position: absolute; left: 50%; top: 50%; width: 168px; height: 168px; margin: -84px 0 0 -84px; border-radius: 50%; border: 2px dashed rgba(255, 220, 140, 0.4); box-sizing: border-box; pointer-events: none; opacity: 0.9; }
+#stick.edge #sprintRing { border-color: rgba(255, 220, 140, 0.7); border-style: solid; }
+#stick.sprint #sprintRing { border-style: solid; border-color: #ffe08a; opacity: 1; box-shadow: 0 0 16px rgba(255, 224, 138, 0.8), inset 0 0 10px rgba(255, 224, 138, 0.25); }
 #stick.sprint #knob { background: rgba(255, 224, 138, 0.88); }
-#stick.off #sprintRing { opacity: 0; }
 #stamStick { position: absolute; left: 10%; right: 10%; bottom: -18px; height: 6px; background: rgba(0, 0, 0, 0.55); border-radius: 4px; overflow: hidden; pointer-events: none; }
 #stamStick i, #stamBar i { display: block; height: 100%; width: 100%; transform-origin: left center; background: linear-gradient(90deg, #5ecf88, #d6f5a0); }
 #stamStick.low i, #stamBar.low i { background: #e8a050; }
@@ -185,9 +217,7 @@ body:not(.desk) #stamBar { display: none; }
 .use .key { display: none; font-style: normal; font-size: 11px; color: var(--dim); font-weight: 700; }
 body.desk .use .key { display: inline; }
 .use .ic { width: 22px; height: 22px; }
-.abtn.run { right: 200px; bottom: 108px; width: 64px; height: 64px; border-color: #ffe08a; color: #ffe08a; }
-body.desk #bRun { display: none; }
-.actions { position: absolute; right: calc(10px + var(--safe-r)); bottom: calc(80px + var(--safe-b)); width: 270px; height: 210px; }
+.actions { position: absolute; right: calc(10px + var(--safe-r)); bottom: calc(80px + var(--safe-b)); width: 210px; height: 210px; }
 .abtn { pointer-events: auto; position: absolute; display: grid; place-items: center; align-content: center; gap: 1px; border-radius: 50%; background: rgba(20,16,12,.7); border: 2px solid rgba(255,255,255,.25); font-size: 12px; font-weight: 800; touch-action: none; }
 .abtn .key { display: none; font-style: normal; font-size: 10px; color: var(--dim); font-weight: 700; }
 .abtn.down { transform: scale(.92); background: rgba(70,56,40,.95); }
@@ -223,7 +253,7 @@ body.desk .actions { transform: scale(.85); transform-origin: bottom right; }
   #team { top: calc(68px + var(--safe-t)); }
   .actions { bottom: calc(10px + var(--safe-b)); transform: scale(.85); transform-origin: bottom right; }
   .guide { bottom: calc(8px + var(--safe-b)); min-height: 48px; }
-  .use { top: auto; bottom: calc(60px + var(--safe-b)); min-height: 48px; }
+  .use { top: auto; bottom: calc(80px + var(--safe-b)); min-height: 48px; }
   #hint { top: calc(100px + var(--safe-t)); }
   .screen { padding: calc(8px + var(--safe-t)) calc(12px + var(--safe-r)) calc(72px + var(--safe-b)) calc(12px + var(--safe-l)); }
   .screen header { min-height: 48px; margin-bottom: 4px; }

@@ -1,12 +1,14 @@
 // Touch (left stick, right drag to look, big buttons) and desktop (WASD, mouse with pointer lock).
+import { T } from './config.js?v=10';
 export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, buttons, onPause, settings }) {
-  const s = { mx: 0, my: 0, lookDx: 0, lookDy: 0, suck: false, sprint: false, stickMag: 0, runBtn: false, touch: false, locked: false, enabled: false };
+  const s = { mx: 0, my: 0, lookDx: 0, lookDy: 0, suck: false, sprint: false, stickMag: 0, touch: false, locked: false, enabled: false };
   const edges = { grab: false, skill: false, jump: false, guide: false, use: false };
   const keys = new Set();
   let stick = null, look = null;
 
   // ---- touch stick: appears under the thumb, stays live if the thumb slides off
-  const R = 56;
+  // R is the stick base; the sprint ring sits farther out (T.sprintRing × R). Walk inside it, run past it.
+  const R = 56, RING = T.sprintRing * R;
   stickZone.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' || stick) return;
     s.touch = true; e.preventDefault();
@@ -19,12 +21,13 @@ export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, butt
     if (!stick || e.pointerId !== stick.id) return;
     let dx = e.clientX - stick.x0, dy = e.clientY - stick.y0;
     const l = Math.hypot(dx, dy);
-    if (l > R) { dx *= R / l; dy *= R / l; }
-    s.mx = dx / R; s.my = -dy / R;
-    s.stickMag = l / R; // can go past 1 when the thumb leaves the ring
-    const edge = s.stickMag >= 0.98;
-    stickEl.classList.toggle('edge', edge);
-    knobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    s.stickMag = l / R; // 1 = stick rim, T.sprintRing (~1.5) = the outer run circle
+    const walk = l > R ? R / l : 1;
+    s.mx = (dx / R) * walk; s.my = (-dy / R) * walk;
+    const vis = l > RING ? RING / l : 1;
+    const vx = dx * vis, vy = dy * vis;
+    stickEl.classList.toggle('edge', s.stickMag >= T.sprintRing);
+    knobEl.style.transform = `translate(calc(-50% + ${vx}px), calc(-50% + ${vy}px))`;
   });
   const endStick = (e) => { if (!stick || e.pointerId !== stick.id) return; stick = null; s.mx = 0; s.my = 0; s.sprint = false; s.stickMag = 0; stickEl.classList.remove('on', 'sprint', 'edge'); };
   stickZone.addEventListener('pointerup', endStick); stickZone.addEventListener('pointercancel', endStick);
@@ -58,7 +61,6 @@ export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, butt
   hold(buttons.skill, () => { edges.skill = true; });
   hold(buttons.jump, () => { edges.jump = true; });
   hold(buttons.guide, () => { edges.guide = true; });
-  if (buttons.run) hold(buttons.run, () => { s.runBtn = true; }, () => { s.runBtn = false; });
   if (buttons.use) hold(buttons.use, () => { edges.use = true; });
 
   // ---- desktop
@@ -106,12 +108,12 @@ export function createInput({ canvas, stickZone, lookZone, stickEl, knobEl, butt
       }
       const shift = keys.has('ShiftLeft') || keys.has('ShiftRight');
       const out = { mx, my, lookDx: s.lookDx, lookDy: s.lookDy * (settings.invertY ? -1 : 1), suck: s.suck || mouseSuck || keys.has('KeyR'),
-        stickMag: s.stickMag || 0, runBtn: !!(s.runBtn || shift), shift, ...edges };
+        stickMag: s.stickMag || 0, runBtn: !!shift, shift, ...edges };
       s.lookDx = 0; s.lookDy = 0;
       edges.grab = edges.skill = edges.jump = edges.guide = edges.use = false;
       return out;
     },
-    reset() { s.mx = s.my = 0; s.suck = false; s.sprint = false; s.stickMag = 0; s.runBtn = false; mouseSuck = false; keys.clear(); stick = null; look = null; stickEl.classList.remove('on', 'sprint', 'edge'); },
+    reset() { s.mx = s.my = 0; s.suck = false; s.sprint = false; s.stickMag = 0; mouseSuck = false; keys.clear(); stick = null; look = null; stickEl.classList.remove('on', 'sprint', 'edge'); },
     unlock() { if (document.pointerLockElement) document.exitPointerLock(); },
   };
 }

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0a0707">
 <title>Spectre Spire: Haunt Haulers</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cpath d=%22M12 60V30a20 20 0 0 1 40 0v30l-7-6-6 6-7-6-6 6-7-6z%22 fill=%22%237dffb2%22/%3E%3Ccircle cx=%2224%22 cy=%2230%22 r=%225%22 fill=%22%232b1238%22/%3E%3Ccircle cx=%2240%22 cy=%2230%22 r=%225%22 fill=%22%232b1238%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -50,7 +50,6 @@
     <button class="abtn grab" id="bMap" data-tip="Open or close the map of the rooms your team has seen.">ICON:map<span>Map</span><em class="key">M</em></button>
     <button class="abtn skill" id="bSkill" data-tip="Your hunter's special ability. It recharges after use.">ICON:bolt<span id="skillText">Skill</span><em class="key">Q</em><svg class="cdring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/></svg></button>
     <button class="abtn jump" id="bJump" data-tip="Hop. You can stand on furniture.">ICON:jump<span>Jump</span><em class="key">Space</em></button>
-    <button class="abtn run" id="bRun" data-tip="Hold to sprint. Uses a little stamina. You can also push the stick to the rim and hold a beat, if Joystick run is on.">ICON:wind<span>Run</span><em class="key">Shift</em></button>
   </div>
   <div id="banner" hidden></div>
   <div id="depart" hidden></div>
@@ -70,6 +69,7 @@
         <button class="big" id="mHost">ICON:users<span><b>Create a room</b><small>Get a code for friends</small></span></button>
         <button class="big" id="mJoin">ICON:door<span><b>Join a room</b><small>Type a friend's code</small></span></button>
         <button class="big ghosty" id="mSettings">ICON:gear<span><b>Settings</b><small>Turn speed, field of view and more</small></span></button>
+        <button class="big ghosty" id="mGuide">ICON:ghost<span><b>Ghost Guide</b><small>Every creature, with pictures</small></span></button>
         <button class="big ghosty" id="mHelp">ICON:help<span><b>How to play</b><small>1 minute guide</small></span></button>
       </div>
     </div>
@@ -123,6 +123,7 @@
       <div class="settings" data-settings></div>
       <div class="menu-btns">
         <button class="primary" id="resumeBtn">ICON:play<span>Resume</span></button>
+        <button class="secondary" id="pauseGuide">ICON:ghost<span>Ghost Guide</span></button>
         <button class="secondary" id="pauseHelp">ICON:help<span>How to play</span></button>
         <button class="secondary danger" id="quitBtn">ICON:door<span>Leave game</span></button>
       </div>
@@ -165,6 +166,16 @@
     <header><button class="back" id="helpClose">ICON:back<span>Back</span></button><div class="crumb">Spectre Spire › How to play</div></header>
     <div class="panel wide helpbody" id="helpBody"></div>
   </section>
+
+  <section class="screen overlay" id="sGuide" hidden>
+    <header><button class="back" id="guideClose">ICON:back<span>Back</span></button><div class="crumb">Spectre Spire › Ghost Guide</div></header>
+    <div class="panel wide guidebody">
+      <h2>Ghost Guide</h2>
+      <p class="note">Every creature you can bag. Shine your lamp until they get dizzy, then hold Suck. Some need two hunters.</p>
+      <div id="guideList"></div>
+    </div>
+    <footer><button class="primary" id="guideDone">ICON:check<span>Done</span></button></footer>
+  </section>
 </div>
 
 <div id="away" hidden>
@@ -176,6 +187,6 @@
 <div id="tip" hidden></div>
 <div id="toast" hidden></div>
 <div id="loading">Loading…</div>
-<script type="module" src="js/main.js?v=9"></script>
+<script type="module" src="js/main.js?v=10"></script>
 </body>
 </html>

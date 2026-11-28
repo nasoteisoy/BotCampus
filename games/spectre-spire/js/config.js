@@ -30,6 +30,19 @@ export const GHOSTS = {
   boss:  { name: 'The Night Manager', hp: 3, need: 2, speed: 1.5, size: 2.2, bounty: 400, color: 0x7dffb2, dmg: 1, jar: 'crate' },
 };
 
+export const GHOST_ORDER = ['wisp', 'puff', 'imp', 'blob', 'horn', 'brute', 'gold', 'boss'];
+// short Ghost Guide copy: danger, how to catch, one-line flavour. Keep it light.
+export const GUIDE = {
+  wisp:  { danger: 'Safe',  blurb: 'A tiny blue spark. An easy first catch.', catch: 'Shine until you see stars, then hold Suck. It only runs away — it never hits.' },
+  puff:  { danger: 'Safe',  blurb: 'A soft floating puff. Shy, not mean.', catch: 'Shine until you see stars, then hold Suck. Harmless, a bit tougher than a Wisp.' },
+  imp:   { danger: 'Hits',  blurb: 'A quick floor runner that swipes when it gets close.', catch: 'Shine until stars, then Suck. When it crouches and shakes, step aside.' },
+  blob:  { danger: 'Hits',  blurb: 'A slow jelly that slams if you linger.', catch: 'Shine until stars, then Suck. When it swells up, get out of the way.' },
+  horn:  { danger: 'Tough', blurb: 'A big horned ghost. It hits back, and one vacuum is not enough.', catch: 'Shine until dizzy, then two hunters must Suck at once (or Moss with Turbo suck).' },
+  brute: { danger: 'Tough', blurb: 'A heavy floor bruiser. Slow, hard, and it punches.', catch: 'Shine until dizzy, then two hunters must Suck at once. When it lifts its fists, sidestep.' },
+  gold:  { danger: 'Safe',  blurb: 'A rare golden runner. Fast, shy, and worth chasing.', catch: 'Shine until stars, then Suck. It never hits — just do not let it get away.' },
+  boss:  { danger: 'Boss',  blurb: 'Waits on the last level. Hits hard and pays huge.', catch: 'Shine until dizzy, then two hunters must Suck at once. It puffs up red before it strikes.' },
+};
+
 // Loose items in the world. Only a fallen hunter's head is used now (kept as a table so snapshot indexes stay stable).
 export const LOOT = {
   jar:    { name: 'Capture jar',   crack: 1.0, weight: 1,   r: 0.26 },
@@ -78,7 +91,10 @@ export const T = {
   shopTime: 45, liftTime: 3.5,
   wakeRange: 5.5, padSize: 2.6, extractTime: 3.2,
   sprintMul: 1.55, stamTime: 3, stamRegen: 2.2, stamWait: 0.7, stamRestart: 0.25, sprintFovKick: 4,
-  sprintEdge: 0.98, sprintHold: 0.25, sprintOver: 1.12, useRange: 2.1,
+  // stickMag is thumb distance / stick-base radius; 1 = the stick rim, sprintRing (~1.5) is a larger outer circle
+  sprintRing: 1.5, useRange: 2.1,
+  // visual headlamp: wide cone, soft edge; distance/decay stay put so it does not reach farther
+  flashAngle: 0.75, flashPenumbra: 0.85, flashDistance: 20, flashDecay: 1.2,
 };
 
 export function shopPrice(item, owned) { return item.base + item.step * owned; }

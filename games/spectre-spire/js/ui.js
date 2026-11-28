@@ -1,9 +1,9 @@
 // Menu helpers: screens, icon hydration, hunter cards, tap-for-more tips, toasts and the guide text.
-import { HUNTERS, SHOP, shopPrice } from './config.js?v=9';
-import { icon, ABILITY_ICON } from './icons.js?v=9';
+import { HUNTERS, SHOP, shopPrice } from './config.js?v=10';
+import { icon, ABILITY_ICON } from './icons.js?v=10';
 
 export const $ = (s, root = document) => root.querySelector(s);
-const SCREENS = ['sMenu', 'sSetup', 'sJoin', 'sLobby', 'sPause', 'sSettings', 'sShop', 'sLift', 'sResult', 'sHelp'];
+const SCREENS = ['sMenu', 'sSetup', 'sJoin', 'sLobby', 'sPause', 'sSettings', 'sShop', 'sLift', 'sResult', 'sHelp', 'sGuide'];
 
 export function show(id) { for (const s of SCREENS) $('#' + s).hidden = s !== id; }
 export function current() { return SCREENS.find((s) => !$('#' + s).hidden) || null; }
@@ -123,9 +123,9 @@ export function helpHTML() {
   <h3>${icon('users')} Hunters</h3><ul>${hunters}</ul>
   <h3>${icon('gear')} Controls</h3>
   <div class="keys">
-    <b>Phone</b><span>Left thumb: move · Hold Run, or push the stick to the rim and hold a beat · Right thumb: look · Suck, Map, Skill, Jump, Open (when close) · Hold any button for help</span>
+    <b>Phone</b><span>Left thumb: move · Push past the outer ring to sprint · Right thumb: look · Suck, Map, Skill, Jump, Open (when close) · Hold any button for help</span>
     <span><kbd>W A S D</kbd></span><span>Move (arrow keys work too)</span>
-    <span><kbd>Shift</kbd></span><span>Sprint. A short burst; stamina is the bar under the stick or above To a pad</span>
+    <span><kbd>Shift</kbd></span><span>Sprint (desktop). On a phone, drag past the outer ring around the stick. Stamina is the bar under the stick or above To a pad</span>
     <span><kbd>E</kbd></span><span>Open a closet, drawer, fridge or chest when you are next to it</span>
     <span><kbd>Mouse</kbd></span><span>Look (click the game first)</span>
     <span><kbd>Left mouse</kbd> <kbd>R</kbd></span><span>Hold to suck</span>
