@@ -90,22 +90,30 @@ function newCar(tr, slot) {
   return c;
 }
 const MAXV = 95, BOOSTV = 135;
+// Speed classes: Normal (mul 1) is the original test's 95. Steer rate scales with mul so turn radius stays the same at Fast/Turbo.
+const SPEEDS = [
+  { id: 'slow',  name: 'Slow',  icon: 'snail', mul: 0.72 },
+  { id: 'norm',  name: 'Normal', icon: 'car',   mul: 1 },
+  { id: 'fast',  name: 'Fast',  icon: 'fast',  mul: 1.28 },
+  { id: 'turbo', name: 'Turbo', icon: 'bolt',  mul: 1.55 },
+];
 // Same handling as the original test: eased steering, grip scales with speed, grass is slower.
-function stepCar(c, inp, dt, tr) {
+function stepCar(c, inp, dt, tr, mul) {
+  mul = mul == null ? 1 : mul;
   let pr = project(tr, c.x, c.y, c.idx); c.idx = pr.idx;
   const onRoad = pr.d < tr.half;
   c.boost = Math.max(0, c.boost - dt);
-  const maxV = c.boost > 0 ? BOOSTV : (onRoad ? MAXV : 55), acc = c.boost > 0 ? 260 : (onRoad ? 120 : 80);
-  if (inp.up) { if (c.v < maxV) c.v = Math.min(maxV, c.v + acc * dt); } else if (inp.down) c.v -= (c.v > 0 ? 170 : 70) * dt;
-  else c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 40 * dt);
-  if (c.v > maxV) c.v = Math.max(maxV, c.v - 90 * dt);       // ease down after boost / grass
-  c.v = Math.max(-35, c.v);
+  const maxV = (c.boost > 0 ? BOOSTV : (onRoad ? MAXV : 55)) * mul, acc = (c.boost > 0 ? 260 : (onRoad ? 120 : 80)) * mul;
+  if (inp.up) { if (c.v < maxV) c.v = Math.min(maxV, c.v + acc * dt); } else if (inp.down) c.v -= (c.v > 0 ? 170 : 70) * mul * dt;
+  else c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 40 * mul * dt);
+  if (c.v > maxV) c.v = Math.max(maxV, c.v - 90 * mul * dt);       // ease down after boost / grass
+  c.v = Math.max(-35 * mul, c.v);
   c.sv += (inp.steer - c.sv) * Math.min(1, dt * 8);
-  const grip = Math.min(1, Math.abs(c.v) / 30);
-  c.a += c.sv * 2.6 * grip * Math.sign(c.v || 1) * dt;
+  const grip = Math.min(1, Math.abs(c.v) / (30 * mul));
+  c.a += c.sv * 2.6 * mul * grip * Math.sign(c.v || 1) * dt; // * mul keeps the turn radius of Normal
   c.x += Math.cos(c.a) * c.v * dt; c.y += Math.sin(c.a) * c.v * dt;
   c.x = Math.max(20, Math.min(tr.W - 20, c.x)); c.y = Math.max(20, Math.min(tr.H - 20, c.y));
-  c.drift = (Math.abs(c.sv) > .7 && Math.abs(c.v) > 70) ? 1 : 0;
+  c.drift = (Math.abs(c.sv) > .7 && Math.abs(c.v) > 70 * mul) ? 1 : 0;
   c.onRoad = onRoad;
   // fence: soft wall at D from the centre line. No leaving the corridor = no shortcut cheese.
   pr = project(tr, c.x, c.y, c.idx);
@@ -158,17 +166,18 @@ function rank(entries) {
 }
 
 // ---------- bot driver ----------
-function botInput(c, tr, bot) {
+function botInput(c, tr, bot, mul) {
+  mul = mul == null ? 1 : mul;
   const look = 7 + Math.floor(Math.abs(c.v) / 11), tgt = pointAt(tr, c.idx + look), nx = -tgt.ty, ny = tgt.tx;
   const tx = tgt.x + nx * bot.lane, ty = tgt.y + ny * bot.lane;
   let da = Math.atan2(ty - c.y, tx - c.x) - c.a; da = Math.atan2(Math.sin(da), Math.cos(da));
   const steer = Math.max(-1, Math.min(1, da * 2.6));
   const i = Math.floor(c.idx) % tr.n; let turn = 0; for (let k = 0; k < 6; k++) turn = Math.max(turn, Math.abs(tr.cv[(i + k * 5) % tr.n]));
-  const want = (MAXV * bot.skill) * (1 - Math.min(0.45, turn * 0.55)) * (Math.abs(da) > .6 ? .6 : 1);
-  return { up: c.v < want ? 1 : 0, down: c.v > want + 14 ? 1 : 0, steer };
+  const want = (MAXV * mul * bot.skill) * (1 - Math.min(0.45, turn * 0.55)) * (Math.abs(da) > .6 ? .6 : 1);
+  return { up: c.v < want ? 1 : 0, down: c.v > want + 14 * mul ? 1 : 0, steer };
 }
 
 const C_pointAt = pointAt;
-const api = { recover, TRACKS, GATES, SP, buildTrack, pointAt, project, newCar, stepCar, bump, progress, gateIdx, rank, botInput, wrongWay, KEYS0, MAXV, BOOSTV, mod };
+const api = { recover, TRACKS, SPEEDS, GATES, SP, buildTrack, pointAt, project, newCar, stepCar, bump, progress, gateIdx, rank, botInput, wrongWay, KEYS0, MAXV, BOOSTV, mod };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SSCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

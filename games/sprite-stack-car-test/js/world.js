@@ -79,9 +79,7 @@ function buildWorld(tr) {
       px1(p.x + p.tx * v + nx * u, p.y + p.ty * v + ny * u, t < 3.2 ? [255, 220, 70] : [214, 112, 30]);
     }
   }
-  // start / finish line
-  { const p = C.pointAt(tr, 0), nx = -p.ty, ny = p.tx;
-    for (let u = -half; u <= half; u += .5) for (let v = 0; v < 8; v += .5) px1(p.x + p.tx * (v - 4) + nx * u, p.y + p.ty * (v - 4) + ny * u, ((Math.floor((u + half) / 4) + Math.floor(v / 4)) & 1) ? [20, 20, 24] : [244, 244, 244]); }
+  // start/finish line is drawn in the race renderer, under the cars, not baked into the ground
   return cv;
 }
 

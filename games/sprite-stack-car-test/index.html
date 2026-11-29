@@ -42,8 +42,10 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2.4;stroke
 .btn svg{width:34px;height:34px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 @media (pointer:fine) and (min-width:900px){#pad{opacity:.5}}
 /* panels */
-.panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 30%,rgba(40,60,50,.35),rgba(10,12,16,.82));padding:12px;box-sizing:border-box;overflow:auto;touch-action:pan-y}
-.card{background:var(--card);border:2px solid var(--line);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:14px;max-width:560px;width:100%;box-sizing:border-box;margin:auto}
+.panel{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 30%,rgba(40,60,50,.35),rgba(10,12,16,.82));padding:8px;box-sizing:border-box;overflow:hidden;touch-action:pan-y}
+.card{background:var(--card);border:2px solid var(--line);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:14px;max-width:560px;width:100%;max-height:100%;min-height:0;box-sizing:border-box;margin:auto;overflow:hidden}
+.lob-body,.res-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:14px;overscroll-behavior:contain}
+.lob-foot,.res-foot{flex:none;display:flex;flex-direction:column;gap:8px;padding-top:4px}
 h1{margin:0;font-size:27px;letter-spacing:.5px;display:flex;align-items:center;gap:10px;justify-content:center;text-shadow:0 3px 0 #000}
 h1 .i{color:var(--red)}
 .field{min-width:0;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.08);border:2px solid var(--line);border-radius:14px;padding:0 12px;height:52px;box-sizing:border-box}
@@ -57,8 +59,10 @@ h1 .i{color:var(--red)}
 .err{color:#ff8b8b;text-align:center;font-weight:700;min-height:22px;display:flex;align-items:center;justify-content:center;gap:6px}
 #code{font-size:46px;font-weight:900;letter-spacing:8px;text-align:center;display:flex;align-items:center;justify-content:center;gap:12px;font-variant-numeric:tabular-nums}
 #players{display:flex;flex-wrap:wrap;gap:8px}
-.pl{display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.08);border:2px solid var(--line);border-radius:12px;padding:5px 10px;font-weight:800;font-size:17px}
-.pl.me{border-color:var(--gold)}
+.pl{display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.08);border:2px solid var(--line);border-radius:12px;padding:4px 10px 4px 4px;font-weight:800;font-size:17px}
+.pl.me{border-color:var(--gold);cursor:pointer}
+.pl canvas.carprev{width:80px;height:45px;image-rendering:pixelated;image-rendering:crisp-edges;flex:none;display:block}
+.pl.me canvas.carprev{width:100px;height:56px}
 .pl .sw{width:22px;height:12px;border-radius:4px;border:2px solid #000}
 .pl .i{color:var(--gold)}
 #tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:10px}
@@ -66,11 +70,14 @@ h1 .i{color:var(--red)}
 .tk canvas{width:100%;height:auto;border-radius:8px;image-rendering:pixelated}
 .tk.sel{border-color:var(--gold);box-shadow:0 0 0 2px #000 inset,0 0 14px rgba(255,210,80,.5)}
 .tk.ro{pointer-events:none}
-#laps{display:flex;gap:8px;align-items:center;justify-content:center}
-#laps .i{font-size:26px;color:var(--gold)}
-#laps button{width:52px;height:46px;border-radius:12px;border:2px solid var(--line);background:rgba(255,255,255,.08);color:#fff;font-size:20px;font-weight:800;cursor:pointer;font-family:inherit}
-#laps button.sel{background:var(--gold);color:#222}
-#laps.ro button{pointer-events:none}
+#raceOpts{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:center}
+#laps,#pace{display:flex;gap:8px;align-items:center;justify-content:center}
+#laps .i,#pace .i{font-size:26px;color:var(--gold)}
+#laps button,#pace button{width:52px;height:46px;border-radius:12px;border:2px solid var(--line);background:rgba(255,255,255,.08);color:#fff;font-size:20px;font-weight:800;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;padding:0}
+#laps button.sel,#pace button.sel{background:var(--gold);color:#222}
+#laps.ro button,#pace.ro button{pointer-events:none}
+#laps button.sel .i,#pace button.sel .i{color:#222}
+#pace button .i{width:26px;height:26px}
 #rows{display:flex;flex-direction:column;gap:6px}
 .rr{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.07);border:2px solid transparent;border-radius:12px;padding:6px 12px;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
 .rr.me{border-color:var(--gold)}
@@ -83,6 +90,33 @@ h1 .i{color:var(--red)}
 #cf{position:absolute;inset:0;pointer-events:none}
 #netw{position:absolute;left:50%;top:calc(30px + env(safe-area-inset-top));transform:translateX(-50%);font-size:28px;color:#ffb02e;animation:blink .8s infinite;filter:drop-shadow(0 2px 0 #000);pointer-events:none}
 #logo{image-rendering:pixelated;width:150px;height:84px;align-self:center;margin:-6px 0 -4px}
+
+/* short landscape: shrink the lobby so Leave/Start stay on screen */
+@media (max-height: 440px){
+  .panel{padding:4px 8px}
+  .card{padding:8px 12px;gap:8px;border-radius:14px}
+  .lob-body,.res-body{gap:8px}
+  #code{font-size:26px;letter-spacing:5px}
+  #tracks{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .tk{padding:3px;font-size:11px;gap:1px;border-width:2px;border-radius:10px}
+  #laps button,#pace button{width:40px;height:34px;border-radius:10px;font-size:16px}
+  #laps .i,#pace .i,#pace button .i{font-size:20px;width:20px;height:20px}
+  .big{height:44px;font-size:22px;border-radius:12px}
+  .ib{width:38px;height:38px;border-radius:10px}
+  #logo{width:90px;height:50px;margin:-2px 0}
+  h1{font-size:20px}
+  .field{height:40px}
+  #players .pl{padding:2px 8px 2px 2px;font-size:15px}
+  .pl canvas.carprev{width:60px;height:34px}
+  .pl.me canvas.carprev{width:80px;height:45px}
+}
+#pad{z-index:4}
+#topr,#muteTop,#hud,#spd{z-index:5}
+#touchL{position:absolute;left:0;top:0;bottom:0;width:50%;z-index:3;touch-action:none;pointer-events:auto}
+#stickBase{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:3px solid rgba(255,255,255,.4);background:rgba(20,24,30,.4);pointer-events:none;display:none;box-sizing:border-box}
+#stickKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,210,80,.9);border:2px solid #fff;pointer-events:none;box-sizing:border-box}
+#opts .card{max-width:340px}
+#opts .row2 .big.gold{background:var(--gold);color:#222}
 </style></head><body>
 <canvas id="view"></canvas>
 <canvas id="cf"></canvas>
@@ -92,7 +126,7 @@ h1 .i{color:var(--red)}
   <div class="row" id="hTime"></div>
 </div>
 <div id="spd" class="hide"><i></i></div>
-<div id="topr" class="hide"><canvas id="mini" width="208" height="208"></canvas><div style="display:flex;flex-direction:column;gap:8px"><button class="ib" id="bExit" title="exit"></button><button class="ib mute" title="sound"></button></div></div>
+<div id="topr" class="hide"><canvas id="mini" width="208" height="208"></canvas><div style="display:flex;flex-direction:column;gap:8px"><button class="ib" id="bPause" title="pause"></button><button class="ib" id="bExit" title="exit"></button><button class="ib mute" title="sound"></button></div></div>
 <div id="netw" class="hide"></div>
 <button class="ib mute" id="muteTop" title="sound" style="position:absolute;right:calc(10px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));z-index:5"></button>
 <div id="count" class="hide"></div>
@@ -108,6 +142,7 @@ h1 .i{color:var(--red)}
     <div class="btn" data-k="up"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></div>
   </div>
 </div>
+<div id="touchL" class="hide"><div id="stickBase"><div id="stickKnob"></div></div></div>
 
 <div id="menu" class="panel hide"><div class="card">
   <canvas id="logo" width="50" height="28"></canvas><h1>RACERS</h1>
@@ -118,25 +153,38 @@ h1 .i{color:var(--red)}
 </div></div>
 
 <div id="lobby" class="panel hide"><div class="card">
-  <div id="code"></div>
-  <div class="row2" style="justify-content:center"><button class="ib" id="bCopy" title="copy link"></button></div>
-  <div id="players"></div>
-  <div id="tracks"></div>
-  <div id="laps"></div>
-  <div class="row2"><button class="big" id="bBot" title="add friend (bot)"><span data-ic="bot"></span><span data-ic="plus"></span></button><button class="big" id="bBotX" title="remove bot"><span data-ic="bot"></span><span data-ic="minus"></span></button></div>
-  <div class="row2"><button class="big" id="bLeave" style="flex:0 0 78px" title="leave"><span data-ic="exit"></span></button><button class="big gold" id="bStart" title="start"><span data-ic="flag"></span><span data-ic="play"></span></button></div>
-  <div class="err" id="lobErr"></div>
+  <div class="lob-body">
+    <div id="code"></div>
+    <div class="row2" style="justify-content:center"><button class="ib" id="bCopy" title="copy link"></button><button class="ib" id="bGear" title="controls"></button></div>
+    <div id="players"></div>
+    <div id="tracks"></div>
+    <div class="row2" id="botRow"><button class="big" id="bBot" title="add friend (bot)"><span data-ic="bot"></span><span data-ic="plus"></span></button><button class="big" id="bBotX" title="remove bot"><span data-ic="bot"></span><span data-ic="minus"></span></button></div>
+  </div>
+  <div class="lob-foot">
+    <div id="raceOpts"><div id="laps"></div><div id="pace"></div></div>
+    <div class="row2"><button class="big" id="bLeave" style="flex:0 0 78px" title="leave"><span data-ic="exit"></span></button><button class="big gold" id="bStart" title="start"><span data-ic="flag"></span><span data-ic="play"></span></button></div>
+    <div class="err" id="lobErr"></div>
+  </div>
 </div></div>
 
 <div id="results" class="panel hide"><div class="card">
   <h1 id="resT"></h1>
-  <div id="rows"></div>
-  <div class="row2"><button class="big" id="rExit" style="flex:0 0 78px" title="leave"><span data-ic="exit"></span></button><button class="big" id="rTracks" title="pick another track"><span data-ic="grid"></span></button><button class="big gold" id="rAgain" title="rematch"><span data-ic="redo"></span></button></div>
-  <div class="err" id="resErr"></div>
+  <div class="res-body"><div id="rows"></div></div>
+  <div class="res-foot">
+    <div class="row2"><button class="big" id="rExit" style="flex:0 0 78px" title="leave"><span data-ic="exit"></span></button><button class="big" id="rTracks" title="pick another track"><span data-ic="grid"></span></button><button class="big gold" id="rAgain" title="rematch"><span data-ic="redo"></span></button></div>
+    <div class="err" id="resErr"></div>
+  </div>
+</div></div>
+<div id="opts" class="panel hide"><div class="card">
+  <div class="row2">
+    <button class="big" id="optPads" title="buttons"><span data-ic="pads"></span></button>
+    <button class="big" id="optStick" title="joystick"><span data-ic="stick"></span></button>
+  </div>
+  <button class="big gold" id="optClose" title="ok"><span data-ic="play"></span></button>
 </div></div>
 <div id="loading">…</div>
-<script src="js/core.js?v=r1"></script>
-<script src="js/net.js?v=r1"></script>
-<script src="js/world.js?v=r1"></script>
-<script src="js/game.js?v=r1"></script>
+<script src="js/core.js?v=r1b"></script>
+<script src="js/net.js?v=r1b"></script>
+<script src="js/world.js?v=r1b"></script>
+<script src="js/game.js?v=r1b"></script>
 </body></html>

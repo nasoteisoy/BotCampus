@@ -28,10 +28,19 @@ const IC = {
   vol: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
   mute: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>',
   bolt: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v2.5M12 19.5V22M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2 12h2.5M19.5 12H22M4.2 19.8l1.8-1.8M18 6l1.8-1.8"/>',
+  pause: '<path d="M7 5v14M17 5v14" stroke-width="3.2"/>',
+  pads: '<rect x="3" y="9" width="6" height="6" rx="1"/><rect x="15" y="9" width="6" height="6" rx="1"/><rect x="9" y="3" width="6" height="6" rx="1"/><rect x="9" y="15" width="6" height="6" rx="1"/>',
+  stick: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/>',
+  snail: '<ellipse cx="14" cy="13" rx="6.5" ry="5"/><path d="M7 13H3l1.5 3M20 15l3 2M8 18h11M8 18l-1 3M18 18l1 3M14 8v2"/>',
+  fast: '<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>',
+  gauge: '<circle cx="12" cy="13" r="8"/><path d="M12 13L17 8M12 7v2"/>',
 };
+
 const ic = n => '<svg class="i" viewBox="0 0 24 24">' + IC[n] + '</svg>';
 document.querySelectorAll('[data-ic]').forEach(e => { e.innerHTML = ic(e.dataset.ic); });
 $('bExit').innerHTML = ic('exit'); $('bCopy').innerHTML = ic('copy'); $('wrong').innerHTML = ic('uturn'); $('netw').innerHTML = ic('warn');
+$('bGear').innerHTML = ic('gear'); $('bPause').innerHTML = ic('pause'); $('optClose').innerHTML = ic('play');
 const warn = (el, txt) => { $(el).innerHTML = txt ? ic('warn') + '<span>' + txt + '</span>' : ''; };
 
 // ---------- sound (tiny synth, off switch on every screen) ----------
@@ -77,7 +86,7 @@ addEventListener('resize', resize);
 // ---------- state ----------
 const TR = C.TRACKS.map(C.buildTrack);
 const S = { mode: 'boot', solo: false, code: null, pid: null, name: '', meta: null, room: null, round: 0, tr: TR[0], trI: 0, laps: 3,
-  car: null, bots: {}, remotes: {}, goAt: 0, clockOff: 0, started: false, raceMs: 0, firstFinAt: 0, resultsAt: 0, wrongT: 0, cam: { x: 0, y: 0 }, close: null, patcher: null, hb: null, resume: false, esUp: true };
+  car: null, bots: {}, remotes: {}, goAt: 0, clockOff: 0, started: false, raceMs: 0, firstFinAt: 0, resultsAt: 0, wrongT: 0, cam: { x: 0, y: 0 }, close: null, patcher: null, hb: null, resume: false, esUp: true, paused: false };
 const worlds = {};
 const getWorld = i => worlds[i] || (worlds[i] = WLD.buildWorld(TR[i]));
 const minis = TR.map(t => WLD.buildMini(t, 208));
@@ -96,9 +105,78 @@ document.querySelectorAll('.btn').forEach(b => {
   b.addEventListener('contextmenu', e => e.preventDefault());
 });
 
+// ---------- controls (pads vs floating joystick), saved ----------
+const CTL = { mode: localStorage.getItem('ssr_controls') === 'stick' ? 'stick' : 'pads',
+              stick: { on: 0, sx: 0, sy: 0, steer: 0, up: 0, down: 0, id: null, heldUp: 0 } };
+const STICK_R = 56;
+function setControls(mode) {
+  CTL.mode = mode === 'stick' ? 'stick' : 'pads';
+  localStorage.setItem('ssr_controls', CTL.mode);
+  applyControls();
+}
+function applyControls() {
+  const stick = CTL.mode === 'stick', racing = S.mode === 'race' && !$('hud').classList.contains('hide');
+  const overlay = ['results','opts','lobby','menu'].some(id => !$(id).classList.contains('hide'));
+  $('optPads').classList.toggle('gold', !stick);
+  $('optStick').classList.toggle('gold', stick);
+  $('pad').classList.toggle('hide', !racing || stick || overlay);
+  $('touchL').classList.toggle('hide', !racing || !stick || overlay);
+  if (!stick || !racing) hideStick();
+}
+function hideStick() {
+  const s = CTL.stick; s.on = 0; s.up = 0; s.down = 0; s.steer = 0; s.id = null; s.heldUp = 0;
+  $('stickBase').style.display = 'none'; $('stickKnob').style.transform = '';
+}
+function moveStick(dx, dy) {
+  const s = CTL.stick, l = Math.hypot(dx, dy), k = l > STICK_R ? STICK_R / l : 1, x = dx * k, y = dy * k;
+  s.steer = Math.max(-1, Math.min(1, x / STICK_R));
+  const ny = y / STICK_R;
+  const up = ny < -0.28 ? 1 : 0, down = ny > 0.28 ? 1 : 0;
+  if (up && !s.heldUp) { upPressAt = now(); s.heldUp = 1; }
+  if (!up) s.heldUp = 0;
+  s.up = up; s.down = down;
+  $('stickKnob').style.transform = 'translate(' + x + 'px,' + y + 'px)';
+}
+(function setupStick() {
+  const z = $('touchL');
+  z.addEventListener('pointerdown', e => {
+    if (CTL.mode !== 'stick' || CTL.stick.on) return;
+    e.preventDefault();
+    try { z.setPointerCapture(e.pointerId); } catch (x) { /* pointer gone */ }
+    const s = CTL.stick; s.on = 1; s.id = e.pointerId; s.sx = e.clientX; s.sy = e.clientY;
+    const b = $('stickBase'); b.style.left = s.sx + 'px'; b.style.top = s.sy + 'px'; b.style.display = 'block';
+    moveStick(0, 0);
+  });
+  z.addEventListener('pointermove', e => { if (e.pointerId === CTL.stick.id) { e.preventDefault(); moveStick(e.clientX - CTL.stick.sx, e.clientY - CTL.stick.sy); } });
+  const off = e => { if (e.pointerId === CTL.stick.id) hideStick(); };
+  z.addEventListener('pointerup', off); z.addEventListener('pointercancel', off); z.addEventListener('lostpointercapture', off);
+  z.addEventListener('contextmenu', e => e.preventDefault());
+})();
+let optsFrom = null;
+function openOpts(from) {
+  optsFrom = from;
+  if (from === 'race' && S.solo) S.paused = true;
+  applyControls();
+  $('opts').classList.remove('hide');
+}
+function closeOpts() {
+  $('opts').classList.add('hide');
+  S.paused = false;
+  optsFrom = null;
+}
+$('bGear').onclick = () => openOpts('lobby');
+$('bPause').onclick = () => openOpts('race');
+$('optClose').onclick = closeOpts;
+$('optPads').onclick = () => setControls('pads');
+$('optStick').onclick = () => setControls('stick');
+
 // ---------- panels ----------
-function show(id) { $('muteTop').classList.toggle('hide', id === null); for (const p of ['menu', 'lobby', 'results']) $(p).classList.toggle('hide', p !== id); }
-function hud(on) { for (const id of ['hud', 'spd', 'topr', 'pad']) $(id).classList.toggle('hide', !on); if (!on) { $('count').classList.add('hide'); $('wrong').classList.add('hide'); } }
+function show(id) { $('muteTop').classList.toggle('hide', id === null); for (const p of ['menu', 'lobby', 'results']) $(p).classList.toggle('hide', p !== id); if (id !== null) closeOpts(); }
+function hud(on) {
+  for (const id of ['hud', 'spd', 'topr']) $(id).classList.toggle('hide', !on);
+  if (!on) { $('count').classList.add('hide'); $('wrong').classList.add('hide'); hideStick(); }
+  applyControls();
+}
 
 // ---------- room data helpers ----------
 function roster() { // everyone in the room, in grid order
@@ -123,6 +201,25 @@ async function setLobbyEntry(id, v) {
   if (v === null) await N.del(S.code, 'lobby/' + id); else await N.put(S.code, 'lobby/' + id, v);
 }
 function freeColor() { const used = new Set(roster().map(p => p.c)); for (let i = 0; i < 6; i++) if (!used.has(i)) return i; return 0; }
+function preferredColor(used) {
+  const pref = parseInt(localStorage.getItem('ssr_color'), 10), take = used instanceof Set ? used : new Set(used);
+  if (Number.isInteger(pref) && pref >= 0 && pref < 6 && !take.has(pref)) return pref;
+  for (let i = 0; i < 6; i++) if (!take.has(i)) return i;
+  return 0;
+}
+async function setMyColor(c) {
+  S.myC = c; localStorage.setItem('ssr_color', String(c));
+  if (S.room && S.room.lobby && S.room.lobby[S.pid]) S.room.lobby[S.pid].c = c;
+  if (S.solo) { onRoom(S.room); return; }
+  if (S.code) { try { await N.patch(S.code, 'lobby/' + S.pid, { c, t: N.SV }); } catch (e) { /* next heartbeat */ } }
+  renderLobby();
+}
+function cycleMyColor() {
+  if (S.mode !== 'lobby') return;
+  const used = new Set(roster().filter(p => p.id !== S.pid).map(p => p.c));
+  let c = (roster().find(p => p.id === S.pid) || { c: 0 }).c | 0;
+  for (let i = 0; i < 6; i++) { c = (c + 1) % 6; if (!used.has(c)) { setMyColor(c); return; } }
+}
 
 // ---------- menu / create / join ----------
 const savedName = localStorage.getItem('ssr_name') || '';
@@ -143,7 +240,7 @@ $('bCreate').onclick = async () => {
   warn('menuErr', ''); S.name = readName(); S.solo = false; S.pid = N.makeId();
   try {
     let code; for (let i = 0; i < 6; i++) { code = N.makeCode(); if (!(await N.get(code, 'meta'))) break; }
-    await N.put(code, '', { meta: { host: S.pid, track: 0, laps: 0, round: 0, phase: 'lobby', v: 1 }, lobby: { [S.pid]: { n: S.name, c: 0, j: N.SV, t: N.SV } } });
+    await N.put(code, '', { meta: { host: S.pid, track: 0, laps: 0, speed: 1, round: 0, phase: 'lobby', v: 1 }, lobby: { [S.pid]: { n: S.name, c: preferredColor([]), j: N.SV, t: N.SV } } });
     await syncClock(code, S.pid, 3);
     enterRoom(code);
   } catch (e) { warn('menuErr', 'offline'); }
@@ -160,7 +257,7 @@ $('bJoin').onclick = async () => {
       if (room.meta.phase !== 'lobby') { warn('menuErr', 'racing'); return; }
       const t = Date.now(); const alive = Object.values(room.lobby || {}).filter(p => p.b || (p.t && Math.abs(t - p.t) < 20000)).length;
       if (alive >= 6) { warn('menuErr', 'full'); return; }
-      const used = new Set(Object.values(room.lobby || {}).map(p => p.c)); let c = 0; while (used.has(c) && c < 5) c++;
+      const used = new Set(Object.values(room.lobby || {}).map(p => p.c)); const c = preferredColor(used);
       await N.put(code, 'lobby/' + S.pid, { n: S.name, c, j: N.SV, t: N.SV });
     }
     await syncClock(code, S.pid, 3);
@@ -173,7 +270,7 @@ $('bSolo').onclick = () => startSoloLobby();
 
 function startSoloLobby() {
   S.name = readName(); S.solo = true; S.pid = 'me'; S.code = null; S.clockOff = 0;
-  S.room = { meta: { host: 'me', track: S.trI, laps: 0, round: 0, phase: 'lobby' }, lobby: { me: { n: S.name, c: 0, j: 1, t: Date.now() } }, p: {} };
+  S.room = { meta: { host: 'me', track: S.trI, laps: 0, speed: 1, round: 0, phase: 'lobby' }, lobby: { me: { n: S.name, c: preferredColor([]), j: 1, t: Date.now() } }, p: {} };
   S.mode = 'lobby'; onRoom(S.room);
 }
 
@@ -190,7 +287,7 @@ async function heartbeat() {
   try {
     await syncClock(S.code, S.pid, 1);
     const L = S.room && S.room.lobby;
-    if (S.room && (!L || !L[S.pid] || !L[S.pid].n)) await N.put(S.code, 'lobby/' + S.pid, { n: S.name, c: freeColor(), j: N.SV, t: N.SV });
+    if (S.room && (!L || !L[S.pid] || !L[S.pid].n)) await N.put(S.code, 'lobby/' + S.pid, { n: S.name, c: (S.myC ?? preferredColor(Object.values(L || {}).map(p => p.c))), j: N.SV, t: N.SV });
     if (isHost() && L) for (const id in L) if (!L[id].b && id !== S.pid && now() - (L[id].t || 0) > 60000) N.del(S.code, 'lobby/' + id).catch(() => {}); // long-gone players
     // host migration: the first live human takes over when the host's heartbeat stops
     const m = S.room && S.room.meta, h = m && L && L[m.host];
@@ -198,7 +295,7 @@ async function heartbeat() {
   } catch (e) { /* offline: next beat retries */ }
 }
 function toMenu(msg) {
-  engine(0, false); $('netw').classList.add('hide');
+  S.paused = false; closeOpts(); engine(0, false); $('netw').classList.add('hide');
   if (S.close) S.close(); S.close = null; if (S.hb) clearInterval(S.hb); S.hb = null; if (S.patcher) S.patcher.close(); S.patcher = null;
   S.mode = 'menu'; S.code = null; S.room = null; S.meta = null; S.round = 0; S.bots = {}; S.remotes = {}; S.car = null; S.solo = false; S.resultsAt = 0;
   hud(false); show('menu'); warn('menuErr', msg || ''); history.replaceState(null, '', location.pathname); sessionStorage.removeItem('ssr_sess');
@@ -229,6 +326,8 @@ const tkEls = TR.map((t, i) => {
 });
 const lapEls = [1, 2, 3, 5].map(n => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { if (isHost()) setMeta({ laps: n }); }; return b; });
 $('laps').innerHTML = ic('flag'); lapEls.forEach(b => $('laps').append(b));
+const paceEls = C.SPEEDS.map((s, i) => { const b = document.createElement('button'); b.title = s.name; b.innerHTML = ic(s.icon); b.onclick = () => { if (isHost()) setMeta({ speed: i }); }; return b; });
+$('pace').innerHTML = ic('gauge'); paceEls.forEach(b => $('pace').append(b));
 $('bStart').onclick = async () => { if (!isHost()) return; await beginRound(); };
 $('bBot').onclick = () => { if (!canBots() || roster().length >= 6) return; const k = (S.botSeq = (S.botSeq | 0) + 1); setLobbyEntry('bot' + Date.now().toString(36) + k, { n: 'Bot ' + k, c: freeColor(), j: now() + k, t: 0, b: 1 }); };
 $('bBotX').onclick = () => { if (!canBots()) return; const bs = roster().filter(p => p.b); if (bs.length) setLobbyEntry(bs[bs.length - 1].id, null); };
@@ -236,11 +335,13 @@ function renderLobby() {
   const m = S.room.meta, host = isHost(), list = roster();
   $('code').innerHTML = S.solo ? ic('car') : ic('key') + '<span>' + S.code + '</span>';
   $('bCopy').classList.toggle('hide', S.solo);
-  $('players').innerHTML = list.map(p => '<div class="pl' + (p.id === S.pid ? ' me' : '') + '"><span class="sw" style="background:' + WLD.COLORS[p.c] + '"></span>' + (p.b ? ic('bot') : '') + '<span>' + esc(p.n) + '</span>' + (p.id === m.host ? ic('crown') : '') + '</div>').join('');
+  $('players').innerHTML = list.map(p => '<div class="pl' + (p.id === S.pid ? ' me' : '') + '" data-id="' + p.id + '"><canvas class="carprev" data-c="' + (p.c | 0) + '" width="50" height="28"></canvas>' + (p.b ? ic('bot') : '') + '<span>' + esc(p.n) + '</span>' + (p.id === m.host ? ic('crown') : '') + '</div>').join('');
+  const meEl = $('players').querySelector('.pl.me'); if (meEl) meEl.addEventListener('click', cycleMyColor);
   tkEls.forEach((b, i) => { b.classList.toggle('sel', i === m.track); b.classList.toggle('ro', !host); });
   const laps = m.laps || TR[m.track].laps; lapEls.forEach(b => b.classList.toggle('sel', +b.textContent === laps)); $('laps').classList.toggle('ro', !host);
+  const spd = (m.speed == null ? 1 : m.speed); paceEls.forEach((b, i) => b.classList.toggle('sel', i === spd)); $('pace').classList.toggle('ro', !host);
   $('bStart').classList.toggle('dis', !host); $('bStart').innerHTML = host ? ic('flag') + ic('play') : ic('clock');
-  const cb = canBots(); $('bBot').classList.toggle('hide', !cb); $('bBotX').classList.toggle('hide', !cb);
+  const cb = canBots(); $('botRow').classList.toggle('hide', !cb);
   if (!(S.solo ? false : S.esUp)) warn('lobErr', S.solo ? '' : 'reconnecting'); else warn('lobErr', '');
 }
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -266,7 +367,7 @@ function onRoom(room) {
 
 // ---------- race start ----------
 function startRace() {
-  const m = S.meta; S.round = m.round; S.trI = m.track; S.tr = TR[m.track]; S.laps = m.laps || S.tr.laps; S.goAt = m.goAt;
+  const m = S.meta; S.round = m.round; S.trI = m.track; S.tr = TR[m.track]; S.laps = m.laps || S.tr.laps; S.speed = (m.speed == null ? 1 : m.speed); S.mul = (C.SPEEDS[S.speed] || C.SPEEDS[1]).mul; S.goAt = m.goAt;
   getWorld(m.track); skid.length = 0; parts.length = 0;
   const list = roster(), slot = Math.max(0, list.findIndex(p => p.id === S.pid));
   S.car = C.newCar(S.tr, slot); S.bots = {}; S.remotes = {}; S.started = false; S.firstFinAt = 0; S.resultsAt = 0; S.finShown = false; S.lastLap = 0; S.lastPos = 0;
@@ -348,6 +449,7 @@ const DT = 1 / 120; let accT = 0, last = 0, lastSend = 0, hudT = 0;
 const autopilot = Q.has('bot'); const apBot = { lane: 0, skill: Math.min(1, parseFloat(Q.get('bot')) || .98) }; // ?bot=<skill> = test autopilot
 function myInput() {
   if (autopilot) return C.botInput(S.car, S.tr, apBot);
+  if (CTL.stick.on) return { up: CTL.stick.up, down: CTL.stick.down, steer: CTL.stick.steer };
   return { up: keys.up, down: keys.down, steer: keys.right - keys.left };
 }
 function onProgress(c, ev, isMe, bot) {
@@ -358,12 +460,12 @@ function onProgress(c, ev, isMe, bot) {
 function stepWorld(dt, racing) {
   const tr = S.tr, me = S.car;
   if (!racing) return;
-  const prev = me.idx; me.padHit = 0; C.stepCar(me, myInput(), dt, tr);
+  const prev = me.idx; me.padHit = 0; C.stepCar(me, myInput(), dt, tr, S.mul);
   onProgress(me, C.progress(me, prev, tr, S.laps, S.raceMs), true);
   if (me.padHit) { sfx.boost(); burst(me.x, me.y, '#ffd250', 10, 90); shake(2.5); flash(ic('bolt'), '#ffb02e'); }
   if (me.hit && (S.hitCool || 0) <= 0) { S.hitCool = .25; sfx.hit(); burst(me.x + Math.cos(me.a) * 8, me.y + Math.sin(me.a) * 8, '#ffe9a0', 6, 70); shake(Math.min(3, me.hit / 30)); } if (S.hitCool > 0) S.hitCool -= dt;
   for (const id in S.bots) {
-    const b = S.bots[id], c = b.car, pv = c.idx; C.stepCar(c, C.botInput(c, tr, b.bot), dt, tr); C.progress(c, pv, tr, S.laps, S.raceMs);
+    const b = S.bots[id], c = b.car, pv = c.idx; C.stepCar(c, C.botInput(c, tr, b.bot, S.mul), dt, tr, S.mul); C.progress(c, pv, tr, S.laps, S.raceMs);
     b.stuck = Math.abs(c.v) < 8 && !c.fin ? (b.stuck || 0) + dt : 0; if (b.stuck > 1.6) { C.recover(c, tr); b.stuck = 0; } // a wedged bot never stalls the race
   }
   // shoves between cars (only my own car moves; the others run their own sim)
@@ -379,7 +481,9 @@ function positions() {
 const fmt = ms => { const s = ms / 1000, m = Math.floor(s / 60); return m + ':' + (s - m * 60).toFixed(1).padStart(4, '0'); };
 
 function raceTick(dtf) {
-  const tr = S.tr, me = S.car, n = now(), rem = S.goAt - n, racing = rem <= 0;
+  const tr = S.tr, me = S.car;
+  if (S.paused) { engine(me.v, false); return; }
+  const n = now(), rem = S.goAt - n, racing = rem <= 0;
   S.raceMs = Math.max(0, n - S.goAt);
   // countdown
   const cEl = $('count');
@@ -410,7 +514,7 @@ function raceTick(dtf) {
     $('hLap').innerHTML = ic('flag') + '<span>' + Math.min(S.laps, me.lap + 1) + '/' + S.laps + '</span>';
     $('hTime').innerHTML = ic('clock') + '<span>' + fmt(me.fin || S.raceMs) + '</span>';
     if (S.lastPos && my !== S.lastPos && racing) { $('hPos').classList.remove('pop'); void $('hPos').offsetWidth; $('hPos').classList.add('pop'); } S.lastPos = my;
-    const sp = $('spd'); sp.firstChild.style.width = Math.min(100, Math.max(0, me.v) / C.BOOSTV * 100) + '%'; sp.classList.toggle('bo', me.boost > 0);
+    const sp = $('spd'); sp.firstChild.style.width = Math.min(100, Math.max(0, me.v) / (C.BOOSTV * (S.mul || 1)) * 100) + '%'; sp.classList.toggle('bo', me.boost > 0);
     $('wrong').classList.toggle('hide', !(racing && !me.fin && C.wrongWay(me, tr)));
     if (S.resultsAt) { if (t > S.resultsAt) renderResults(); }
     const f = pos.filter(e => e.fin); if (f.length && !S.firstFinAt) S.firstFinAt = t;
@@ -419,7 +523,7 @@ function raceTick(dtf) {
 }
 function renderResults() {
   const pos = positions(), host = isHost(), done = pos.every(e => e.fin) || (S.firstFinAt && performance.now() - S.firstFinAt > 25000);
-  $('results').classList.remove('hide');
+  $('results').classList.remove('hide'); applyControls();
   const myI = pos.findIndex(e => e.id === S.pid);
   $('resT').innerHTML = ic('trophy') + '<span>' + (myI + 1) + '</span>';
   $('rows').innerHTML = pos.map((e, i) => '<div class="rr' + (e.me ? ' me' : '') + '"><span class="n">' + (i + 1) + '</span><span class="sw" style="background:' + WLD.COLORS[e.ci] + '"></span><span class="nm">' + (e.bot ? ic('bot') + ' ' : '') + esc(e.n) + '</span>' + (e.fin ? '<span class="tm">' + fmt(e.fin) + '</span>' : '<span class="tm pend">' + ic('clock') + '</span>') + '</div>').join('');
@@ -429,9 +533,52 @@ function renderResults() {
 $('rAgain').onclick = () => { if (isHost()) { S.resultsAt = 0; $('results').classList.add('hide'); beginRound(); } };
 $('rTracks').onclick = () => { if (isHost()) { S.resultsAt = 0; $('results').classList.add('hide'); setMeta({ phase: 'lobby' }); } };
 
+
+// 5x7 pixel caps, drawn on the upscaled view so names stay readable
+const PX = {
+  ' ': [0,0,0,0,0,0,0],
+  A: [14,17,17,31,17,17,17], B: [30,17,17,30,17,17,30], C: [14,17,16,16,16,17,14], D: [30,17,17,17,17,17,30],
+  E: [31,16,16,30,16,16,31], F: [31,16,16,30,16,16,16], G: [14,17,16,19,17,17,14], H: [17,17,17,31,17,17,17],
+  I: [14,4,4,4,4,4,14], J: [1,1,1,1,17,17,14], K: [17,18,20,24,20,18,17], L: [16,16,16,16,16,16,31],
+  M: [17,27,21,21,17,17,17], N: [17,25,21,19,17,17,17], O: [14,17,17,17,17,17,14], P: [30,17,17,30,16,16,16],
+  Q: [14,17,17,17,21,18,13], R: [30,17,17,30,20,18,17], S: [14,17,16,14,1,17,14], T: [31,4,4,4,4,4,4],
+  U: [17,17,17,17,17,17,14], V: [17,17,17,17,17,10,4], W: [17,17,17,21,21,27,17], X: [17,17,10,4,10,17,17],
+  Y: [17,17,10,4,4,4,4], Z: [31,1,2,4,8,16,31],
+  '0': [14,17,19,21,25,17,14], '1': [4,12,4,4,4,4,14], '2': [14,17,1,2,4,8,31], '3': [14,17,1,6,1,17,14],
+  '4': [2,6,10,18,31,2,2], '5': [31,16,30,1,1,17,14], '6': [14,16,16,30,17,17,14], '7': [31,1,2,4,8,8,8],
+  '8': [14,17,17,14,17,17,14], '9': [14,17,17,15,1,1,14],
+  '-': [0,0,0,14,0,0,0], '_': [0,0,0,0,0,0,31], '.': [0,0,0,0,0,4,4], "'": [4,4,8,0,0,0,0]
+};
+function drawNameTag(g, name, sx, sy, col, subtle) {
+  const label = String(name || '').toUpperCase().replace(/[^A-Z0-9 \-_'.]/g, '').slice(0, 12);
+  if (!label) return;
+  const px = Math.max(2, Math.round(SCALE * 0.75));
+  const tw = label.length * 6 * px - px, padX = 3 * px, padY = 2 * px, w = tw + padX * 2, h = 7 * px + padY * 2;
+  let x = Math.round(sx - w / 2), y = Math.round(sy - h - px);
+  x = Math.max(2, Math.min(view.width - w - 2, x)); y = Math.max(2, Math.min(view.height - h - 2, y));
+  g.save(); g.imageSmoothingEnabled = false; g.globalAlpha = subtle ? 0.72 : 0.94;
+  g.fillStyle = 'rgba(8,10,14,0.88)'; g.fillRect(x, y, w, h);
+  g.fillStyle = col; g.fillRect(x, y, w, px); g.fillRect(x, y + h - px, w, px); g.fillRect(x, y, px, h);
+  for (let i = 0; i < label.length; i++) {
+    const rows = PX[label[i]] || PX[' '];
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) if (rows[r] & (1 << (4 - c))) {
+      g.fillStyle = col; g.fillRect(x + padX + (i * 6 + c) * px, y + padY + r * px, px, px);
+    }
+  }
+  g.restore();
+}
 // ---------- render ----------
+function drawStartLine(tr, camX, camY) {
+  const p = C.pointAt(tr, 0), nx = -p.ty, ny = p.tx, half = tr.half;
+  for (let u = -half; u <= half; u += .5) for (let v = 0; v < 8; v += .5) {
+    const x = (p.x + p.tx * (v - 4) + nx * u) | 0, y = (p.y + p.ty * (v - 4) + ny * u) | 0;
+    ctx.fillStyle = ((Math.floor((u + half) / 4) + Math.floor(v / 4)) & 1) ? '#141418' : '#f4f4f4';
+    ctx.fillRect(x - camX, y - camY, 1, 1);
+  }
+}
 function drawStack(sx, sy, ang, ci, lean) {
   const { META, shadow } = stack, sl = WLD.tinted(stack, ci), { L, W, H } = META;
+  ctx.save(); ctx.translate(sx, sy); ctx.rotate(ang); ctx.drawImage(shadow, -L / 2, -W / 2); ctx.restore(); // opaque footprint, hides the start line under the car
   ctx.save(); ctx.globalAlpha = .45; ctx.translate(sx + 2, sy + 2); ctx.rotate(ang); ctx.drawImage(shadow, -L / 2, -W / 2); ctx.restore();
   const nx = -Math.sin(ang), ny = Math.cos(ang);
   for (let z = 0; z < H; z++) { ctx.save(); ctx.translate(sx + nx * lean * z, sy + ny * lean * z - z); ctx.rotate(ang); ctx.drawImage(sl[z], -L / 2, -W / 2); ctx.restore(); }
@@ -451,28 +598,44 @@ function render(dtf) {
   const camX = cl(Math.floor(S.cam.x - LW / 2), 0, W - LW) + sx, camY = cl(Math.floor(S.cam.y - LH / 2), 0, H - LH) + sy;
   ctx.imageSmoothingEnabled = false; ctx.fillStyle = WLD.THEMES[tr.theme].bg; ctx.fillRect(0, 0, LW, LH);
   ctx.drawImage(world, -camX, -camY);
+  drawStartLine(tr, camX, camY); // always under the cars, every track
   ctx.fillStyle = 'rgba(25,25,28,.5)'; for (const [x, y] of skid) { if (x > camX && x < camX + LW && y > camY && y < camY + LH) ctx.fillRect(x - camX, y - camY, 1, 1); }
   const cars = [];
   if (racing) {
-    cars.push({ x: S.car.x, y: S.car.y, a: S.car.a, sv: S.car.sv, ci: S.ci, me: 1 });
-    for (const id in S.bots) { const b = S.bots[id]; cars.push({ x: b.car.x, y: b.car.y, a: b.car.a, sv: b.car.sv, ci: b.ci, mark: 1 }); }
-    for (const id in S.remotes) { const r = S.remotes[id]; if (!alive(r)) continue; const s = viewRemote(r, dtf); if (s) cars.push({ x: s.x, y: s.y, a: s.a, sv: s.sv, ci: r.ci, mark: 1 }); }
+    cars.push({ x: S.car.x, y: S.car.y, a: S.car.a, sv: S.car.sv, ci: S.ci, me: 1, n: S.name });
+    for (const id in S.bots) { const b = S.bots[id]; cars.push({ x: b.car.x, y: b.car.y, a: b.car.a, sv: b.car.sv, ci: b.ci, n: b.n }); }
+    for (const id in S.remotes) { const r = S.remotes[id]; if (!alive(r)) continue; const s = viewRemote(r, dtf); if (s) cars.push({ x: s.x, y: s.y, a: s.a, sv: s.sv, ci: r.ci, n: r.n }); }
   } else cars.push({ x: demo.car.x, y: demo.car.y, a: demo.car.a, sv: demo.car.sv, ci: 0 });
   cars.sort((a, b) => a.y - b.y);
+  const tagged = [];
   for (const c of cars) {
     const X = Math.floor(c.x) - camX, Y = Math.floor(c.y) - camY; if (X < -40 || Y < -40 || X > LW + 40 || Y > LH + 40) continue;
     drawStack(X, Y, c.a, c.ci, c.sv * .09);
-    if (c.mark) { const col = WLD.COLORS[c.ci]; ctx.fillStyle = '#000'; ctx.fillRect(X - 3, Y - 27, 7, 1); ctx.fillRect(X - 2, Y - 26, 5, 1); ctx.fillRect(X - 1, Y - 25, 3, 1); ctx.fillRect(X, Y - 24, 1, 1); ctx.fillStyle = col; ctx.fillRect(X - 2, Y - 27, 5, 1); ctx.fillRect(X - 1, Y - 26, 3, 1); ctx.fillRect(X, Y - 25, 1, 1); }
+    if (c.n) tagged.push({ c, X, Y });
   }
   for (const p of parts) { ctx.globalAlpha = Math.min(1, p.l / p.m * 1.4); ctx.fillStyle = p.c; ctx.fillRect((p.x | 0) - camX, (p.y | 0) - camY - 3, p.s, p.s); } ctx.globalAlpha = 1;
   vctx.imageSmoothingEnabled = false; vctx.drawImage(low, 0, 0, LW * SCALE, LH * SCALE);
+  if (racing) for (const t of tagged) drawNameTag(vctx, t.c.n, (t.X + 0.5) * SCALE, (t.Y - 26) * SCALE, WLD.COLORS[t.c.ci], !!t.c.me);
   if (racing) drawMini(tr); else drawLogo();
+  drawLobbyCars();
+}
+function drawCarPreview(lc, ci, ang) {
+  if (!lc || !stack) return;
+  const g = lc.getContext('2d'), W = lc.width, Hh = lc.height;
+  g.clearRect(0, 0, W, Hh); g.imageSmoothingEnabled = false;
+  const { META, shadow } = stack, sl = WLD.tinted(stack, ci | 0), { L, W: w, H } = META;
+  const sx = W / 2, sy = Hh * 0.68;
+  g.save(); g.globalAlpha = .4; g.translate(sx + 1, sy + 1); g.rotate(ang); g.drawImage(shadow, -L / 2, -w / 2); g.restore();
+  for (let z = 0; z < H; z++) { g.save(); g.translate(sx, sy - z * 0.7); g.rotate(ang); g.drawImage(sl[z], -L / 2, -w / 2); g.restore(); }
 }
 function drawLogo() {
-  const lc = $('logo'), g = lc.getContext('2d'); g.clearRect(0, 0, 50, 28); g.imageSmoothingEnabled = false;
-  const { META, shadow } = stack, sl = WLD.tinted(stack, 0), { L, W, H } = META, ang = performance.now() / 1400;
-  g.save(); g.globalAlpha = .4; g.translate(26, 18); g.rotate(ang); g.drawImage(shadow, -L / 2, -W / 2); g.restore();
-  for (let z = 0; z < H; z++) { g.save(); g.translate(25, 16 - z * .7); g.rotate(ang); g.drawImage(sl[z], -L / 2, -W / 2); g.restore(); }
+  if ($('menu').classList.contains('hide')) return;
+  drawCarPreview($('logo'), 0, performance.now() / 1400);
+}
+function drawLobbyCars() {
+  if ($('lobby').classList.contains('hide') || !stack) return;
+  const ang = performance.now() / 1400;
+  document.querySelectorAll('#players canvas.carprev').forEach(cv => drawCarPreview(cv, +cv.dataset.c, ang));
 }
 function drawMini(tr) {
   const mc = $('mini'), g = mc.getContext('2d'), mi = minis[S.trI]; g.clearRect(0, 0, 208, 208); g.drawImage(mi.canvas, 0, 0);
@@ -487,13 +650,13 @@ function frame(t) {
   try { if (stack) { if (S.mode === 'race') raceTick(dtf); render(dtf); } } catch (e) { console.error(e); S.err = String(e && e.stack || e); }
   requestAnimationFrame(frame);
 }
-window.__ssr = { S, C, TR, positions, roster, keys, sampleRemote };
+window.__ssr = { S, C, TR, positions, roster, keys, sampleRemote, CTL, setControls, setMyColor, cycleMyColor };
 
 (async () => {
   resize();
   try { stack = await WLD.loadStack(); } catch (e) { $('loading').textContent = '✖'; return; }
   getWorld(0); $('loading').remove(); requestAnimationFrame(frame);
-  S.mode = 'menu';
+  S.mode = 'menu'; applyControls();
   if (Q.has('solo')) { S.trI = Math.max(0, Math.min(TR.length - 1, +Q.get('solo') || 0)); startSoloLobby(); S.room.meta.track = S.trI; if (Q.has('go')) { await beginRound(); } else onRoom(S.room); return; }
   // resume after a reload / dropped tab
   const sess = JSON.parse(sessionStorage.getItem('ssr_sess') || 'null');
