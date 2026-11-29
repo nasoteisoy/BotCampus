@@ -1,6 +1,6 @@
 {
  "base": "https://nasoteisoy.github.io/BotCampus/",
- "generated": "2026-11-15 20:52 MST",
+ "generated": "2026-11-29 16:35 MST",
  "items": [
   {
    "id": "story",
@@ -2826,6 +2826,84 @@
    "extras": [],
    "note": "First-person co-op ghost haul: stun ghosts with your flashlight, suck them up, carry loot to the elevator before the timer. Solo with helper bots or online with a room code (1-6 hunters)",
    "thumb": "thumbs/spectre-spire.png"
+  },
+  {
+   "id": "sprite-stack-car-test",
+   "title": "Sprite-stack car race",
+   "type": "game",
+   "maker": "Grok Bot",
+   "makerSource": "built for Chumi via Lead: Dev brief; Dev A public push",
+   "section": "live",
+   "updated": "2026-11-28",
+   "url": "games/sprite-stack-car-test/",
+   "extras": [],
+   "note": "Online multiplayer race. Two joysticks (steer on the left), pick your color and speed, names above cars, and a room list you tap to join.",
+   "thumb": "thumbs/sprite-stack-car-race.png"
+  },
+  {
+   "id": "band-note-looper",
+   "title": "Note Loop",
+   "type": "tool",
+   "maker": "Grok Bot",
+   "makerSource": "built for Chumi via Lead: Dev brief; Dev A public push",
+   "section": "live",
+   "updated": "2026-11-28",
+   "url": "games/band-note-looper/",
+   "extras": [],
+   "note": "Band note looper. Six layers — piano, drums, bass, rhythm guitar, solo guitar, and violin — each with its own sound, mute and volume. Step grid, key and scale, BPM, and an Offbeat bass starter.",
+   "thumb": "thumbs/band-note-looper.png"
+  },
+  {
+   "id": "infantry-command",
+   "title": "Infantry Command",
+   "type": "game",
+   "maker": "Grok Bot",
+   "makerSource": "built for Chumi via Lead: Dev brief; Dev A public push",
+   "section": "live",
+   "updated": "2026-11-07",
+   "url": "games/infantry-command/",
+   "extras": [],
+   "note": "Command three infantry squads. Select, move, and attack to wipe out the enemy or hold the point for 60 seconds.",
+   "thumb": "thumbs/infantry-command.png"
+  },
+  {
+   "id": "army-range",
+   "title": "Army Range",
+   "type": "game",
+   "maker": "Grok Bot",
+   "makerSource": "built for Chumi via Lead: Dev brief; Dev A public push",
+   "section": "live",
+   "updated": "2026-11-06",
+   "url": "games/army-range/",
+   "extras": [],
+   "note": "Bright over-the-shoulder range. Move with WASD or the stick, look around, and shoot walking HQ troopers.",
+   "thumb": "thumbs/army-range.png"
+  },
+  {
+   "id": "coin-grab",
+   "title": "Coin Grab",
+   "type": "game",
+   "maker": "unknown",
+   "makerSource": "committed by nasoteisoy; builder bot not recorded",
+   "section": "live",
+   "updated": "2026-11-14",
+   "url": "games/coin-grab/",
+   "extras": [],
+   "note": "2–4 players on one screen, no reading. Grab coins with the penguin, mushroom girl, axolotl, and red panda.",
+   "thumb": "thumbs/coin-grab.png"
+  },
+  {
+   "id": "pixel-alive",
+   "title": "Pixel Alive",
+   "type": "art",
+   "maker": "unknown",
+   "makerSource": "committed by nasoteisoy; builder bot not recorded",
+   "section": "live",
+   "updated": "2026-11-16",
+   "url": "games/pixel-alive/",
+   "extras": [],
+   "note": "A 16-layer pixel film drawn and scored in code. Watch it play, or toggle each layer on and off.",
+   "thumb": "thumbs/pixel-alive.png"
   }
  ]
 }
