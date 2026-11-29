@@ -110,9 +110,9 @@ document.querySelectorAll('.btn').forEach(b => {
 });
 
 // ---------- controls (pads vs floating joystick), saved ----------
-const savedCtl = localStorage.getItem('ssr_ctl2');
+const savedCtl = localStorage.getItem('ssr_ctl3');
 const CTL = {
-  mode: savedCtl === 'pads' || savedCtl === 'dual' ? savedCtl : 'stick',
+  mode: savedCtl === 'pads' || savedCtl === 'stick' ? savedCtl : 'dual',
   side: localStorage.getItem('ssr_steer') === 'R' ? 'R' : 'L',
   stick: { on: 0, sx: 0, sy: 0, steer: 0, up: 0, down: 0, id: null, heldUp: 0 },
   gas: { on: 0, sx: 0, sy: 0, up: 0, down: 0, id: null, heldUp: 0 },
@@ -122,7 +122,7 @@ const STICK_R = 56, STICK_DEAD = 0.12;
 function setControls(mode) {
   if (mode === 'pads' || mode === 'stick' || mode === 'dual') {
     CTL.mode = mode;
-    localStorage.setItem('ssr_ctl2', mode);
+    localStorage.setItem('ssr_ctl3', mode);
   }
   hideSticks();
   applyControls();
