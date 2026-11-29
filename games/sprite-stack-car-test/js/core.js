@@ -104,7 +104,8 @@ function stepCar(c, inp, dt, tr, mul) {
   const onRoad = pr.d < tr.half;
   c.boost = Math.max(0, c.boost - dt);
   const maxV = (c.boost > 0 ? BOOSTV : (onRoad ? MAXV : 55)) * mul, acc = (c.boost > 0 ? 260 : (onRoad ? 120 : 80)) * mul;
-  if (inp.up) { if (c.v < maxV) c.v = Math.min(maxV, c.v + acc * dt); } else if (inp.down) c.v -= (c.v > 0 ? 170 : 70) * mul * dt;
+  const gas = Math.max(0, Math.min(1, +inp.up || 0)), brk = Math.max(0, Math.min(1, +inp.down || 0));
+  if (gas) { if (c.v < maxV) c.v = Math.min(maxV, c.v + acc * dt * gas); } else if (brk) c.v -= (c.v > 0 ? 170 : 70) * mul * dt * brk;
   else c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 40 * mul * dt);
   if (c.v > maxV) c.v = Math.max(maxV, c.v - 90 * mul * dt);       // ease down after boost / grass
   c.v = Math.max(-35 * mul, c.v);

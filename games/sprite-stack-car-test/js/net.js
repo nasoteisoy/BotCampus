@@ -23,7 +23,8 @@ const api = {
   // live mirror of a path; onChange(mirror) on every update. Returns a close function.
   listen(code, path, onChange, onState) {
     const es = new EventSource(url(code, path));
-    let mirror = null;
+    let mirror = null, closed = false;
+    const emit = v => { if (!closed) onChange(v); };
     const setAt = (p, data) => {
       const parts = p.split('/').filter(Boolean);
       if (!parts.length) { mirror = data; return; }
@@ -32,13 +33,14 @@ const api = {
       for (let i = 0; i < parts.length - 1; i++) { if (o[parts[i]] === null || typeof o[parts[i]] !== 'object') o[parts[i]] = {}; o = o[parts[i]]; }
       if (data === null) delete o[parts[parts.length - 1]]; else o[parts[parts.length - 1]] = data;
     };
-    es.addEventListener('put', e => { try { const d = JSON.parse(e.data); setAt(d.path, d.data); onChange(mirror); } catch (x) { /* bad frame */ } });
-    es.addEventListener('patch', e => { try { const d = JSON.parse(e.data); for (const k of Object.keys(d.data || {})) setAt(d.path.replace(/\/$/, '') + '/' + k, d.data[k]); onChange(mirror); } catch (x) { /* bad frame */ } });
-    es.addEventListener('cancel', () => onChange(null));
-    es.onopen = () => onState && onState(true);
-    es.onerror = () => onState && onState(false);
-    return () => es.close();
+    es.addEventListener('put', e => { if (closed) return; try { const d = JSON.parse(e.data); setAt(d.path, d.data); emit(mirror); } catch (x) { /* bad frame */ } });
+    es.addEventListener('patch', e => { if (closed) return; try { const d = JSON.parse(e.data); for (const k of Object.keys(d.data || {})) setAt(d.path.replace(/\/$/, '') + '/' + k, d.data[k]); emit(mirror); } catch (x) { /* bad frame */ } });
+    es.addEventListener('cancel', () => emit(null));
+    es.onopen = () => { if (!closed && onState) onState(true); };
+    es.onerror = () => { if (!closed && onState) onState(false); };
+    return () => { closed = true; es.close(); };
   },
+
   // one request in flight, newest value wins; keyed merge so several cars share one PATCH
   makePatcher(code, path) {
     let flying = false, pend = null, fails = 0, closed = false;

@@ -7,8 +7,8 @@
 <title>Sprite-stack racers</title>
 <style>
 :root{--ink:#fff;--card:rgba(20,24,30,.86);--line:rgba(255,255,255,.28);--gold:#ffd250;--red:#e8414b}
-html,body{margin:0;height:100%;background:#1b1f24;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink)}
-canvas#view{position:absolute;left:0;top:0;image-rendering:pixelated;image-rendering:crisp-edges}
+html,body{margin:0;height:100%;background:#1b1f24;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:rgba(255,210,80,.28);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink)}
+canvas#view{position:absolute;left:0;top:0;image-rendering:pixelated;image-rendering:crisp-edges;pointer-events:none}
 svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.12em;flex:none}
 .hide{display:none!important}
 /* HUD */
@@ -42,9 +42,9 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2.4;stroke
 .btn svg{width:34px;height:34px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 @media (pointer:fine) and (min-width:900px){#pad{opacity:.5}}
 /* panels */
-.panel{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 30%,rgba(40,60,50,.35),rgba(10,12,16,.82));padding:8px;box-sizing:border-box;overflow:hidden;touch-action:pan-y}
+.panel{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 30%,rgba(40,60,50,.35),rgba(10,12,16,.82));padding:8px;box-sizing:border-box;overflow:hidden;touch-action:manipulation}
 .card{background:var(--card);border:2px solid var(--line);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:14px;max-width:560px;width:100%;max-height:100%;min-height:0;box-sizing:border-box;margin:auto;overflow:hidden}
-.lob-body,.res-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:14px;overscroll-behavior:contain}
+.lob-body,.res-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:14px;overscroll-behavior:contain;touch-action:pan-y}
 .lob-foot,.res-foot{flex:none;display:flex;flex-direction:column;gap:8px;padding-top:4px}
 h1{margin:0;font-size:27px;letter-spacing:.5px;display:flex;align-items:center;gap:10px;justify-content:center;text-shadow:0 3px 0 #000}
 h1 .i{color:var(--red)}
@@ -73,7 +73,7 @@ h1 .i{color:var(--red)}
 #raceOpts{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:center}
 #laps,#pace{display:flex;gap:8px;align-items:center;justify-content:center}
 #laps .i,#pace .i{font-size:26px;color:var(--gold)}
-#laps button,#pace button{width:52px;height:46px;border-radius:12px;border:2px solid var(--line);background:rgba(255,255,255,.08);color:#fff;font-size:20px;font-weight:800;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;padding:0}
+#laps button,#pace button{width:52px;height:46px;border-radius:12px;border:2px solid var(--line);background:rgba(255,255,255,.08);color:#fff;font-size:20px;font-weight:800;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;padding:0;touch-action:manipulation}
 #laps button.sel,#pace button.sel{background:var(--gold);color:#222}
 #laps.ro button,#pace.ro button{pointer-events:none}
 #laps button.sel .i,#pace button.sel .i{color:#222}
@@ -112,11 +112,21 @@ h1 .i{color:var(--red)}
 }
 #pad{z-index:4}
 #topr,#muteTop,#hud,#spd{z-index:5}
-#touchL{position:absolute;left:0;top:0;bottom:0;width:50%;z-index:3;touch-action:none;pointer-events:auto}
-#stickBase{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:3px solid rgba(255,255,255,.4);background:rgba(20,24,30,.4);pointer-events:none;display:none;box-sizing:border-box}
-#stickKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,210,80,.9);border:2px solid #fff;pointer-events:none;box-sizing:border-box}
-#opts .card{max-width:340px}
+#touchL,#touchR{position:absolute;top:0;bottom:0;width:50%;z-index:3;touch-action:none;pointer-events:auto}
+#touchL{left:0}#touchR{right:0}
+.stickBase{position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:3px solid rgba(255,255,255,.4);background:rgba(20,24,30,.4);pointer-events:none;display:none;box-sizing:border-box}
+.stickBase.axis-x{width:140px;height:88px;margin:-44px 0 0 -70px;border-radius:44px}
+.stickBase.axis-y{width:88px;height:140px;margin:-70px 0 0 -44px;border-radius:44px}
+.stickKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,210,80,.9);border:2px solid #fff;pointer-events:none;box-sizing:border-box}
+#opts .card{max-width:420px}
 #opts .row2 .big.gold{background:var(--gold);color:#222}
+#opts .row2 .big{flex:1;min-width:0;padding:0 6px}
+#steerSide{margin-top:-4px}
+
+button, .tk, .ib, .pl.me, #laps button, #pace button{touch-action:manipulation;-webkit-tap-highlight-color:rgba(255,210,80,.28)}
+button *, .tk *, .ib *, #laps button *, #pace button *, .pl.me canvas, .pl .i, .pl.me span{pointer-events:none}
+.field input{pointer-events:auto;touch-action:manipulation}
+.hide,#touchL.hide,#touchR.hide,#pad.hide{pointer-events:none!important}
 </style></head><body>
 <canvas id="view"></canvas>
 <canvas id="cf"></canvas>
@@ -142,7 +152,8 @@ h1 .i{color:var(--red)}
     <div class="btn" data-k="up"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></div>
   </div>
 </div>
-<div id="touchL" class="hide"><div id="stickBase"><div id="stickKnob"></div></div></div>
+<div id="touchL" class="hide"><div class="stickBase" id="stickBaseL"><div class="stickKnob" id="stickKnobL"></div></div></div>
+<div id="touchR" class="hide"><div class="stickBase" id="stickBaseR"><div class="stickKnob" id="stickKnobR"></div></div></div>
 
 <div id="menu" class="panel hide"><div class="card">
   <canvas id="logo" width="50" height="28"></canvas><h1>RACERS</h1>
@@ -178,13 +189,18 @@ h1 .i{color:var(--red)}
 <div id="opts" class="panel hide"><div class="card">
   <div class="row2">
     <button class="big" id="optPads" title="buttons"><span data-ic="pads"></span></button>
-    <button class="big" id="optStick" title="joystick"><span data-ic="stick"></span></button>
+    <button class="big" id="optStick" title="1 joystick"><span data-ic="stick"></span></button>
+    <button class="big" id="optDual" title="2 joysticks"><span data-ic="dual"></span></button>
+  </div>
+  <div class="row2 hide" id="steerSide">
+    <button class="big" id="optSteerL" title="steer left"><span data-ic="steerL"></span></button>
+    <button class="big" id="optSteerR" title="steer right"><span data-ic="steerR"></span></button>
   </div>
   <button class="big gold" id="optClose" title="ok"><span data-ic="play"></span></button>
 </div></div>
 <div id="loading">…</div>
-<script src="js/core.js?v=r1c"></script>
-<script src="js/net.js?v=r1c"></script>
-<script src="js/world.js?v=r1c"></script>
-<script src="js/game.js?v=r1c"></script>
+<script src="js/core.js?v=r1d"></script>
+<script src="js/net.js?v=r1d"></script>
+<script src="js/world.js?v=r1d"></script>
+<script src="js/game.js?v=r1d"></script>
 </body></html>

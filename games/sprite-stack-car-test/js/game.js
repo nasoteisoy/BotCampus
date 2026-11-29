@@ -32,6 +32,9 @@ const IC = {
   pause: '<path d="M7 5v14M17 5v14" stroke-width="3.2"/>',
   pads: '<rect x="3" y="9" width="6" height="6" rx="1"/><rect x="15" y="9" width="6" height="6" rx="1"/><rect x="9" y="3" width="6" height="6" rx="1"/><rect x="9" y="15" width="6" height="6" rx="1"/>',
   stick: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/>',
+  dual: '<circle cx="7" cy="12" r="5"/><circle cx="17" cy="12" r="5"/>',
+  steerL: '<path d="M3 12h9M8 8l-5 4 5 4"/><circle cx="18" cy="12" r="4"/>',
+  steerR: '<circle cx="6" cy="12" r="4"/><path d="M12 12h9M16 8l5 4-5 4"/>',
   snail: '<ellipse cx="14" cy="13" rx="6.5" ry="5"/><path d="M7 13H3l1.5 3M20 15l3 2M8 18h11M8 18l-1 3M18 18l1 3M14 8v2"/>',
   fast: '<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>',
   gauge: '<circle cx="12" cy="13" r="8"/><path d="M12 13L17 8M12 7v2"/>',
@@ -65,7 +68,7 @@ function engine(v, on) {
   AU.eng.g.gain.setTargetAtTime(vol, t, .08); AU.eng.o.frequency.setTargetAtTime(48 + Math.abs(v) * 1.5, t, .08); AU.eng.o2.frequency.setTargetAtTime(24 + Math.abs(v) * .75, t, .08); AU.eng.f.frequency.setTargetAtTime(300 + Math.abs(v) * 6, t, .1);
 }
 const paintMute = () => document.querySelectorAll('.mute').forEach(b => { b.innerHTML = ic(AU.muted ? 'mute' : 'vol'); });
-document.querySelectorAll('.mute').forEach(b => { b.onclick = () => { AU.muted = !AU.muted; localStorage.setItem('ssr_mute', AU.muted ? '1' : '0'); auInit(); paintMute(); engine(0, false); }; });
+document.querySelectorAll('.mute').forEach(b => onTap(b, () => { AU.muted = !AU.muted; localStorage.setItem('ssr_mute', AU.muted ? '1' : '0'); auInit(); paintMute(); engine(0, false); }));
 paintMute();
 addEventListener('pointerdown', auInit, { passive: true }); addEventListener('keydown', auInit);
 
@@ -99,76 +102,167 @@ const press = k => { if (k === 'up' && !keys.up) upPressAt = now(); keys[k] = 1;
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (KM[e.code]) { press(KM[e.code]); e.preventDefault(); } });
 addEventListener('keyup', e => { if (KM[e.code]) { keys[KM[e.code]] = 0; e.preventDefault(); } });
 addEventListener('blur', () => { for (const k in keys) keys[k] = 0; document.querySelectorAll('.btn').forEach(b => b.classList.remove('on')); });
+function menuOpen() { return ['menu', 'lobby', 'results', 'opts'].some(id => $(id) && !$(id).classList.contains('hide')); }
 document.querySelectorAll('.btn').forEach(b => {
-  const k = b.dataset.k, on = e => { e.preventDefault(); try { b.setPointerCapture?.(e.pointerId); } catch (x) { /* pointer already gone */ } press(k); b.classList.add('on'); }, off = () => { keys[k] = 0; b.classList.remove('on'); };
+  const k = b.dataset.k, on = e => { if (menuOpen() || S.mode !== 'race') return; e.preventDefault(); try { b.setPointerCapture?.(e.pointerId); } catch (x) { /* pointer already gone */ } press(k); b.classList.add('on'); }, off = () => { keys[k] = 0; b.classList.remove('on'); };
   b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
   b.addEventListener('contextmenu', e => e.preventDefault());
 });
 
 // ---------- controls (pads vs floating joystick), saved ----------
-const CTL = { mode: localStorage.getItem('ssr_ctl2') === 'pads' ? 'pads' : 'stick',
-              stick: { on: 0, sx: 0, sy: 0, steer: 0, up: 0, down: 0, id: null, heldUp: 0 } };
-const STICK_R = 56;
+const savedCtl = localStorage.getItem('ssr_ctl2');
+const CTL = {
+  mode: savedCtl === 'pads' || savedCtl === 'dual' ? savedCtl : 'stick',
+  side: localStorage.getItem('ssr_steer') === 'R' ? 'R' : 'L',
+  stick: { on: 0, sx: 0, sy: 0, steer: 0, up: 0, down: 0, id: null, heldUp: 0 },
+  gas: { on: 0, sx: 0, sy: 0, up: 0, down: 0, id: null, heldUp: 0 },
+  hand: { on: 0, sx: 0, sy: 0, steer: 0, id: null }
+};
+const STICK_R = 56, STICK_DEAD = 0.12;
 function setControls(mode) {
-  CTL.mode = mode === 'stick' ? 'stick' : 'pads';
-  localStorage.setItem('ssr_ctl2', CTL.mode);
+  if (mode === 'pads' || mode === 'stick' || mode === 'dual') {
+    CTL.mode = mode;
+    localStorage.setItem('ssr_ctl2', mode);
+  }
+  hideSticks();
+  applyControls();
+}
+function setSteerSide(side) {
+  CTL.side = side === 'R' ? 'R' : 'L';
+  localStorage.setItem('ssr_steer', CTL.side);
+  hideSticks();
   applyControls();
 }
 function applyControls() {
-  const stick = CTL.mode === 'stick', racing = S.mode === 'race' && !$('hud').classList.contains('hide');
-  const overlay = ['results','opts','lobby','menu'].some(id => !$(id).classList.contains('hide'));
-  $('optPads').classList.toggle('gold', !stick);
-  $('optStick').classList.toggle('gold', stick);
-  $('pad').classList.toggle('hide', !racing || stick || overlay);
-  $('touchL').classList.toggle('hide', !racing || !stick || overlay);
-  if (!stick || !racing) hideStick();
+  const mode = CTL.mode, racing = S.mode === 'race' && !$('hud').classList.contains('hide');
+  const overlay = menuOpen();
+  $('optPads').classList.toggle('gold', mode === 'pads');
+  $('optStick').classList.toggle('gold', mode === 'stick');
+  $('optDual').classList.toggle('gold', mode === 'dual');
+  $('optSteerL').classList.toggle('gold', CTL.side !== 'R');
+  $('optSteerR').classList.toggle('gold', CTL.side === 'R');
+  $('steerSide').classList.toggle('hide', mode !== 'dual');
+  const padOn = racing && mode === 'pads' && !overlay;
+  const oneOn = racing && mode === 'stick' && !overlay;
+  const twoOn = racing && mode === 'dual' && !overlay;
+  $('pad').classList.toggle('hide', !padOn);
+  $('touchL').classList.toggle('hide', !(oneOn || twoOn));
+  $('touchR').classList.toggle('hide', !twoOn);
+  if (!(oneOn || twoOn)) hideSticks();
 }
-function hideStick() {
-  const s = CTL.stick; s.on = 0; s.up = 0; s.down = 0; s.steer = 0; s.id = null; s.heldUp = 0;
-  $('stickBase').style.display = 'none'; $('stickKnob').style.transform = '';
+function hideSticks() {
+  for (const s of [CTL.stick, CTL.gas, CTL.hand]) { s.on = 0; s.up = 0; s.down = 0; s.steer = 0; s.id = null; s.heldUp = 0; }
+  $('stickBaseL').style.display = 'none'; $('stickKnobL').style.transform = '';
+  $('stickBaseR').style.display = 'none'; $('stickKnobR').style.transform = '';
 }
-function moveStick(dx, dy) {
-  const s = CTL.stick, l = Math.hypot(dx, dy), k = l > STICK_R ? STICK_R / l : 1, x = dx * k, y = dy * k;
-  s.steer = Math.max(-1, Math.min(1, x / STICK_R));
-  const ny = y / STICK_R;
-  const up = ny < -0.28 ? 1 : 0, down = ny > 0.28 ? 1 : 0;
-  if (up && !s.heldUp) { upPressAt = now(); s.heldUp = 1; }
-  if (!up) s.heldUp = 0;
-  s.up = up; s.down = down;
-  $('stickKnob').style.transform = 'translate(' + x + 'px,' + y + 'px)';
+function hideStick() { hideSticks(); } // older call sites (hud off, toMenu path)
+function zoneRole(z) {
+  if (CTL.mode !== 'dual') return 'full';
+  const left = z.id === 'touchL';
+  return (left === (CTL.side !== 'R')) ? 'steer' : 'gas';
 }
-(function setupStick() {
-  const z = $('touchL');
-  z.addEventListener('pointerdown', e => {
-    if (CTL.mode !== 'stick' || CTL.stick.on) return;
-    e.preventDefault();
-    try { z.setPointerCapture(e.pointerId); } catch (x) { /* pointer gone */ }
-    const s = CTL.stick; s.on = 1; s.id = e.pointerId; s.sx = e.clientX; s.sy = e.clientY;
-    const b = $('stickBase'); b.style.left = s.sx + 'px'; b.style.top = s.sy + 'px'; b.style.display = 'block';
-    moveStick(0, 0);
-  });
-  z.addEventListener('pointermove', e => { if (e.pointerId === CTL.stick.id) { e.preventDefault(); moveStick(e.clientX - CTL.stick.sx, e.clientY - CTL.stick.sy); } });
-  const off = e => { if (e.pointerId === CTL.stick.id) hideStick(); };
-  z.addEventListener('pointerup', off); z.addEventListener('pointercancel', off); z.addEventListener('lostpointercapture', off);
-  z.addEventListener('contextmenu', e => e.preventDefault());
+function stickEls(z) { return z.id === 'touchR' ? { b: $('stickBaseR'), k: $('stickKnobR') } : { b: $('stickBaseL'), k: $('stickKnobL') }; }
+function slotFor(role) { return role === 'gas' ? CTL.gas : role === 'steer' ? CTL.hand : CTL.stick; }
+function moveStick(role, dx, dy, knob) {
+  if (role === 'steer') dy = 0;
+  if (role === 'gas') dx = 0;
+  const l = Math.hypot(dx, dy), k = l > STICK_R ? STICK_R / l : 1, x = dx * k, y = dy * k;
+  const s = slotFor(role);
+  if (role === 'steer') {
+    const nx = x / STICK_R;
+    s.steer = Math.abs(nx) < STICK_DEAD ? 0 : nx;
+  } else if (role === 'gas') {
+    const ny = y / STICK_R;
+    const up = ny < -STICK_DEAD ? Math.min(1, -ny) : 0, down = ny > STICK_DEAD ? Math.min(1, ny) : 0;
+    if (up && !s.heldUp) { upPressAt = now(); s.heldUp = 1; }
+    if (!up) s.heldUp = 0;
+    s.up = up; s.down = down;
+  } else {
+    s.steer = Math.max(-1, Math.min(1, x / STICK_R));
+    const ny = y / STICK_R;
+    const up = ny < -0.28 ? 1 : 0, down = ny > 0.28 ? 1 : 0;
+    if (up && !s.heldUp) { upPressAt = now(); s.heldUp = 1; }
+    if (!up) s.heldUp = 0;
+    s.up = up; s.down = down;
+  }
+  knob.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+}
+(function setupSticks() {
+  const bind = z => {
+    z.addEventListener('pointerdown', e => {
+      if (menuOpen() || S.mode !== 'race') return;
+      if (CTL.mode !== 'stick' && CTL.mode !== 'dual') return;
+      if (CTL.mode === 'stick' && z.id !== 'touchL') return;
+      const role = zoneRole(z), s = slotFor(role);
+      if (s.on) return;
+      e.preventDefault();
+      try { z.setPointerCapture(e.pointerId); } catch (x) { /* pointer gone */ }
+      s.on = 1; s.id = e.pointerId; s.sx = e.clientX; s.sy = e.clientY;
+      const el = stickEls(z), roleNow = role;
+      el.b.classList.toggle('axis-x', roleNow === 'steer');
+      el.b.classList.toggle('axis-y', roleNow === 'gas');
+      el.b.style.left = s.sx + 'px'; el.b.style.top = s.sy + 'px'; el.b.style.display = 'block';
+      moveStick(roleNow, 0, 0, el.k);
+    });
+    z.addEventListener('pointermove', e => {
+      const role = zoneRole(z), s = slotFor(role);
+      if (s.on && e.pointerId === s.id) { e.preventDefault(); moveStick(role, e.clientX - s.sx, e.clientY - s.sy, stickEls(z).k); }
+    });
+    const off = e => {
+      const role = zoneRole(z), s = slotFor(role);
+      if (s.on && e.pointerId === s.id) {
+        s.on = 0; s.up = 0; s.down = 0; s.steer = 0; s.id = null; s.heldUp = 0;
+        const el = stickEls(z); el.b.style.display = 'none'; el.k.style.transform = '';
+      }
+    };
+    z.addEventListener('pointerup', off); z.addEventListener('pointercancel', off); z.addEventListener('lostpointercapture', off);
+    z.addEventListener('contextmenu', e => e.preventDefault());
+  };
+  bind($('touchL')); bind($('touchR'));
 })();
 let optsFrom = null;
 function openOpts(from) {
   optsFrom = from;
   if (from === 'race' && S.solo) S.paused = true;
-  applyControls();
   $('opts').classList.remove('hide');
+  applyControls();
 }
 function closeOpts() {
   $('opts').classList.add('hide');
   S.paused = false;
   optsFrom = null;
+  applyControls();
 }
-$('bGear').onclick = () => openOpts('lobby');
-$('bPause').onclick = () => openOpts('race');
-$('optClose').onclick = closeOpts;
-$('optPads').onclick = () => setControls('pads');
-$('optStick').onclick = () => setControls('stick');
+
+// Menu/lobby/results buttons fire on the first pointerup. (body used to have
+// touch-action:none, which cancelled the synthesized click on many phones.)
+function onTap(el, fn) {
+  if (!el) return;
+  let down = null, suppress = 0;
+  el.addEventListener('pointerdown', e => { if (!e.button) down = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+  el.addEventListener('pointerup', e => {
+    if (!down || e.pointerId !== down.id) return;
+    const ok = Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 24;
+    down = null;
+    if (!ok || el.classList.contains('dis') || el.disabled) return;
+    suppress = performance.now();
+    fn(e);
+  });
+  el.addEventListener('pointercancel', () => { down = null; });
+  el.addEventListener('click', e => {
+    if (performance.now() - suppress < 500) { e.preventDefault(); e.stopPropagation(); return; }
+    if (el.classList.contains('dis') || el.disabled) return;
+    fn(e);
+  });
+}
+onTap($('bGear'), () => openOpts('lobby'));
+onTap($('bPause'), () => openOpts('race'));
+onTap($('optClose'), closeOpts);
+onTap($('optPads'), () => setControls('pads'));
+onTap($('optStick'), () => setControls('stick'));
+onTap($('optDual'), () => setControls('dual'));
+onTap($('optSteerL'), () => setSteerSide('L'));
+onTap($('optSteerR'), () => setSteerSide('R'));
 
 // ---------- panels ----------
 function show(id) { $('muteTop').classList.toggle('hide', id === null); for (const p of ['menu', 'lobby', 'results']) $(p).classList.toggle('hide', p !== id); if (id !== null) closeOpts(); }
@@ -236,20 +330,30 @@ async function syncClock(code, pid, n) {
   }
   S.clockOff = S.clockOff && Math.abs(S.clockOff - best.off) < 400 ? S.clockOff * .6 + best.off * .4 : best.off;
 }
-$('bCreate').onclick = async () => {
+let startTok = 0, netLock = false;
+onTap($('bCreate'), async () => {
+  if (netLock) return;
   warn('menuErr', ''); S.name = readName(); S.solo = false; S.pid = N.makeId();
+  const tok = ++startTok; netLock = true;
   try {
     let code; for (let i = 0; i < 6; i++) { code = N.makeCode(); if (!(await N.get(code, 'meta'))) break; }
+    if (tok !== startTok) return;
     await N.put(code, '', { meta: { host: S.pid, track: 0, laps: 0, speed: 1, round: 0, phase: 'lobby', v: 1 }, lobby: { [S.pid]: { n: S.name, c: preferredColor([]), j: N.SV, t: N.SV } } });
+    if (tok !== startTok) return;
     await syncClock(code, S.pid, 3);
+    if (tok !== startTok) return;
     enterRoom(code);
-  } catch (e) { warn('menuErr', 'offline'); }
-};
-$('bJoin').onclick = async () => {
+  } catch (e) { if (tok === startTok) warn('menuErr', 'offline'); }
+  finally { if (tok === startTok) netLock = false; }
+});
+onTap($('bJoin'), async () => {
+  if (netLock) return;
   warn('menuErr', ''); S.name = readName(); S.solo = false;
   const code = $('inCode').value.trim().toUpperCase(); if (code.length !== 4) { warn('menuErr', 'code'); return; }
+  const tok = ++startTok; netLock = true;
   try {
     const room = await N.get(code, ''); if (!room || !room.meta) { warn('menuErr', 'no room'); return; }
+    if (tok !== startTok) return;
     const sess = JSON.parse(sessionStorage.getItem('ssr_sess') || 'null');
     const mine = sess && sess.code === code && room.lobby && room.lobby[sess.pid] && room.lobby[sess.pid].n === S.name ? sess.pid : null;
     S.pid = mine || N.makeId();
@@ -260,13 +364,16 @@ $('bJoin').onclick = async () => {
       const used = new Set(Object.values(room.lobby || {}).map(p => p.c)); const c = preferredColor(used);
       await N.put(code, 'lobby/' + S.pid, { n: S.name, c, j: N.SV, t: N.SV });
     }
+    if (tok !== startTok) return;
     await syncClock(code, S.pid, 3);
+    if (tok !== startTok) return;
     S.resume = !!mine;
     enterRoom(code);
-  } catch (e) { warn('menuErr', 'offline'); }
-};
+  } catch (e) { if (tok === startTok) warn('menuErr', 'offline'); }
+  finally { if (tok === startTok) netLock = false; }
+});
 $('inCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('bJoin').click(); });
-$('bSolo').onclick = () => startSoloLobby();
+onTap($('bSolo'), () => startSoloLobby());
 
 function startSoloLobby() {
   S.name = readName(); S.solo = true; S.pid = 'me'; S.code = null; S.clockOff = 0;
@@ -274,13 +381,18 @@ function startSoloLobby() {
   S.mode = 'lobby'; onRoom(S.room);
 }
 
+let roomGen = 0;
 function enterRoom(code) {
-  S.code = code; S.round = 0; S.mode = 'lobby';
+  if (S.close) { S.close(); S.close = null; }
+  if (S.hb) { clearInterval(S.hb); S.hb = null; }
+  if (S.patcher) { S.patcher.close(); S.patcher = null; }
+  const gen = ++roomGen;
+  S.code = code; S.round = 0; S.mode = 'lobby'; S.esUp = false;
   sessionStorage.setItem('ssr_sess', JSON.stringify({ code, pid: S.pid }));
   S.patcher = N.makePatcher(code, 'p');
-  S.close = N.listen(code, '', room => onRoom(room), up => { S.esUp = up; });
+  S.close = N.listen(code, '', room => { if (gen === roomGen) onRoom(room); }, up => { if (gen === roomGen) S.esUp = up; });
   S.hb = setInterval(heartbeat, 3000);
-  history.replaceState(null, '', '?room=' + code);
+  history.replaceState(null, '', location.pathname + '?room=' + code);
 }
 async function heartbeat() {
   if (!S.code || S.solo) return;
@@ -295,10 +407,14 @@ async function heartbeat() {
   } catch (e) { /* offline: next beat retries */ }
 }
 function toMenu(msg) {
-  S.paused = false; closeOpts(); engine(0, false); $('netw').classList.add('hide');
+  lobbySig = '';
+  startTok++; netLock = false; roomGen++;
+  S.mode = 'menu'; S.paused = false; closeOpts(); engine(0, false); $('netw').classList.add('hide');
   if (S.close) S.close(); S.close = null; if (S.hb) clearInterval(S.hb); S.hb = null; if (S.patcher) S.patcher.close(); S.patcher = null;
-  S.mode = 'menu'; S.code = null; S.room = null; S.meta = null; S.round = 0; S.bots = {}; S.remotes = {}; S.car = null; S.solo = false; S.resultsAt = 0;
+  S.code = null; S.room = null; S.meta = null; S.round = 0; S.bots = {}; S.remotes = {}; S.car = null; S.solo = false; S.resultsAt = 0;
+  S.pid = null; S.resume = false; S.esUp = true;
   hud(false); show('menu'); warn('menuErr', msg || ''); history.replaceState(null, '', location.pathname); sessionStorage.removeItem('ssr_sess');
+  $('inCode').value = '';
   for (const k in keys) keys[k] = 0;
 }
 async function leave() {
@@ -315,28 +431,33 @@ async function leave() {
   }
   toMenu('');
 }
-$('bLeave').onclick = leave; $('rExit').onclick = leave; $('bExit').onclick = leave;
-$('bCopy').onclick = () => { const u = location.origin + location.pathname + '?room=' + S.code; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).catch(() => {}); $('bCopy').style.background = '#ffd250'; setTimeout(() => { $('bCopy').style.background = ''; }, 500); };
+onTap($('bLeave'), leave); onTap($('rExit'), leave); onTap($('bExit'), leave);
+onTap($('bCopy'), () => { const u = location.origin + location.pathname + '?room=' + S.code; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).catch(() => {}); $('bCopy').style.background = '#ffd250'; setTimeout(() => { $('bCopy').style.background = ''; }, 500); });
 
 // ---------- lobby UI ----------
 const tkEls = TR.map((t, i) => {
   const b = document.createElement('button'); b.className = 'tk'; const cv = document.createElement('canvas'); cv.width = cv.height = 104;
   const g = cv.getContext('2d'); g.fillStyle = WLD.THEMES[t.theme].bg; g.fillRect(0, 0, 104, 104); g.drawImage(minis[i].canvas, 0, 0, 104, 104);
-  const s = document.createElement('span'); s.textContent = t.name; b.append(cv, s); b.onclick = () => { if (isHost()) setMeta({ track: i }); }; $('tracks').append(b); return b;
+  const s = document.createElement('span'); s.textContent = t.name; b.append(cv, s); onTap(b, () => { if (isHost()) setMeta({ track: i }); }); $('tracks').append(b); return b;
 });
-const lapEls = [1, 2, 3, 5].map(n => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { if (isHost()) setMeta({ laps: n }); }; return b; });
+const lapEls = [1, 2, 3, 5].map(n => { const b = document.createElement('button'); b.textContent = n; onTap(b, () => { if (isHost()) setMeta({ laps: n }); }); return b; });
 $('laps').innerHTML = ic('flag'); lapEls.forEach(b => $('laps').append(b));
-const paceEls = C.SPEEDS.map((s, i) => { const b = document.createElement('button'); b.title = s.name; b.innerHTML = ic(s.icon); b.onclick = () => { if (isHost()) setMeta({ speed: i }); }; return b; });
+const paceEls = C.SPEEDS.map((s, i) => { const b = document.createElement('button'); b.title = s.name; b.innerHTML = ic(s.icon); onTap(b, () => { if (isHost()) setMeta({ speed: i }); }); return b; });
 $('pace').innerHTML = ic('gauge'); paceEls.forEach(b => $('pace').append(b));
-$('bStart').onclick = async () => { if (!isHost()) return; await beginRound(); };
-$('bBot').onclick = () => { if (!canBots() || roster().length >= 6) return; const k = (S.botSeq = (S.botSeq | 0) + 1); setLobbyEntry('bot' + Date.now().toString(36) + k, { n: 'Bot ' + k, c: freeColor(), j: now() + k, t: 0, b: 1 }); };
-$('bBotX').onclick = () => { if (!canBots()) return; const bs = roster().filter(p => p.b); if (bs.length) setLobbyEntry(bs[bs.length - 1].id, null); };
+onTap($('bStart'), async () => { if (!isHost()) return; await beginRound(); });
+onTap($('bBot'), () => { if (!canBots() || roster().length >= 6) return; const k = (S.botSeq = (S.botSeq | 0) + 1); setLobbyEntry('bot' + Date.now().toString(36) + k, { n: 'Bot ' + k, c: freeColor(), j: now() + k, t: 0, b: 1 }); });
+onTap($('bBotX'), () => { if (!canBots()) return; const bs = roster().filter(p => p.b); if (bs.length) setLobbyEntry(bs[bs.length - 1].id, null); });
+let lobbySig = '';
 function renderLobby() {
   const m = S.room.meta, host = isHost(), list = roster();
   $('code').innerHTML = S.solo ? ic('car') : ic('key') + '<span>' + S.code + '</span>';
   $('bCopy').classList.toggle('hide', S.solo);
-  $('players').innerHTML = list.map(p => '<div class="pl' + (p.id === S.pid ? ' me' : '') + '" data-id="' + p.id + '"><canvas class="carprev" data-c="' + (p.c | 0) + '" width="50" height="28"></canvas>' + (p.b ? ic('bot') : '') + '<span>' + esc(p.n) + '</span>' + (p.id === m.host ? ic('crown') : '') + '</div>').join('');
-  const meEl = $('players').querySelector('.pl.me'); if (meEl) meEl.addEventListener('click', cycleMyColor);
+  const sig = list.map(p => p.id + ':' + (p.c | 0) + ':' + (p.n || '') + ':' + (p.b ? 1 : 0)).join('|') + '#' + m.host + '#' + (S.solo ? 's' : S.code);
+  if (sig !== lobbySig) {
+    lobbySig = sig;
+    $('players').innerHTML = list.map(p => '<div class="pl' + (p.id === S.pid ? ' me' : '') + '" data-id="' + p.id + '"><canvas class="carprev" data-c="' + (p.c | 0) + '" width="50" height="28"></canvas>' + (p.b ? ic('bot') : '') + '<span>' + esc(p.n) + '</span>' + (p.id === m.host ? ic('crown') : '') + '</div>').join('');
+    const meEl = $('players').querySelector('.pl.me'); if (meEl) onTap(meEl, cycleMyColor);
+  }
   tkEls.forEach((b, i) => { b.classList.toggle('sel', i === m.track); b.classList.toggle('ro', !host); });
   const laps = m.laps || TR[m.track].laps; lapEls.forEach(b => b.classList.toggle('sel', +b.textContent === laps)); $('laps').classList.toggle('ro', !host);
   const spd = (m.speed == null ? 1 : m.speed); paceEls.forEach((b, i) => b.classList.toggle('sel', i === spd)); $('pace').classList.toggle('ro', !host);
@@ -449,7 +570,8 @@ const DT = 1 / 120; let accT = 0, last = 0, lastSend = 0, hudT = 0;
 const autopilot = Q.has('bot'); const apBot = { lane: 0, skill: Math.min(1, parseFloat(Q.get('bot')) || .98) }; // ?bot=<skill> = test autopilot
 function myInput() {
   if (autopilot) return C.botInput(S.car, S.tr, apBot);
-  if (CTL.stick.on) return { up: CTL.stick.up, down: CTL.stick.down, steer: CTL.stick.steer };
+  if (CTL.mode === 'dual') return { up: CTL.gas.up, down: CTL.gas.down, steer: CTL.hand.steer };
+  if (CTL.mode === 'stick' && CTL.stick.on) return { up: CTL.stick.up, down: CTL.stick.down, steer: CTL.stick.steer };
   return { up: keys.up, down: keys.down, steer: keys.right - keys.left };
 }
 function onProgress(c, ev, isMe, bot) {
@@ -530,8 +652,8 @@ function renderResults() {
   const can = host || S.solo; $('rAgain').classList.toggle('dis', !can); $('rTracks').classList.toggle('dis', !can);
   $('rAgain').innerHTML = can ? ic('redo') : ic('clock'); $('rTracks').innerHTML = ic('grid');
 }
-$('rAgain').onclick = () => { if (isHost()) { S.resultsAt = 0; $('results').classList.add('hide'); beginRound(); } };
-$('rTracks').onclick = () => { if (isHost()) { S.resultsAt = 0; $('results').classList.add('hide'); setMeta({ phase: 'lobby' }); } };
+onTap($('rAgain'), () => { if (isHost()) { S.resultsAt = 0; $('results').classList.add('hide'); beginRound(); } });
+onTap($('rTracks'), () => { if (isHost()) { S.resultsAt = 0; $('results').classList.add('hide'); setMeta({ phase: 'lobby' }); } });
 
 
 // 5x7 pixel caps, drawn on the upscaled view so names stay readable
@@ -650,7 +772,7 @@ function frame(t) {
   try { if (stack) { if (S.mode === 'race') raceTick(dtf); render(dtf); } } catch (e) { console.error(e); S.err = String(e && e.stack || e); }
   requestAnimationFrame(frame);
 }
-window.__ssr = { S, C, TR, positions, roster, keys, sampleRemote, CTL, setControls, setMyColor, cycleMyColor };
+window.__ssr = { S, C, TR, positions, roster, keys, sampleRemote, CTL, setControls, setSteerSide, setMyColor, cycleMyColor };
 
 (async () => {
   resize();
@@ -660,5 +782,12 @@ window.__ssr = { S, C, TR, positions, roster, keys, sampleRemote, CTL, setContro
   if (Q.has('solo')) { S.trI = Math.max(0, Math.min(TR.length - 1, +Q.get('solo') || 0)); startSoloLobby(); S.room.meta.track = S.trI; if (Q.has('go')) { await beginRound(); } else onRoom(S.room); return; }
   // resume after a reload / dropped tab
   const sess = JSON.parse(sessionStorage.getItem('ssr_sess') || 'null');
-  if (sess && Q.get('room') === sess.code) { $('inCode').value = sess.code; show('menu'); if ($('inName').value) $('bJoin').click(); } else show('menu');
+  if (sess && Q.get('room') === sess.code) {
+    $('inCode').value = sess.code; show('menu');
+    try {
+      const room = await N.get(sess.code, '');
+      if (room && room.meta) { if ($('inName').value) $('bJoin').click(); }
+      else { sessionStorage.removeItem('ssr_sess'); $('inCode').value = ''; history.replaceState(null, '', location.pathname); }
+    } catch (e) { /* menu stays; they can Create or Join */ }
+  } else show('menu');
 })();
