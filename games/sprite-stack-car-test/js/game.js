@@ -38,6 +38,8 @@ const IC = {
   snail: '<ellipse cx="14" cy="13" rx="6.5" ry="5"/><path d="M7 13H3l1.5 3M20 15l3 2M8 18h11M8 18l-1 3M18 18l1 3M14 8v2"/>',
   fast: '<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>',
   gauge: '<circle cx="12" cy="13" r="8"/><path d="M12 13L17 8M12 7v2"/>',
+  trash: '<path d="M4 7h16M9 7V5h6v2M6 7l1 14h10l1-14M10 11v6M14 11v6"/>',
+  sweep: '<path d="M4 20h16M7 20l2-10h6l2 10M9 10V6h6v4"/><path d="M3 5h6M14 4l6 3"/>',
 };
 
 const ic = n => '<svg class="i" viewBox="0 0 24 24">' + IC[n] + '</svg>';
@@ -265,7 +267,7 @@ onTap($('optSteerL'), () => setSteerSide('L'));
 onTap($('optSteerR'), () => setSteerSide('R'));
 
 // ---------- panels ----------
-function show(id) { $('muteTop').classList.toggle('hide', id === null); for (const p of ['menu', 'lobby', 'results']) $(p).classList.toggle('hide', p !== id); if (id !== null) closeOpts(); }
+function show(id) { $('muteTop').classList.toggle('hide', id === null); for (const p of ['menu', 'lobby', 'results']) $(p).classList.toggle('hide', p !== id); if (id !== null) closeOpts(); if (id === 'menu') startRoomList(); else stopRoomList(); }
 function hud(on) {
   for (const id of ['hud', 'spd', 'topr']) $(id).classList.toggle('hide', !on);
   if (!on) { $('count').classList.add('hide'); $('wrong').classList.add('hide'); hideStick(); }
@@ -346,10 +348,10 @@ onTap($('bCreate'), async () => {
   } catch (e) { if (tok === startTok) warn('menuErr', 'offline'); }
   finally { if (tok === startTok) netLock = false; }
 });
-onTap($('bJoin'), async () => {
+async function joinByCode(code) {
   if (netLock) return;
   warn('menuErr', ''); S.name = readName(); S.solo = false;
-  const code = $('inCode').value.trim().toUpperCase(); if (code.length !== 4) { warn('menuErr', 'code'); return; }
+  code = (code || '').trim().toUpperCase(); if (code.length !== 4) { warn('menuErr', 'code'); return; }
   const tok = ++startTok; netLock = true;
   try {
     const room = await N.get(code, ''); if (!room || !room.meta) { warn('menuErr', 'no room'); return; }
@@ -371,9 +373,128 @@ onTap($('bJoin'), async () => {
     enterRoom(code);
   } catch (e) { if (tok === startTok) warn('menuErr', 'offline'); }
   finally { if (tok === startTok) netLock = false; }
-});
+}
+onTap($('bJoin'), () => joinByCode($('inCode').value));
 $('inCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('bJoin').click(); });
 onTap($('bSolo'), () => startSoloLobby());
+
+// ---------- main-menu live room list ----------
+const ROOM_STALE = 180000, ROOM_ALIVE = 20000;
+const isChumiboy = () => $('inName').value.trim() === 'chumiboy';
+let roomPoll = 0, roomListTok = 0, roomListSig = '', roomStaleCodes = [], roomConfirm = null;
+function startRoomList() {
+  if (roomPoll) return;
+  refreshRooms();
+  roomPoll = setInterval(refreshRooms, 4000);
+}
+function stopRoomList() { if (roomPoll) { clearInterval(roomPoll); roomPoll = 0; } }
+function roomBeat(lobby) {
+  let latest = 0, n = 0, bots = 0, hostName = '';
+  for (const id in (lobby || {})) {
+    const p = lobby[id]; if (!p || typeof p.n !== 'string') continue;
+    if (p.b) { bots++; continue; }
+    n++;
+    if (p.t && p.t > latest) latest = p.t;
+  }
+  return { latest, humans: n, bots };
+}
+function summarizeRoom(code, meta, lobby, tnow) {
+  if (!meta) return null;
+  const hostId = meta.host, host = lobby && lobby[hostId], hostName = (host && host.n) || '—';
+  const beat = roomBeat(lobby);
+  const bots = hostName === 'chumiboy' ? beat.bots : 0;
+  const alive = Object.values(lobby || {}).filter(p => p && (p.b ? hostName === 'chumiboy' : (p.t && Math.abs(tnow - p.t) < ROOM_ALIVE))).length;
+  const stale = !beat.latest || (tnow - beat.latest > ROOM_STALE);
+  const racing = meta.phase === 'race';
+  const track = Math.max(0, Math.min(TR.length - 1, meta.track | 0));
+  const full = alive >= 6;
+  return { code, hostName, alive, track, racing, full, stale, joinable: !racing && !full && !stale };
+}
+async function refreshRooms() {
+  if (S.mode !== 'menu') return;
+  const tok = ++roomListTok;
+  try {
+    const codes = await N.listCodes();
+    if (tok !== roomListTok || S.mode !== 'menu') return;
+    const tnow = Date.now();
+    const rows = [];
+    await Promise.all((codes || []).map(async code => {
+      if (!code || code.length !== 4) return;
+      try {
+        const [meta, lobby] = await Promise.all([N.get(code, 'meta'), N.get(code, 'lobby')]);
+        const row = summarizeRoom(code, meta, lobby, tnow);
+        if (row) rows.push(row);
+      } catch (e) { /* skip a bad room */ }
+    }));
+    if (tok !== roomListTok || S.mode !== 'menu') return;
+    roomStaleCodes = rows.filter(r => r.stale).map(r => r.code);
+    paintRoomList(rows.filter(r => !r.stale));
+  } catch (e) { if (tok === roomListTok && S.mode === 'menu') { /* keep last list */ } }
+}
+function paintRoomList(live) {
+  live = (live || []).slice().sort((a, b) => (a.racing - b.racing) || a.code.localeCompare(b.code));
+  const admin = isChumiboy();
+  const sig = live.map(r => r.code + ':' + r.hostName + ':' + r.alive + ':' + (r.racing ? 'r' : 'l') + ':' + r.track + ':' + (r.full ? 'f' : '')).join('|') + '#' + (admin ? '1' : '0') + '#' + roomStaleCodes.length;
+  $('bSweep').classList.toggle('hide', !admin || !roomStaleCodes.length);
+  if (!admin) { $('bSweep').classList.remove('sure'); if (roomConfirm && roomConfirm.kind === 'sweep') roomConfirm = null; }
+  if (sig === roomListSig) return;
+  roomListSig = sig;
+  const box = $('rooms'); box.innerHTML = '';
+  live.forEach(r => {
+    const row = document.createElement('div'); row.className = 'rmrow'; row.dataset.code = r.code;
+    const b = document.createElement('button'); b.className = 'rm' + (r.joinable ? '' : ' dis'); b.type = 'button'; b.title = r.code;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 80;
+    const g = cv.getContext('2d'), mi = minis[r.track], theme = WLD.THEMES[TR[r.track].theme];
+    g.fillStyle = theme ? theme.bg : '#222'; g.fillRect(0, 0, 80, 80);
+    if (mi) g.drawImage(mi.canvas, 0, 0, 80, 80);
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.hostName;
+    const meta = document.createElement('span'); meta.className = 'meta';
+    meta.innerHTML = ic('users') + '<span>' + r.alive + '/6</span>' + ic(r.racing ? 'flag' : 'clock');
+    b.append(cv, nm, meta);
+    if (r.joinable) onTap(b, () => { $('inCode').value = r.code; joinByCode(r.code); });
+    row.append(b);
+    if (admin) {
+      const d = document.createElement('button'); d.className = 'trash'; d.type = 'button'; d.title = 'delete ' + r.code; d.innerHTML = ic('trash');
+      onTap(d, ev => { if (ev && ev.stopPropagation) ev.stopPropagation(); confirmDelete(r.code, d); });
+      row.append(d);
+    }
+    box.append(row);
+  });
+}
+function confirmDelete(code, btn) {
+  if (!isChumiboy()) return;
+  const nowT = performance.now();
+  if (roomConfirm && roomConfirm.kind === 'del' && roomConfirm.code === code && nowT - roomConfirm.at < 3000) {
+    roomConfirm = null; btn.classList.remove('sure'); deleteRoom(code); return;
+  }
+  document.querySelectorAll('.rm .trash.sure, #bSweep.sure').forEach(el => el.classList.remove('sure'));
+  roomConfirm = { kind: 'del', code, at: nowT };
+  btn.classList.add('sure'); btn.innerHTML = ic('warn');
+  setTimeout(() => { if (roomConfirm && roomConfirm.kind === 'del' && roomConfirm.code === code) { roomConfirm = null; btn.classList.remove('sure'); btn.innerHTML = ic('trash'); } }, 3000);
+}
+async function deleteRoom(code) {
+  if (!isChumiboy() || !code) return;
+  try { await N.del(code, '', true); } catch (e) { warn('menuErr', 'offline'); return; }
+  roomListSig = ''; refreshRooms();
+}
+async function clearStaleRooms() {
+  if (!isChumiboy()) return;
+  const codes = roomStaleCodes.slice();
+  for (const code of codes) { try { await N.del(code, '', true); } catch (e) { /* next */ } }
+  roomStaleCodes = []; roomListSig = ''; refreshRooms();
+}
+onTap($('bSweep'), () => {
+  if (!isChumiboy()) return;
+  const nowT = performance.now();
+  if (roomConfirm && roomConfirm.kind === 'sweep' && nowT - roomConfirm.at < 3000) {
+    roomConfirm = null; $('bSweep').classList.remove('sure'); clearStaleRooms(); return;
+  }
+  document.querySelectorAll('.rm .trash.sure').forEach(el => el.classList.remove('sure'));
+  roomConfirm = { kind: 'sweep', at: nowT };
+  $('bSweep').classList.add('sure');
+  setTimeout(() => { if (roomConfirm && roomConfirm.kind === 'sweep') { roomConfirm = null; $('bSweep').classList.remove('sure'); } }, 3000);
+});
+$('inName').addEventListener('input', () => { roomListSig = ''; refreshRooms(); });
 
 function startSoloLobby() {
   S.name = readName(); S.solo = true; S.pid = 'me'; S.code = null; S.clockOff = 0;
@@ -772,7 +893,7 @@ function frame(t) {
   try { if (stack) { if (S.mode === 'race') raceTick(dtf); render(dtf); } } catch (e) { console.error(e); S.err = String(e && e.stack || e); }
   requestAnimationFrame(frame);
 }
-window.__ssr = { S, C, TR, positions, roster, keys, sampleRemote, CTL, setControls, setSteerSide, setMyColor, cycleMyColor };
+window.__ssr = { S, C, TR, positions, roster, keys, sampleRemote, CTL, setControls, setSteerSide, setMyColor, cycleMyColor, joinByCode, refreshRooms, summarizeRoom, isChumiboy, deleteRoom, clearStaleRooms, ROOM_STALE, get staleCodes() { return roomStaleCodes.slice(); } };
 
 (async () => {
   resize();

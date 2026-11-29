@@ -15,6 +15,13 @@ const SV = { '.sv': 'timestamp' };
 const api = {
   SV,
   get: (c, p) => req('GET', c, p),
+  // codes only (no pose payloads). used by the main-menu room list.
+  async listCodes() {
+    const r = await fetch(DB.replace(/\/$/, '') + '.json?shallow=true');
+    if (!r.ok) throw new Error('net ' + r.status);
+    const data = await r.json();
+    return data && typeof data === 'object' ? Object.keys(data) : [];
+  },
   put: (c, p, v) => req('PUT', c, p, v),
   patch: (c, p, v) => req('PATCH', c, p, v),
   del: (c, p, keep) => req('DELETE', c, p, undefined, keep),

@@ -123,8 +123,29 @@ h1 .i{color:var(--red)}
 #opts .row2 .big{flex:1;min-width:0;padding:0 6px}
 #steerSide{margin-top:-4px}
 
-button, .tk, .ib, .pl.me, #laps button, #pace button{touch-action:manipulation;-webkit-tap-highlight-color:rgba(255,210,80,.28)}
-button *, .tk *, .ib *, #laps button *, #pace button *, .pl.me canvas, .pl .i, .pl.me span{pointer-events:none}
+#roomBox{flex:1;min-height:72px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+#rooms{display:flex;flex-direction:column;gap:6px}
+.rmrow{display:flex;align-items:stretch;gap:6px}
+.rm{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:2px solid var(--line);background:rgba(255,255,255,.08);border-radius:12px;padding:4px 8px 4px 4px;color:#fff;font-weight:800;font-family:inherit;cursor:pointer;text-align:left;min-height:48px;box-sizing:border-box;touch-action:manipulation}
+.rm.dis{opacity:.45;cursor:default}
+.rm canvas{width:40px;height:40px;border-radius:8px;flex:none;image-rendering:pixelated;image-rendering:crisp-edges}
+.rm .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
+.rm .meta{display:flex;align-items:center;gap:6px;flex:none;font-variant-numeric:tabular-nums;font-size:15px}
+.rm .trash{flex:none;width:44px;height:auto;min-height:48px;border-radius:12px;border:2px solid var(--line);background:rgba(232,65,75,.28);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;font-size:20px;touch-action:manipulation}
+.rm .trash.sure,#bSweep.sure{background:#e8414b;border-color:#fff;color:#fff}
+#bSweep{flex:none}
+@media (max-height: 440px){
+  .rm{min-height:38px;padding:2px 6px 2px 2px;border-radius:10px}
+  .rm canvas{width:28px;height:28px}
+  .rm .nm{font-size:13px}
+  .rm .meta{font-size:13px;gap:4px}
+  .rm .trash{width:36px;min-height:38px;border-radius:10px}
+  #roomBox{min-height:48px}
+}
+
+
+button, .tk, .ib, .pl.me, #laps button, #pace button, .rm, .rm .trash, #bSweep{touch-action:manipulation;-webkit-tap-highlight-color:rgba(255,210,80,.28)}
+button *, .tk *, .ib *, #laps button *, #pace button *, .pl.me canvas, .pl .i, .pl.me span, .rm *, .rm .trash *, #bSweep *{pointer-events:none}
 .field input{pointer-events:auto;touch-action:manipulation}
 .hide,#touchL.hide,#touchR.hide,#pad.hide{pointer-events:none!important}
 </style></head><body>
@@ -160,6 +181,8 @@ button *, .tk *, .ib *, #laps button *, #pace button *, .pl.me canvas, .pl .i, .
   <label class="field"><span data-ic="user"></span><input id="inName" maxlength="12" placeholder="name" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
   <div class="row2"><button class="big gold" id="bCreate" title="new room"><span data-ic="plus"></span><span data-ic="users"></span></button><button class="big" id="bSolo" title="solo"><span data-ic="car"></span><span data-ic="clock"></span></button></div>
   <div class="row2"><label class="field" style="flex:1"><span data-ic="key"></span><input id="inCode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;letter-spacing:4px"></label><button class="big" id="bJoin" style="flex:0 0 78px" title="join"><span data-ic="enter"></span></button></div>
+  <div id="roomBox"><div id="rooms"></div></div>
+  <button class="big hide" id="bSweep" title="clear stale rooms"><span data-ic="sweep"></span></button>
   <div class="err" id="menuErr"></div>
 </div></div>
 
@@ -199,8 +222,8 @@ button *, .tk *, .ib *, #laps button *, #pace button *, .pl.me canvas, .pl .i, .
   <button class="big gold" id="optClose" title="ok"><span data-ic="play"></span></button>
 </div></div>
 <div id="loading">…</div>
-<script src="js/core.js?v=r1e"></script>
-<script src="js/net.js?v=r1e"></script>
-<script src="js/world.js?v=r1e"></script>
-<script src="js/game.js?v=r1e"></script>
+<script src="js/core.js?v=r1f"></script>
+<script src="js/net.js?v=r1f"></script>
+<script src="js/world.js?v=r1f"></script>
+<script src="js/game.js?v=r1f"></script>
 </body></html>
