@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05070f">
+<title>Fleet Clash · pick a version</title>
+<link rel="stylesheet" href="shared/style.css?v=1">
+<style>
+  html, body { overflow: auto; touch-action: auto; }
+  body { background: radial-gradient(ellipse at 50% 0%, #17204a, #05070f 70%); min-height: 100%; }
+  main { max-width: 560px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 14px 28px; display: flex; flex-direction: column; gap: 14px; }
+  header { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .card { display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: 18px; background: var(--panel); border: 2px solid var(--line); color: var(--ink); text-decoration: none; transition: transform .12s, border-color .12s; }
+  .card:active { transform: scale(.97); } .card:hover { border-color: var(--gold); }
+  .card canvas { width: 110px; height: 110px; border-radius: 12px; background: #070b18; flex: none; }
+  .card b { display: block; font-size: 22px; color: var(--gold); }
+  .card .tags { display: flex; gap: 10px; margin-top: 8px; color: var(--gold); }
+  .card .tags span { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--dim); }
+
+  @media (orientation: landscape) and (max-height: 500px) {
+    main { padding: 8px 16px 12px; gap: 8px; max-width: 720px; }
+    header .title { font-size: 26px; }
+    .card { padding: 8px; gap: 10px; }
+    .card canvas { width: 72px; height: 72px; }
+    .card b { font-size: 18px; }
+    .card .tags { margin-top: 4px; }
+  }
+</style>
+</head><body>
+<main>
+  <header>
+    <div class="title">FLEET CLASH</div>
+    <div class="sub" id="who"></div>
+  </header>
+  <a class="card" href="a/"><canvas id="tA" width="220" height="220"></canvas><div><b>A · Salvo</b><span class="sub">Hide ships · fire salvos · powers</span><div class="tags" id="gA"></div></div></a>
+  <a class="card" href="b/"><canvas id="tB" width="220" height="220"></canvas><div><b>B · Cube</b><span class="sub">Hide in 3D · hunt layer by layer</span><div class="tags" id="gB"></div></div></a>
+  <a class="card" href="c/"><canvas id="tC" width="220" height="220"></canvas><div><b>C · Clash</b><span class="sub">Move &amp; aim together · reveal at once</span><div class="tags" id="gC"></div></div></a>
+</main>
+<script type="module">
+import { icon } from './shared/icons.js?v=1';
+document.getElementById('who').innerHTML = `<span style="display:inline-flex;gap:6px;align-items:center">${icon('users', 18)} 2 phones · online · or vs bot</span>`;
+const tag = (ic, t) => `<span>${icon(ic, 16)}${t}</span>`;
+document.getElementById('gA').innerHTML = tag('crosshair', 'Salvo') + tag('radar', 'Radar') + tag('zap', 'EMP');
+document.getElementById('gB').innerHTML = tag('layers', '4 layers') + tag('flame', 'Close') + tag('waves', 'Sonar');
+document.getElementById('gC').innerHTML = tag('move', 'Move') + tag('lock', 'Lock') + tag('eye', 'Reveal');
+// code-drawn thumbnails
+const grid = (g, x0, y0, n, s, col) => { g.strokeStyle = col; g.lineWidth = 1.5; for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(x0 + i * s, y0); g.lineTo(x0 + i * s, y0 + n * s); g.stroke(); g.beginPath(); g.moveTo(x0, y0 + i * s); g.lineTo(x0 + n * s, y0 + i * s); g.stroke(); } };
+const boom = (g, x, y, r) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, '#fff6c0'); gr.addColorStop(.4, '#ff9a3a'); gr.addColorStop(1, 'rgba(255,60,20,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+const dot = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+const ship = (g, x, y, len, s, c, vert) => { g.save(); g.translate(x, y); if (vert) g.rotate(Math.PI / 2); g.fillStyle = c; g.beginPath(); g.moveTo(0, -s * .3); g.lineTo(len * s - s * .5, -s * .3); g.lineTo(len * s, 0); g.lineTo(len * s - s * .5, s * .3); g.lineTo(0, s * .3); g.closePath(); g.fill(); g.fillStyle = '#ffd23f'; g.fillRect(s * .3, -s * .1, len * s * .4, s * .2); g.restore(); };
+{ const g = tA.getContext('2d'), s = 24, x0 = 14, y0 = 14; g.fillStyle = 'rgba(255,90,90,.18)'; g.fillRect(x0, y0, 8 * s, 8 * s); grid(g, x0, y0, 8, s, 'rgba(255,110,110,.6)');
+  [[2, 2], [5, 6], [6, 1], [1, 5]].forEach(([x, y]) => dot(g, x0 + x * s + s / 2, y0 + y * s + s / 2, 4, '#6fd3ff'));
+  ship(g, x0 + 3 * s + 4, y0 + 4 * s + s / 2, 3, s, '#a83030'); boom(g, x0 + 4.5 * s, y0 + 4.5 * s, 22); boom(g, x0 + 5.5 * s, y0 + 4.5 * s, 16);
+  g.strokeStyle = '#5cf08a'; g.lineWidth = 3; g.strokeRect(x0 + 5 * s, y0 + 1 * s, 3 * s, 3 * s); g.fillStyle = '#5cf08a'; g.font = '900 30px system-ui'; g.fillText('2', x0 + 6.2 * s, y0 + 3 * s); }
+{ const g = tB.getContext('2d'); for (let l = 0; l < 4; l++) { const y = 170 - l * 42; g.fillStyle = l === 1 ? 'rgba(74,163,255,.45)' : 'rgba(74,163,255,.14)'; g.strokeStyle = l === 1 ? '#9fd0ff' : 'rgba(120,180,255,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(110, y - 34); g.lineTo(200, y); g.lineTo(110, y + 34); g.lineTo(20, y); g.closePath(); g.fill(); g.stroke(); }
+  dot(g, 140, 120, 9, '#ffa23a'); dot(g, 85, 75, 5, '#6fd3ff'); boom(g, 110, 170, 22); ship(g, 70, 35, 2.4, 26, '#2f80ed'); }
+{ const g = tC.getContext('2d'), s = 15, x0 = 65; g.fillStyle = 'rgba(255,90,90,.18)'; g.fillRect(x0, 12, 6 * s, 6 * s); grid(g, x0, 12, 6, s, 'rgba(255,110,110,.6)'); g.fillStyle = 'rgba(74,163,255,.18)'; g.fillRect(x0, 118, 6 * s, 6 * s); grid(g, x0, 118, 6, s, 'rgba(120,180,255,.6)');
+  g.strokeStyle = '#ffd23f'; g.lineWidth = 3; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(x0 + 2.5 * s, 118 + 3.5 * s); g.quadraticCurveTo(30, 100, x0 + 4.5 * s, 12 + 2.5 * s); g.stroke(); g.beginPath(); g.moveTo(x0 + 4 * s, 12 + 4 * s); g.quadraticCurveTo(200, 120, x0 + 1.5 * s, 118 + 1.5 * s); g.strokeStyle = '#ff6a4a'; g.stroke(); g.setLineDash([]);
+  boom(g, x0 + 4.5 * s, 12 + 2.5 * s, 16); boom(g, x0 + 1.5 * s, 118 + 1.5 * s, 14); g.fillStyle = '#5cf08a'; g.font = '900 22px system-ui'; g.fillText('⇄', x0 + 3.3 * s, 118 + 5.3 * s); }
+</script>
+</body></html>
