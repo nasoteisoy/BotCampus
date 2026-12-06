@@ -232,3 +232,32 @@ body.pre .lcard { display: none; }
 
 .hearts { align-items: center; } .hl { font-style: normal; font-size: 10px; font-weight: 700; color: var(--dim); margin-right: 3px; }
 .tbanner.mine { box-shadow: 0 0 40px rgba(74, 163, 255, .4); }
+
+/* r4: free zoom buttons sit in the actions row, never over the map */
+canvas#c { touch-action: none; }
+.zbox { display: flex; align-items: center; gap: 3px; flex: none; }
+.zbtn { min-width: 40px; min-height: 38px; padding: 2px 4px; border-radius: 12px; background: rgba(10, 26, 18, .92); border: 2px solid var(--line); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; }
+.zbtn em { font-style: normal; font-size: 10px; font-weight: 700; color: #d6e6da; line-height: 1; white-space: nowrap; }
+.zbtn:disabled { opacity: .35; }
+.zoomb { flex: none; white-space: nowrap; padding: 3px 8px; gap: 4px; }
+.zoomb em { white-space: nowrap; font-size: 11px; }
+.hero { cursor: pointer; }
+@media (orientation: portrait) and (max-width: 430px) {
+  .zbtn { min-width: 36px; min-height: 36px; }
+  .zoomb { padding: 3px 7px; }
+  .apipbox { gap: 4px; }
+}
+@media (orientation: landscape) {
+  .acts { flex-wrap: wrap; row-gap: 6px; }
+  .apipbox { flex: 1 1 auto; }
+  .zbox { flex: 1 1 100%; justify-content: space-between; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .zbtn { min-width: 44px; min-height: 36px; }
+  .zoomb em { font-size: 12px; }
+}
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 600px) {
+  .zbtn { min-width: 52px; min-height: 44px; }
+  .zbtn em { font-size: 12px; }
+  .zoomb em { font-size: 14px; }
+}

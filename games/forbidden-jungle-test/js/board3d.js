@@ -6,7 +6,7 @@ import { icon } from '../shared/icons.js';
 import * as E from './engine.js';
 
 const S = 1.12;                 // grid pitch (tile 1.0 + gap)
-const SC = { adults: 1.75, hatch: 2.3, eggs: 2.6 }, PAWN = 1.7; // creature / pawn scale on the tile (big enough to read at 390px)
+const SC = { adults: 2.15, hatch: 2.7, eggs: 3.1 }, PAWN = 1.7; // creature / pawn scale: adults a bit bigger so they read on the dark jungle
 let ANISO = 4;
 const TH = 0.22;                // tile thickness
 export const SYM_COLORS = ['#eef3f6', '#ff9a2e', '#c77dff', '#2fd2c2']; // white square, orange circle, violet star, teal triangle (never red/green/gold/blue: those colours have fixed meanings)
@@ -114,8 +114,13 @@ export function pillSprite(text, color = '#ffffff', size = 0.5) {
 // ---------- parts ----------
 const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.1, ...o });
 const mats = {
-  egg: M(0xe8642c, { roughness: 0.4 }), eggBand: M(0x7a2a10), hatch: M(0x2fc4b0, { roughness: 0.45 }), hatchDark: M(0x167a6e),
-  adult: M(0x2a2d6e, { roughness: 0.5 }), adultLeg: M(0x1c1d4a), eye: M(0xff5040, { emissive: 0xff2010, emissiveIntensity: 1.4 }),
+  egg: M(0xff7a2a, { roughness: 0.35, emissive: 0x6a2208, emissiveIntensity: 0.45 }), eggBand: M(0x7a2a10),
+  hatch: M(0x3eefd0, { roughness: 0.4, emissive: 0x0a6a5a, emissiveIntensity: 0.5 }), hatchDark: M(0x167a6e),
+  adult: M(0xb08cff, { roughness: 0.32, emissive: 0x4a28a8, emissiveIntensity: 0.7 }), adultLeg: M(0x6a4ad0, { roughness: 0.4, emissive: 0x2a1860, emissiveIntensity: 0.35 }),
+  eye: M(0xff5040, { emissive: 0xff2010, emissiveIntensity: 1.6 }),
+  bugDisc: new THREE.MeshBasicMaterial({ color: 0x140404, transparent: true, opacity: 0.72, depthWrite: false }),
+  bugRing: new THREE.MeshBasicMaterial({ color: COL.danger, transparent: true, opacity: 0.95, depthWrite: false }),
+  bugShell: new THREE.MeshBasicMaterial({ color: 0xff4a4a, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.BackSide }),
   gold: M(0xd9a441, { metalness: 0.7, roughness: 0.35 }), steel: M(0x8a96a3, { metalness: 0.6, roughness: 0.4 }), dark: M(0x262a30),
   red: M(0xff3030, { emissive: 0x801010, emissiveIntensity: 0.8 }), cyan: M(0x40e8ff, { emissive: 0x20a0c0, emissiveIntensity: 1.2 }),
   lit: M(0xffc93a, { emissive: 0xc27a00, emissiveIntensity: 1.1, roughness: 0.2, transparent: true, opacity: 0.92 }),
@@ -126,29 +131,48 @@ const mats = {
 const G = { sphere: new THREE.SphereGeometry(1, 16, 12), cyl: new THREE.CylinderGeometry(1, 1, 1, 12), box: new THREE.BoxGeometry(1, 1, 1), oct: new THREE.OctahedronGeometry(1, 0), cone: new THREE.ConeGeometry(1, 1, 12) };
 function part(geo, mat, sx, sy, sz, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); return m; }
 
-export function makeEgg() { const g = new THREE.Group(); g.add(part(G.sphere, mats.egg, 0.055, 0.075, 0.055, 0, 0.075, 0)); const b = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 6, 16), mats.eggBand); b.rotation.x = Math.PI / 2; b.position.y = 0.085; g.add(b); return g; }
+function bugMark(r) {
+  const g = new THREE.Group();
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 22), mats.bugDisc); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.018; g.add(disc);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.9, Math.max(0.012, r * 0.1), 8, 28), mats.bugRing); ring.rotation.x = Math.PI / 2; ring.position.y = 0.03; g.add(ring);
+  g.userData.ring = ring; return g;
+}
+function bugHit(g, kind, r, y) {
+  const h = new THREE.Mesh(G.sphere, new THREE.MeshBasicMaterial({ visible: false }));
+  h.scale.setScalar(r); h.position.y = y; h.userData.kind = 'bug'; h.userData.bug = kind; g.add(h); g.userData.hit = h; if (g.children[0]?.userData?.ring) g.userData.ring = g.children[0].userData.ring; return g;
+}
+export function makeEgg() {
+  const g = new THREE.Group(); g.add(bugMark(0.085));
+  g.add(part(G.sphere, mats.egg, 0.055, 0.075, 0.055, 0, 0.075, 0));
+  const b = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 6, 16), mats.eggBand); b.rotation.x = Math.PI / 2; b.position.y = 0.085; g.add(b);
+  return bugHit(g, 'eggs', 0.11, 0.08);
+}
 export function makeHatch() {
-  const g = new THREE.Group(); g.add(part(G.sphere, mats.hatch, 0.08, 0.05, 0.065, 0, 0.06, 0)); g.add(part(G.sphere, mats.hatchDark, 0.04, 0.035, 0.04, 0, 0.07, 0.06));
+  const g = new THREE.Group(); g.add(bugMark(0.11));
+  g.add(part(G.sphere, mats.hatch, 0.08, 0.05, 0.065, 0, 0.06, 0)); g.add(part(G.sphere, mats.hatchDark, 0.04, 0.035, 0.04, 0, 0.07, 0.06));
   for (let i = 0; i < 6; i++) { const s = i < 3 ? -1 : 1, k = i % 3; const l = part(G.cyl, mats.hatchDark, 0.01, 0.07, 0.01, s * 0.07, 0.03, -0.03 + k * 0.035); l.rotation.z = s * 1.0; g.add(l); }
-  g.add(part(G.sphere, mats.eye, 0.01, 0.01, 0.01, -0.015, 0.085, 0.09)); g.add(part(G.sphere, mats.eye, 0.01, 0.01, 0.01, 0.015, 0.085, 0.09));
-  return g;
+  g.add(part(G.sphere, mats.eye, 0.012, 0.012, 0.012, -0.015, 0.085, 0.09)); g.add(part(G.sphere, mats.eye, 0.012, 0.012, 0.012, 0.015, 0.085, 0.09));
+  return bugHit(g, 'hatch', 0.14, 0.08);
 }
 export function makeAdult() {
-  const g = new THREE.Group(); const body = new THREE.Group(); g.add(body);
+  const g = new THREE.Group(); g.add(bugMark(0.17)); const body = new THREE.Group(); g.add(body);
   body.add(part(G.sphere, mats.adult, 0.06, 0.07, 0.06, 0, 0.27, 0)); body.add(part(G.sphere, mats.adult, 0.075, 0.06, 0.09, 0, 0.2, -0.02));
-  body.add(part(G.sphere, mats.eye, 0.012, 0.012, 0.012, -0.022, 0.29, 0.052)); body.add(part(G.sphere, mats.eye, 0.012, 0.012, 0.012, 0.022, 0.29, 0.052));
+  // a faint red shell so the body pops against dark leaves (red = danger)
+  body.add(part(G.sphere, mats.bugShell, 0.078, 0.088, 0.078, 0, 0.27, 0)); body.add(part(G.sphere, mats.bugShell, 0.095, 0.078, 0.112, 0, 0.2, -0.02));
+  body.add(part(G.sphere, mats.eye, 0.014, 0.014, 0.014, -0.022, 0.29, 0.052)); body.add(part(G.sphere, mats.eye, 0.014, 0.014, 0.014, 0.022, 0.29, 0.052));
   for (let i = 0; i < 6; i++) { // long dangling legs
     const a = (i / 6) * Math.PI * 2 + 0.3; const leg = new THREE.Group(); leg.position.set(Math.cos(a) * 0.05, 0.19, Math.sin(a) * 0.05); leg.rotation.y = -a;
     const up = part(G.cyl, mats.adultLeg, 0.011, 0.12, 0.011, 0.05, 0.02, 0); up.rotation.z = -1.0; leg.add(up);
     const dn = part(G.cyl, mats.adultLeg, 0.009, 0.16, 0.009, 0.11, -0.08, 0); dn.rotation.z = 0.25; leg.add(dn); body.add(leg);
   }
-  g.userData.body = body; return g;
+  g.userData.body = body; return bugHit(g, 'adults', 0.22, 0.18);
 }
 function makePawn(color) {
   const g = new THREE.Group(); const m = M(new THREE.Color(color), { roughness: 0.35, metalness: 0.1 });
   const prof = [[0, 0], [0.11, 0], [0.12, 0.03], [0.07, 0.06], [0.05, 0.18], [0.07, 0.21], [0.04, 0.23], [0, 0.23]].map(([x, y]) => new THREE.Vector2(x, y));
   g.add(new THREE.Mesh(new THREE.LatheGeometry(prof, 20), m)); g.add(part(G.sphere, m, 0.075, 0.075, 0.075, 0, 0.29, 0));
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 6, 24), new THREE.MeshBasicMaterial({ color: COL.me })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.01; ring.visible = false; g.add(ring); g.userData.ring = ring; g.userData.mat = m;
+  const hit = new THREE.Mesh(G.sphere, new THREE.MeshBasicMaterial({ visible: false })); hit.scale.set(0.2, 0.28, 0.2); hit.position.y = 0.2; hit.userData.kind = 'hero'; g.add(hit); g.userData.hit = hit;
   return g;
 }
 function makeCrystal(mat) { const g = new THREE.Group(); [[0, 0.17, 0, 0.07, 0.17], [0.07, 0.11, 0.03, 0.045, 0.11], [-0.06, 0.1, -0.02, 0.04, 0.1], [0.01, 0.08, -0.07, 0.035, 0.08]].forEach(([x, y, z, r, h]) => { const c = part(G.oct, mat, r, h, r, x, y, z); c.rotation.y = x * 9; g.add(c); }); return g; }
@@ -235,13 +259,13 @@ export function createBoard(canvas, { onTap, onHold }) {
   // creature/pawn layout inside a tile: one big figure per kind (+ up to 2 behind it) and a number badge when there are more
   const SLOTS = { adults: [[0.2, -0.2], [0.35, -0.04], [0.02, -0.32]], hatch: [[0.27, 0.2], [0.1, 0.3], [0.4, 0.36]], eggs: [[-0.02, 0.3], [-0.16, 0.39], [0.12, 0.4]] };
   const BADGE_Y = { adults: 0.7, hatch: 0.5, eggs: 0.46 }, BADGE_COL = { adults: '#ffd0d0', hatch: '#b8fff2', eggs: '#ffd9b8' };
-  const PAWN_SLOTS = [[-0.3, 0.14], [-0.1, 0.02]];
+  const PAWN_SLOTS = [[-0.38, 0.2], [0.04, -0.04]];
   const makers = { adults: makeAdult, hatch: makeHatch, eggs: makeEgg };
   function layoutPieces(o, t) {
     for (const k of ['adults', 'hatch', 'eggs']) {
       const P = o.piece[k] || (o.piece[k] = { meshes: [], label: null, n: 0 });
       const want = Math.min(t[k], 3);
-      while (P.meshes.length < want) { const i = P.meshes.length; const m = makers[k](); const [x, z] = SLOTS[k][i]; m.position.set(x, 0, z); m.rotation.y = Math.random() * 6; m.scale.setScalar(0.01); o.content.add(m); P.meshes.push(m); const sc = SC[k] * (i ? 0.82 : 1); tween(0.4, (e) => m.scale.setScalar(Math.max(0.01, e * sc)), { ease: ease.back, delay: i * 0.05 }); }
+      while (P.meshes.length < want) { const i = P.meshes.length; const m = makers[k](); const [x, z] = SLOTS[k][i]; m.position.set(x, 0, z); m.rotation.y = Math.random() * 6; m.scale.setScalar(0.01); if (m.userData.hit) { m.userData.hit.userData.n = t.n; m.userData.hit.userData.bug = k; } o.content.add(m); P.meshes.push(m); const sc = SC[k] * (i ? 0.82 : 1); tween(0.4, (e) => m.scale.setScalar(Math.max(0.01, e * sc)), { ease: ease.back, delay: i * 0.05 }); }
       while (P.meshes.length > want) o.content.remove(P.meshes.pop());
       if (t[k] !== P.n) { // count changed: tiny pop on the lead figure
         if (P.meshes[0] && P.n) { const m = P.meshes[0], b = SC[k]; tween(0.3, (e, raw) => m.scale.setScalar(b * (1 + 0.25 * Math.sin(raw * Math.PI)))); }
@@ -276,10 +300,10 @@ export function createBoard(canvas, { onTap, onHold }) {
     // pawns
     Object.entries(st.heroes).forEach(([p, h], i) => {
       let pw = pawns[p]; const role = E.ROLES[h.role];
-      if (!pw || pw.userData.role !== h.role) { if (pw) scene.remove(pw); pw = pawns[p] = makePawn(heroCol[p] || COL.meCss); pw.scale.setScalar(PAWN); pw.userData.role = h.role; scene.add(pw); pw.userData.placed = false; pw.userData.tagText = null; }
-      paintPawn(p, role.label);
-      const t = st.tiles[h.at]; if (!t) return;
+      if (!pw || pw.userData.role !== h.role) { if (pw) scene.remove(pw); pw = pawns[p] = makePawn(heroCol[p] || COL.meCss); pw.scale.setScalar(PAWN); pw.userData.role = h.role; pw.userData.hero = p; if (pw.userData.hit) pw.userData.hit.userData.hero = p; scene.add(pw); pw.userData.placed = false; pw.userData.tagText = null; }
       const together = Object.values(st.heroes).filter((x) => x.at === h.at).length > 1;
+      paintPawn(p, role.label, together);
+      const t = st.tiles[h.at]; if (!t) return;
       const [sx, sz] = together ? PAWN_SLOTS[i] : [-0.2, 0.12];
       const target = new THREE.Vector3(wx(t.x) + sx, 0, wz(t.y) + sz);
       if (!pw.userData.placed) { pw.position.copy(target); pw.userData.placed = true; pw.userData.turnSeen = st.turn; if (opts.intro) dropIn(pw, i); }
@@ -326,12 +350,17 @@ export function createBoard(canvas, { onTap, onHold }) {
 
   // heroes are coloured by who they are to YOU (blue = you / the hero acting, violet = the other one), never by role
   const heroCol = {};
-  function paintPawn(p, label) {
+  function paintPawn(p, label, together) {
     const pw = pawns[p]; if (!pw) return; const col = heroCol[p] || COL.meCss;
     pw.userData.mat.color.set(col); pw.userData.ring.material.color.set(col);
-    if (pw.userData.tagText !== label + col) {
+    if (together === undefined && cur) together = Object.values(cur.heroes).filter((x) => x.at === cur.heroes[p].at).length > 1;
+    const key = label + col + (together ? 'T' : '');
+    if (pw.userData.tagText !== key) {
       if (pw.userData.tag) { pw.remove(pw.userData.tag); pw.userData.tag.material.map.dispose(); pw.userData.tag.material.dispose(); }
-      const tg = pillSprite(label, col, 0.3); tg.position.set(0, 0.44 + (p === 'p2' ? 0.17 : 0), 0); pw.add(tg); pw.userData.tag = tg; pw.userData.tagText = label + col;
+      const tg = pillSprite(label, col, together ? 0.26 : 0.3);
+      // keep tags low and a little toward the camera so a shallow landscape view doesn't throw them onto the back of the map
+      tg.position.set(together ? (p === 'p1' ? -0.22 : 0.22) : 0, 0.34, 0.18);
+      pw.add(tg); pw.userData.tag = tg; pw.userData.tagText = key;
     }
   }
   function setHeroColors(map) { Object.assign(heroCol, map); if (cur) for (const [p, h] of Object.entries(cur.heroes)) paintPawn(p, E.ROLES[h.role].label); }
@@ -353,67 +382,147 @@ export function createBoard(canvas, { onTap, onHold }) {
 
   // ---------- camera fit ----------
   const tmpCam = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-  let zoomOn = false, focusN = null; const pan = { x: 0, z: 0 }; const ZK = 1.9;
+  const ZMIN = 1, ZMAX = 3.2, ZCLOSE = 2.05; // 1 = the whole map; ZCLOSE = the Zoom chip; ZMAX = a close-up
+  let zoomK = 1, focusN = null, followFocus = false, onZoomCb = () => {};
+  const pan = { x: 0, z: 0 }; const bounds = { x0: -3, x1: 3, z0: -3, z1: 3, cx: 0, cz: 0 };
+  const recFocus = () => { const f = tiles[focusN]?.g.position; if (f) { pan.x = f.x - bounds.cx; pan.z = f.z - bounds.cz; } };
+  const tellZoom = () => onZoomCb(zoomK);
   function fit(instant) {
     if (!cur) return;
     const ts = Object.values(cur.tiles); if (!ts.length) return;
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const pts = [];
     for (const t of ts) { const x = wx(t.x), z = wz(t.y); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
       for (const [dx, dz] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) { pts.push(new THREE.Vector3(x + dx, 0, z + dz), new THREE.Vector3(x + dx * 0.6, 0.75, z + dz * 0.6)); } }
+    bounds.x0 = x0; bounds.x1 = x1; bounds.z0 = z0; bounds.z1 = z1; bounds.cx = (x0 + x1) / 2; bounds.cz = (z0 + z1) / 2;
+    if (followFocus && zoomK > 1.04) recFocus();
     const W = innerWidth, H = innerHeight; const tilt = W > H ? (W / H > 1.9 ? 1.02 : 0.84) : 0.7; // landscape is wide and short: lean the camera over so tiles can be bigger
     const ux = (W - insets.right) / 2, uy = (insets.top + H - insets.bottom) / 2; // centre of the free area
     const uw = Math.max(160, W - insets.right - 8), uh = Math.max(160, H - insets.top - insets.bottom - 6);
     tmpCam.fov = camera.fov; tmpCam.aspect = W / H; tmpCam.clearViewOffset(); tmpCam.updateProjectionMatrix();
-    const place = (look, d) => { tmpCam.position.set(look.x, Math.cos(tilt) * d, look.z + Math.sin(tilt) * d); tmpCam.lookAt(look); tmpCam.updateMatrixWorld(); };
+    const place = (look, d) => { tmpCam.position.set(look.x, Math.cos(tilt) * d, look.z + Math.sin(tilt) * dist); tmpCam.lookAt(look); tmpCam.updateMatrixWorld(); };
     const bbox = () => { let a = 1e9, b = -1e9, c = 1e9, e = -1e9; const v = new THREE.Vector3(); for (const p of pts) { v.copy(p).project(tmpCam); const px = (v.x + 1) / 2 * W, py = (1 - v.y) / 2 * H; a = Math.min(a, px); b = Math.max(b, px); c = Math.min(c, py); e = Math.max(e, py); } return { w: b - a, h: e - c, cx: (a + b) / 2, cy: (c + e) / 2 }; };
-    const center = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2); let dist = 14, bb;
+    const center = new THREE.Vector3(bounds.cx, 0, bounds.cz); let dist = 14, bb;
     for (let i = 0; i < 7; i++) { place(center, dist); bb = bbox(); dist *= Math.max(bb.w / uw, bb.h / uh); }
     place(center, dist); bb = bbox();
     let look = center, sx = ux - bb.cx, sy = uy - bb.cy;
-    if (zoomOn) {
-      const f = tiles[focusN]?.g.position; const base = f ? new THREE.Vector3(f.x, 0, f.z) : center;
-      pan.x = Math.max(x0 - 0.6 - base.x, Math.min(x1 + 0.6 - base.x, pan.x)); pan.z = Math.max(z0 - 0.6 - base.z, Math.min(z1 + 0.6 - base.z, pan.z));
-      look = new THREE.Vector3(base.x + pan.x, 0, base.z + pan.z); dist /= ZK; sx = ux - W / 2; sy = uy - H / 2;
+    if (zoomK > 1.001) {
+      pan.x = Math.max(x0 - 0.8 - bounds.cx, Math.min(x1 + 0.8 - bounds.cx, pan.x));
+      pan.z = Math.max(z0 - 0.8 - bounds.cz, Math.min(z1 + 0.8 - bounds.cz, pan.z));
+      look = new THREE.Vector3(bounds.cx + pan.x, 0, bounds.cz + pan.z); dist /= zoomK; sx = ux - W / 2; sy = uy - H / 2;
     }
     scene.fog.near = dist + 5; scene.fog.far = dist + 26; // the fog follows the camera so a far-away board is never murky
     rig.toLook.copy(look); rig.toPos.set(look.x, Math.cos(tilt) * dist, look.z + Math.sin(tilt) * dist);
     camera.setViewOffset(W, H, -sx, -sy, W, H); camera.updateProjectionMatrix();
     if (instant) { rig.pos.copy(rig.toPos); rig.look.copy(rig.toLook); }
   }
-  function setZoom(on) { zoomOn = !!on; pan.x = pan.z = 0; fit(); }
-  function setFocus(n) { if (focusN !== n) { focusN = n; if (zoomOn) { pan.x = pan.z = 0; fit(); } } }
+  function setZoomK(k, around, instant) {
+    const prev = zoomK;
+    zoomK = Math.max(ZMIN, Math.min(ZMAX, k));
+    followFocus = false;
+    if (around && prev > 0) {
+      const lx = bounds.cx + pan.x, lz = bounds.cz + pan.z, t = prev / Math.max(zoomK, 0.001);
+      pan.x = around.x + (lx - around.x) * t - bounds.cx;
+      pan.z = around.z + (lz - around.z) * t - bounds.cz;
+    }
+    if (zoomK <= 1.02) { zoomK = 1; if (!around) { pan.x = pan.z = 0; } }
+    fit(instant !== false); tellZoom();
+  }
+  function bumpZoom(dir) { followFocus = false; setZoomK(zoomK * (dir > 0 ? 1.28 : 1 / 1.28)); }
+  function setZoom(on) {
+    if (on) { zoomK = ZCLOSE; followFocus = true; recFocus(); }
+    else { zoomK = 1; pan.x = pan.z = 0; followFocus = false; }
+    fit(); tellZoom();
+  }
+  function setFocus(n) { focusN = n; if (followFocus && zoomK > 1.04) { recFocus(); fit(); } }
 
-  // ---------- picking ----------
+  // ---------- picking + free zoom gestures ----------
+  canvas.style.touchAction = 'none';
   const ray = new THREE.Raycaster(), v2 = new THREE.Vector2();
-  let down = null, holdT = 0; const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); const gA = new THREE.Vector3(), gB = new THREE.Vector3();
+  let down = null, holdT = 0, pinch = null; const ptrs = new Map();
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); const gA = new THREE.Vector3(), gB = new THREE.Vector3();
   const ground = (x, y, out) => { v2.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(v2, camera); return ray.ray.intersectPlane(plane, out); };
+  const midDist = () => { const a = [...ptrs.values()]; if (a.length < 2) return null; return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y) }; };
   canvas.addEventListener('pointerdown', (e) => {
-    down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, held: false };
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* some browsers refuse capture on a secondary touch */ }
+    if (ptrs.size >= 2) {
+      clearTimeout(holdT);
+      const m = midDist(); pinch = m ? { lastD: m.d, lastX: m.x, lastY: m.y } : pinch;
+      if (down) { down.moved = true; down.pinch = true; } else down = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: true, held: false, pinch: true };
+      return;
+    }
+    down = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, held: false, pinch: false };
     const d = down; clearTimeout(holdT);
-    holdT = setTimeout(() => { if (down !== d || d.moved || !onHold) return; const hit = pickAt(d.x, d.y); if (hit && hit.n !== undefined) { d.held = true; tapRipple(hit.n); onHold(hit); } }, 480); // long-press = tell me about this tile (never moves)
+    holdT = setTimeout(() => { // long-press = tell me about this (never moves)
+      if (down !== d || d.moved || d.pinch || !onHold) return;
+      const hit = pickAt(d.x, d.y); if (hit && (hit.n !== undefined || hit.hero || hit.bug)) { d.held = true; if (hit.n !== undefined) tapRipple(hit.n); onHold(hit); }
+    }, 480);
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointermove', (e) => {
-    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) clearTimeout(holdT);
-    if (!down || !zoomOn) return;
+    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && ptrs.size >= 2) {
+      const m = midDist(); if (!m) return;
+      if (m.d > 8 && pinch.lastD > 8) {
+        const around = ground(m.x, m.y, gA) ? gA.clone() : null;
+        setZoomK(zoomK * (m.d / pinch.lastD), around || undefined, true);
+        if (around && ground(pinch.lastX, pinch.lastY, gB)) { pan.x -= gA.x - gB.x; pan.z -= gA.z - gB.z; fit(true); }
+      }
+      pinch.lastD = m.d; pinch.lastX = m.x; pinch.lastY = m.y; if (down) { down.moved = true; down.pinch = true; }
+      return;
+    }
+    if (!down || down.id !== e.pointerId) return;
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) clearTimeout(holdT);
+    if (zoomK <= 1.04) return; // drag-to-pan only when zoomed in
     if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10) return; down.moved = true; clearTimeout(holdT);
-    if (ground(down.lx, down.ly, gA) && ground(e.clientX, e.clientY, gB)) { pan.x -= gB.x - gA.x; pan.z -= gB.z - gA.z; }
+    if (ground(down.lx, down.ly, gA) && ground(e.clientX, e.clientY, gB)) { followFocus = false; pan.x -= gB.x - gA.x; pan.z -= gB.z - gA.z; }
     down.lx = e.clientX; down.ly = e.clientY; fit(true);
   });
-  canvas.addEventListener('pointercancel', () => { down = null; clearTimeout(holdT); });
+  const endPtr = (e) => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; };
+  canvas.addEventListener('pointercancel', (e) => { clearTimeout(holdT); endPtr(e); if (!ptrs.size) down = null; });
   canvas.addEventListener('pointerup', (e) => {
-    clearTimeout(holdT);
-    if (!down || down.moved || down.held || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 14) { down = null; return; } down = null;
-    const hit = pickAt(e.clientX, e.clientY); if (hit) { if (hit.n !== undefined) tapRipple(hit.n); onTap(hit); }
+    const d = down, wasPinch = !!(d && (d.pinch || pinch));
+    endPtr(e);
+    if (ptrs.size > 0) { if (down) down.moved = true; return; }
+    clearTimeout(holdT); down = null;
+    if (!d || wasPinch || d.moved || d.held || d.pinch || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14) return;
+    const hit = pickAt(e.clientX, e.clientY); if (hit) { if (hit.n !== undefined && !hit.hero && !hit.bug) tapRipple(hit.n); onTap(hit); }
   });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const around = ground(e.clientX, e.clientY, gA) ? gA.clone() : null;
+    setZoomK(zoomK * Math.exp(-e.deltaY * 0.0016), around || undefined, true);
+  }, { passive: false });
+  function screenXY(obj, y = 0.3) {
+    const v = obj.position.clone(); v.y += y; v.project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight };
+  }
   function pickAt(x, y) {
     v2.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(v2, camera);
-    const objs = [...ghosts.map((g) => g), ...Object.values(tiles).flatMap((o) => [o.face, o.box])];
+    const heroHits = []; for (const pw of Object.values(pawns)) if (pw.userData.hit) heroHits.push(pw.userData.hit);
+    const ph = heroHits.length ? ray.intersectObjects(heroHits, false)[0] : null;
+    if (ph) return { hero: ph.object.userData.hero, n: cur?.heroes[ph.object.userData.hero]?.at };
+    let best = null;
+    for (const [p, pw] of Object.entries(pawns)) { const s = screenXY(pw, 0.35), d = Math.hypot(s.x - x, s.y - y); if (d < 44 && (!best || d < best.d)) best = { hero: p, d }; }
+    if (best) return { hero: best.hero, n: cur?.heroes[best.hero]?.at };
+    const bugHits = [];
+    for (const o of Object.values(tiles)) for (const k of ['adults', 'hatch', 'eggs']) for (const m of (o.piece[k]?.meshes || [])) if (m.userData.hit) bugHits.push(m.userData.hit);
+    const bh = bugHits.length ? ray.intersectObjects(bugHits, false)[0] : null;
+    if (bh) return { bug: bh.object.userData.bug, n: bh.object.userData.n };
+    let bb = null;
+    for (const [n, o] of Object.entries(tiles)) for (const k of ['adults', 'hatch', 'eggs']) {
+      const m = o.piece[k]?.meshes?.[0]; if (!m) continue;
+      const wp = new THREE.Vector3(); m.getWorldPosition(wp); wp.y += 0.18; wp.project(camera);
+      const d = Math.hypot((wp.x + 1) / 2 * innerWidth - x, (1 - wp.y) / 2 * innerHeight - y);
+      if (d < 36 && (!bb || d < bb.d)) bb = { bug: k, n: +n, d };
+    }
+    if (bb) return { bug: bb.bug, n: bb.n };
+    const objs = [...ghosts, ...Object.values(tiles).flatMap((o) => [o.face, o.box])];
     const h = ray.intersectObjects(objs, false)[0]; if (!h) return null;
     if (h.object.userData.ghost) return { ghost: h.object.userData.ghost };
     return { n: h.object.userData.n };
   }
   function screenOf(n) { const o = tiles[n]; if (!o) return null; const v = o.g.position.clone(); v.y += 0.2; v.project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }
+  function screenOfHero(p) { const pw = pawns[p]; return pw ? screenXY(pw, 0.3) : null; }
 
   // ---------- highlights / ghosts / ping ----------
   function setHighlights(list, color = COL.me) {
@@ -505,11 +614,12 @@ export function createBoard(canvas, { onTap, onHold }) {
     if (s) { const b = s.scale.clone(); tween(0.5, (e, raw) => { const f = 1 + 0.5 * Math.sin(raw * Math.PI); s.scale.set(b.x * f, b.y * f, 1); }, { ease: null }); }
   }
   // soft fireflies drifting over the jungle
+  frames.push((dt, now) => { const p = 0.85 + 0.15 * Math.sin(now * 4.2); for (const o of Object.values(tiles)) for (const k of ['adults', 'hatch', 'eggs']) for (const m of (o.piece[k]?.meshes || [])) if (m.userData.ring) m.userData.ring.scale.setScalar(p); });
   let fly = 0; frames.push((dt) => { fly -= dt; if (fly > 0 || !cur) return; fly = 0.18; const a = Math.random() * 6.28, r = 1 + Math.random() * 5; fx.spawn(Math.cos(a) * r, 0.3 + Math.random() * 1.2, Math.sin(a) * r, (Math.random() - 0.5) * 0.25, 0.1 + Math.random() * 0.2, (Math.random() - 0.5) * 0.25, 3.2, 0.07, 0.03, 0.8, 1, 0.45, 0.75, 0.3, 0); });
 
   return {
-    setZoom, setFocus, get zoomed() { return zoomOn; }, setHeroColors, tileImage, setAudioHook(f) { audioHook = f; },
-    sync, setHighlights, setGhosts, setPing, screenOf, tilePos, fit, setInsets(t, b, r = 0) { insets = { top: t, bottom: b, right: r }; fit(); },
+    setZoom, setZoomK, bumpZoom, get zoomed() { return zoomK > 1.04; }, get zoomK() { return zoomK; }, onZoomChange(fn) { onZoomCb = fn || (() => {}); }, setFocus, setHeroColors, tileImage, setAudioHook(f) { audioHook = f; },
+    sync, setHighlights, setGhosts, setPing, screenOf, screenOfHero, tilePos, fit, setInsets(t, b, r = 0) { insets = { top: t, bottom: b, right: r }; fit(); },
     fx: { sting, webSpin, crawl, zap, portalWin, flip, explode, puffAt, floatText, shake, flash, crystalPop, gemToPortal, hitStop }, wait, resize,
     get pawns() { return pawns; },
   };

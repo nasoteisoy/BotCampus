@@ -59,7 +59,7 @@ function buildUi() {
   document.body.append(el(`<div class="strip" id="strip"><div class="srow">
     <button class="chip threat" id="sThreat" data-learn="chip:danger" aria-label="Danger meter">${icon('alert', 18)}<b id="sRate">2</b><span class="meter" id="sMeter"></span><em>Danger</em></button>
     <button class="chip" id="sDeck" data-learn="chip:deck" aria-label="Jungle cards">${icon('cards', 18)}<em>Cards</em></button>
-    <button class="chip" id="sHelp" data-learn="chip:guide" aria-label="Guide">${icon('book', 18)}<em>Guide</em></button>
+    <button class="chip" id="sHelp" data-learn="chip:help" aria-label="Help">${icon('book', 18)}<em>Help</em></button>
     <button class="chip" id="sLearn" aria-label="Learn mode">${icon('info', 18)}<em>Learn</em></button></div><div class="srow">
     <button class="chip" id="sEgg" data-learn="chip:eggs" aria-label="Eggs left">${icon('egg', 18)}<b></b><em>Eggs</em></button>
     <button class="chip" id="sHatch" data-learn="chip:hatch" aria-label="Hatchlings left">${icon('hatch', 18)}<b></b><em>Hatch</em></button>
@@ -68,7 +68,7 @@ function buildUi() {
   document.body.append(el(`<div class="prompt hide" id="prompt"><span></span><button class="btn mini" id="pX" aria-label="Cancel">${icon('x', 18)}</button></div>`));
   document.body.append(el(`<div class="panel" id="panel">
     <div class="heroes" id="heroes"></div>
-    <div class="acts"><div class="apipbox" data-learn="pips"><em class="plbl">Actions</em><div class="apips" id="pips"></div></div><button class="chip zoomb" id="sZoom" data-learn="chip:zoom" aria-label="Zoom">${icon('zoomin', 20)}<em>Zoom</em></button><div class="who" id="who"></div></div>
+    <div class="acts"><div class="apipbox" data-learn="pips"><em class="plbl">Actions</em><div class="apips" id="pips"></div></div><div class="zbox"><button class="zbtn" id="zOut" data-learn="zoom:out" aria-label="Zoom out">${icon('zoomout', 18)}<em>Out</em></button><button class="chip zoomb" id="sZoom" data-learn="chip:zoom" aria-label="Zoom">${icon('zoomin', 20)}<em>Zoom</em></button><button class="zbtn" id="zIn" data-learn="zoom:in" aria-label="Zoom in">${icon('zoomin', 18)}<em>In</em></button></div><div class="who" id="who"></div></div>
     <div class="abar" id="bar">
       <button class="act" data-a="move" data-learn="act:move">${icon('boot', 22)}<span>Move</span></button>
       <button class="act" data-a="remove" data-learn="act:remove">${icon('hand', 22)}<span>Remove</span></button>
@@ -84,7 +84,9 @@ function buildUi() {
   $('#bar').onclick = (e) => { const b = e.target.closest('.act'); if (b) { audio.click(); onAction(b.dataset.a); } };
   $('#sHelp').onclick = guide;
   $('#sDeck').onclick = deckSheet;
-  $('#sZoom').onclick = () => { audio.click(); zoomTouched = true; setZoomUi(!board.zoomed); if (board.zoomed) ui.toast('Drag to look around', 1600); };
+  $('#sZoom').onclick = () => { audio.click(); zoomTouched = true; setZoomUi(!board.zoomed); if (board.zoomed) ui.toast('Pinch, scroll or drag to look around', 1800); };
+  $('#zIn').onclick = () => { audio.click(); zoomTouched = true; board.bumpZoom(1); };
+  $('#zOut').onclick = () => { audio.click(); zoomTouched = true; board.bumpZoom(-1); };
   $('#sThreat').onclick = () => showLearn('chip:danger');
   for (const id of ['sEgg', 'sHatch', 'sAdult', 'sWeb']) $('#' + id).onclick = () => showLearn($('#' + id).dataset.learn);
   const ro = () => {
@@ -126,7 +128,14 @@ function setLearnMode(on) {
   if (on) { setMode(null); const p = $('#prompt'); p.classList.remove('hide'); $('span', p).innerHTML = `${icon('info', 18)} Tap anything to learn`; }
   else $('#prompt').classList.add('hide');
 }
-function setZoomUi(on) { board.setZoom(on); $('#sZoom').innerHTML = icon(on ? 'zoomout' : 'zoomin', 20) + `<em>${on ? 'Whole map' : 'Zoom'}</em>`; $('#sZoom').classList.toggle('on', on); }
+function paintZoom() {
+  const on = board.zoomed;
+  $('#sZoom').innerHTML = icon(on ? 'zoomout' : 'zoomin', 20) + `<em>${on ? 'Whole map' : 'Zoom'}</em>`;
+  $('#sZoom').classList.toggle('on', on);
+  const out = $('#zOut'), inn = $('#zIn');
+  if (out) out.disabled = board.zoomK <= 1.02; if (inn) inn.disabled = board.zoomK >= 3.19;
+}
+function setZoomUi(on) { board.setZoom(on); paintZoom(); }
 const learnKeyOf = (t) => (t && t.closest ? t.closest('[data-learn]')?.dataset.learn : null) || null;
 function installLearnInput() {
   let lpT = 0, lp0 = null;
@@ -183,6 +192,30 @@ function tileLearn(n) {
   spec.extra = portal + ((pieces.length || heroes.length || extras.length) ? `<div class="pcs">${[...heroes, ...pieces, ...extras].join('')}</div>` : '') + `<div class="pcs syms"><em>Edges</em>${syms}</div>`;
   learn(spec);
 }
+function heroLearn(id) {
+  const h = st.heroes[id]; if (!h) return; const r = h.role; const mx = E.maxHp(h);
+  const you = !solo && id === me; const mine = solo ? st.turn === id : id === me;
+  const items = h.eq.map((c) => EQ[c.replace(/\d+$/, '')][1]);
+  const fx = [];
+  if (mine) fx.push(['good', you || !solo ? 'This is you.' : 'This is the hero you are moving.']);
+  fx.push(['good', 'Special power: ' + ROLE_POWER[r][0] + '.']);
+  if (mx) fx.push([h.hp <= 1 ? 'bad' : 'info', 'Health ' + h.hp + ' of ' + mx + '. At 0 you lose.']);
+  else fx.push(['good', 'Brewers cannot be stung.']);
+  if (items.length) fx.push(['goal', 'Carrying: ' + items.join(', ') + '.']);
+  else fx.push(['info', 'Carrying no special item.']);
+  learn({ ic: ROLE_ICON[r], title: E.ROLES[r].label + (you ? ' (you)' : ''), text: ROLE_POWER[r][1], fx, tone: mine ? '' : '' });
+}
+function bugLearn(kind, n) {
+  const t = n ? st.tiles[n] : null; const count = t ? t[kind] : 0;
+  const info = {
+    adults: { ic: 'adult', title: 'Adult', text: 'A grown alien. It crawls, spins webs and stings heroes.', fx: [['bad', 'After they crawl, adults sting anyone on their tile.']] },
+    hatch: { ic: 'hatch', title: 'Hatchling', text: 'A young alien. It crawls, then grows into an adult.', fx: [['bad', 'A Grow card turns every hatchling into an adult.']] },
+    eggs: { ic: 'egg', title: 'Egg', text: 'An alien egg. It hatches into a hatchling.', fx: [['bad', 'A Hatch card turns every egg into a hatchling.']] },
+  };
+  const spec = info[kind]; if (!spec) return;
+  if (count) spec.fx = spec.fx.concat([['info', count + ' on this tile.']]);
+  learn({ ...spec, tone: 'bad' });
+}
 function showLearn(key) {
   if (!st) return; const [kind, id] = key.split(':');
   if (kind === 'act') {
@@ -196,12 +229,14 @@ function showLearn(key) {
     if (sup[id]) { const [ic, nm, k] = sup[id]; const left = E.supplyLeft(st, k); return learn({ ic, title: nm + ': ' + left + ' left', text: `${nm} still in the box, out of ${E.SUPPLY[k]}.`, fx: [['bad', 'If the game needs one and none are left, you lose.']], tone: left <= 3 ? 'bad' : '' }); }
     if (id === 'danger') return learn({ ic: 'alert', title: 'Danger meter', text: 'The higher it climbs, the more jungle cards you face each turn.', fx: [['bad', `Now ${E.threatRate(st)} cards a turn. ${E.LADDER.length - 1 - st.rate} more rises and you lose.`]], tone: 'bad' });
     if (id === 'deck') return learn({ ic: 'cards', title: 'Jungle cards', text: 'The pile the jungle draws from after every turn.', fx: [['info', `${st.threat.draw.length} cards left in the pile.`]], buttons: [{ ic: 'cards', label: 'See used', fn: deckSheet }] });
-    if (id === 'guide') return learn({ ic: 'book', title: 'Guide', text: 'Every rule, with pictures.', fx: [['good', 'Open it any time.']], buttons: [{ ic: 'book', label: 'Open guide', primary: true, fn: guide }] });
-    if (id === 'zoom') return learn({ ic: 'zoomin', title: 'Zoom', text: 'Zoom in on your hero, or see the whole map.', fx: [['good', 'Drag the map to look around when zoomed.']] });
+    if (id === 'help' || id === 'guide') return learn({ ic: 'book', title: 'Help', text: 'Every rule, with pictures.', fx: [['good', 'Open it any time.']], buttons: [{ ic: 'book', label: 'Open help', primary: true, fn: guide }] });
+    if (id === 'zoom') return learn({ ic: 'zoomin', title: 'Zoom', text: 'Get a closer look, or see the whole map.', fx: [['good', 'Pinch, use the mouse wheel, or tap In and Out. Drag to look around when zoomed in. The Zoom chip jumps in or resets to the whole map.']] });
   }
   if (kind === 'hud') return learn(id === 'back' ? { ic: 'back', title: 'Back', text: 'Leave this game and go home.', fx: [['info', 'Takes you to the home screen.']] } : { ic: 'sound', title: 'Sound', text: 'Turn game sounds on or off.', fx: [['info', 'Tap to switch.']] });
   if (kind === 'pips') return learn({ ic: 'star', title: 'Actions left', text: 'Each Move, Remove, Explore or power uses one.', fx: [[st.acts ? 'good' : 'bad', st.acts ? `${st.acts} left this turn.` : 'None left: tap End.']] });
-  if (kind === 'hero') { const h = st.heroes[id]; const r = h.role; const mx = E.maxHp(h); return learn({ ic: ROLE_ICON[r], title: E.ROLES[r].label + (!solo && id === me ? ' (you)' : ''), text: ROLE_POWER[r][1], fx: [['good', 'Special power: ' + ROLE_POWER[r][0] + '.'], mx ? ['info', `Health ${h.hp} of ${mx}. At 0 you lose.`] : ['good', 'Brewers cannot be stung.']], extra: '' }); }
+  if (kind === 'zoom') return learn({ ic: id === 'out' ? 'zoomout' : 'zoomin', title: id === 'out' ? 'Zoom out' : 'Zoom in', text: id === 'out' ? 'Step back toward the whole map.' : 'Step in for a closer look.', fx: [['good', 'You can also pinch or use the mouse wheel.']] });
+  if (kind === 'hero') return heroLearn(id);
+  if (kind === 'bug') return bugLearn(id, +(key.split(':')[2] || 0));
   if (kind === 'eq') { const [card, p] = [id, key.split(':')[2]]; return equipSheet(p, card); }
   if (kind === 'tile') return tileLearn(+id);
 }
@@ -210,6 +245,7 @@ function learnData() { // hook up the HUD buttons for long-press / Learn mode, a
   const hb = document.getElementById('hBack'), hm = document.getElementById('hMute'); if (hb) hb.dataset.learn = 'hud:back'; if (hm) hm.dataset.learn = 'hud:sound';
   const port = () => matchMedia('(orientation: portrait)').matches && innerWidth < 700;
   setZoomUi(port());
+  board.onZoomChange(() => { zoomTouched = true; paintZoom(); });
   addEventListener('resize', () => setTimeout(() => { if (!zoomTouched && board.zoomed !== port()) setZoomUi(port()); }, 120));
 }
 
@@ -231,7 +267,7 @@ function info(ic, title, text, buttons) { sheet(`<div class="shead">${icon(ic, 3
 function guide() {
   const sec = (t, rows) => `<div class="gsec"><h3>${t}</h3>${rows.map(([ic, a, b]) => `<div class="grow2">${typeof ic === 'string' && ic.startsWith('<svg') ? ic : icon(ic, 26)}<div><b>${a}</b><span>${b}</span></div></div>`).join('')}</div>`;
   sheet(`<div class="guide">
-    ${sec('Learn', [['info', 'Learn button', 'Tap Learn, then tap anything to see a card about it. Or press and hold any tile or button.'], ['sound', 'Listen', 'Every card can read itself out loud.']])}
+    ${sec('Learn', [['info', 'Learn button', 'Tap Learn, then tap anything to see a card about it. Or press and hold any tile or button.'], ['users', 'Heroes', 'Tap a hero on the board or their card to see their ability again.'], ['sound', 'Listen', 'Every card can read itself out loud.']])}
     ${sec('Colours', [[dot('#4aa3ff'), 'Blue = you', 'Your hero and your turn.'], [dot('#5cf08a'), 'Green = good', 'Healing and helpful things.'], [dot('#ff5a5a'), 'Red = danger', 'Stings, sinking tiles, the danger meter.'], [dot('#ffd23f'), 'Gold = goal', 'Glow gems, the skygate, gear.']])}
     ${sec('Goal', [['portal', 'Power a skygate', '4 glow gems touching its 4 sides, no aliens on it, both heroes on it. Press it.']])}
     ${sec('Your turn', [['star', 'Up to 4 actions', 'Then the jungle draws cards.'], ['boot', 'Move', 'Up, down, left, right. Webs block. Burrow to burrow works.'], ['hand', 'Remove', 'Take 1 adult, hatchling, egg or web off your tile.'], ['flip', 'Explore', 'Flip your tile when nothing is on it. Gear symbols give cards.'], ['cog', 'Machine', 'Use the machine on your tile.'], ['undo', 'Undo', 'Take back an action this turn (not an Explore).']])}
@@ -264,13 +300,13 @@ function refresh() {
     const hearts = max ? `<em class="hl">Health</em>` + Array.from({ length: max }, (_, i) => `<i class="hp ${i < h.hp ? 'on' : ''}">${icon('heart', 14)}</i>`).join('') : `<i class="imm">${icon('flask', 14)}immune</i>`;
     const cards = h.eq.map((c) => { const k = c.replace(/\d+$/, ''); return `<button class="eq" data-card="${c}" data-p="${p}" data-learn="eq:${c}:${p}">${icon(EQ[k][0], 16)}<span>${EQ[k][1]}</span></button>`; }).join('');
     const hc = heroCol(p); const low = max && h.hp === 1 ? 'low' : '';
-    return `<div class="hero ${st.turn === p ? 'on' : ''}" data-p="${p}" style="--hc:${hc}"><button class="rolei" data-role="${p}" data-learn="hero:${p}" style="--hc:${hc}" aria-label="${r.label}">${icon(ROLE_ICON[h.role], 20)}</button>
+    return `<div class="hero ${st.turn === p ? 'on' : ''}" data-p="${p}" data-learn="hero:${p}" style="--hc:${hc}"><button class="rolei" data-role="${p}" style="--hc:${hc}" aria-label="${r.label}">${icon(ROLE_ICON[h.role], 20)}</button>
       <div class="hinfo"><b>${r.label}${!solo && p === me ? ' <small class="you">you</small>' : ''}</b><div class="hearts ${low}">${hearts}</div></div><div class="eqs">${cards}</div></div>`;
   }).join('');
   for (const p of order) { const hp = st.heroes[p].hp; if (lastHp[p] !== undefined && hp < lastHp[p]) $('.hero[data-p=' + p + ']', $('#heroes')).classList.add('hurt'); lastHp[p] = hp; }
   board.setFocus(st.heroes[st.turn].at);
-  $('#heroes').querySelectorAll('.rolei').forEach((b) => (b.onclick = () => showLearn('hero:' + b.dataset.role)));
-  $('#heroes').querySelectorAll('.eq').forEach((b) => (b.onclick = () => equipSheet(b.dataset.p, b.dataset.card)));
+  $('#heroes').querySelectorAll('.hero').forEach((card) => { card.onclick = (e) => { if (e.target.closest('.eq')) return; showLearn('hero:' + card.dataset.p); }; });
+  $('#heroes').querySelectorAll('.eq').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); equipSheet(b.dataset.p, b.dataset.card); }; });
   const pips = Math.max(4, st.acts); const prevOn = lastPips;
   lastPips = st.phase === 'act' ? Array.from({ length: pips }, (_, i) => i < st.acts) : [];
   $('#pips').innerHTML = lastPips.map((on, i) => `<i class="${on ? 'on' : ''} ${on && !prevOn[i] ? 'in' : !on && prevOn[i] ? 'spent' : ''}"></i>`).join('');
@@ -350,6 +386,8 @@ function askBring(ic, title, yes, no, go) {
 }
 function onTap(hit) {
   if (!st) return;
+  if (hit.hero) { audio.click(); showLearn('hero:' + hit.hero); return; }
+  if (hit.bug) { audio.click(); bugLearn(hit.bug, hit.n); return; }
   if (hit.ghost) { if (mode?.kind === 'config2') { doAct(actor(), { a: 'config', tile: mode.tile, dir: hit.ghost.dir, dist: hit.ghost.dist }); setMode(null); } return; }
   const n = hit.n; const who = actor();
   if (learnMode || !mode) { audio.click(); tileLearn(n); sendPing(n); return; }
@@ -524,7 +562,7 @@ async function main() {
     rules: [{ icon: 'flip', label: 'Explore' }, { icon: 'crystal', label: '4 gems' }, { icon: 'portal', label: 'Skygate' }, { icon: 'adult', label: 'Survive' }] });
   room = res.room; me = res.me; solo = res.bot;
   hud = makeHud({ audio, onBack: () => { location.href = location.pathname; } }); hud.setRoom(res.code, solo);
-  board = createBoard(document.getElementById('c'), { onTap, onHold: (hit) => { if (st && hit.n !== undefined) { audio.click(); tileLearn(hit.n); } } });
+  board = createBoard(document.getElementById('c'), { onTap, onHold: (hit) => { if (!st) return; audio.click(); if (hit.hero) showLearn('hero:' + hit.hero); else if (hit.bug) bugLearn(hit.bug, hit.n); else if (hit.n !== undefined) tileLearn(hit.n); } });
   board.setAudioHook(() => audio.hit());
   buildUi(); board.resize(); installLearnInput(); learnData();
   let wait = null, metaSeen = false;
