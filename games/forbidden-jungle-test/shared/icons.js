@@ -1,6 +1,8 @@
 // Gold line icons (Lucide-style paths, ISC license, plus our own drawn shapes for the aliens and jungle tiles). No emoji, no files.
 const P = {
   back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  zoomin: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/>',
+  zoomout: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   plus: '<path d="M5 12h14M12 5v14"/>',
   join: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/>',

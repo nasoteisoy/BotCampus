@@ -6,15 +6,15 @@
 export const COLORS = ['blue', 'red', 'yellow', 'grey'];          // blue square · red circle · yellow star · grey triangle
 export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];             // side 0 up · 1 right · 2 down · 3 left
 export const ROLES = {
-  navigator: { hp: 3, color: '#f2c230', label: 'Navigator' },
-  explorer: { hp: 3, color: '#3fbf5a', label: 'Explorer' },
-  healer: { hp: 3, color: '#f07a2a', label: 'Healer' },
-  spelunker: { hp: 3, color: '#2b2b33', label: 'Spelunker' },
-  biologist: { hp: 2, color: '#2f6fe0', label: 'Biologist' },
-  chemist: { hp: 0, color: '#f2f2f2', label: 'Chemist' },          // R-62 immune to stings, no health meter
+  navigator: { hp: 3, color: '#f2c230', label: 'Guide' },
+  explorer: { hp: 3, color: '#3fbf5a', label: 'Ranger' },
+  healer: { hp: 3, color: '#f07a2a', label: 'Mender' },
+  spelunker: { hp: 3, color: '#2b2b33', label: 'Digger' },
+  biologist: { hp: 2, color: '#2f6fe0', label: 'Hunter' },
+  chemist: { hp: 0, color: '#f2f2f2', label: 'Brewer' },          // R-62 immune to stings, no health meter
 };
 export const DIFFS = ['Novice', 'Normal', 'Elite', 'Legendary'];
-// R-40 threat meter: cards per turn at each tick, top = burst (lose). Ticks 0-3 = Novice/Normal/Elite/Legendary start.
+// R-40 danger meter: cards per turn at each tick, top = burst (lose). Ticks 0-3 = Novice/Normal/Elite/Legendary start.
 // Read off the rulebook's meter picture: 3 ticks of 2, 5 of 3, 5 of 4, 4 of 5, then the burst (see GAP-1).
 export const LADDER = [2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5, 5, 5, 'burst'];
 export const SUPPLY = { eggs: 20, hatch: 15, adults: 12, webs: 24 };  // R-03
@@ -23,37 +23,37 @@ export const SUPPLY = { eggs: 20, hatch: 15, adults: 12, webs: 24 };  // R-03
 // kind: machine/feature on the explored side. Crystal tiles: crystal 'lit' (illuminated) or 'broken'.
 const T = (n, name, o = {}) => ({ n, name, machine: null, nest: false, tunnel: false, crystal: null, gear: 0, electrifier: false, workshop: false, landing: false, ...o });
 export const TILE_DEFS = [
-  T(1, "Fools' Landing", { landing: true }),
-  T(2, 'Destruct Switch', { machine: 'destruct', tunnel: true }),
-  T(3, 'Destruct Switch', { machine: 'destruct' }),
-  T(4, 'Compeller', { machine: 'compel', gear: 1 }),
-  T(5, 'Compeller', { machine: 'compel', tunnel: true, gear: 1 }),
-  T(6, 'Configurator', { machine: 'config', nest: true }),
-  T(7, 'Configurator', { machine: 'config' }),
-  T(8, 'Portal', { machine: 'portal', nest: true }),
-  T(9, 'Portal', { machine: 'portal', nest: true }),
-  T(10, 'Configurator', { machine: 'config' }),
-  T(11, 'Compeller', { machine: 'compel', gear: 1 }),
-  T(12, 'Configurator', { machine: 'config' }),
-  T(13, 'Portal', { machine: 'portal', tunnel: true }),
-  T(14, 'Portal', { machine: 'portal' }),
-  T(15, 'Workshop', { workshop: true, gear: 2 }),
-  T(16, 'Electrifier', { electrifier: true, gear: 1 }),
-  T(17, 'Broken Crystal', { crystal: 'broken', gear: 1 }),
-  T(18, 'Nest', { nest: true, gear: 1 }),
-  T(19, 'Broken Crystal', { crystal: 'broken', tunnel: true, gear: 1 }),
-  T(20, 'Tunnel', { tunnel: true, gear: 1 }),
-  T(21, 'Crystal', { crystal: 'lit', nest: true }),
-  T(22, 'Crystal', { crystal: 'lit', tunnel: true }),
-  T(23, 'Crystal', { crystal: 'lit', nest: true }),
-  T(24, 'Crystal', { crystal: 'lit' }),
+  T(1, 'Crash Site', { landing: true }),
+  T(2, 'Blaster', { machine: 'destruct', tunnel: true }),
+  T(3, 'Blaster', { machine: 'destruct' }),
+  T(4, 'Herder', { machine: 'compel', gear: 1 }),
+  T(5, 'Herder', { machine: 'compel', tunnel: true, gear: 1 }),
+  T(6, 'Slider', { machine: 'config', nest: true }),
+  T(7, 'Slider', { machine: 'config' }),
+  T(8, 'Skygate', { machine: 'portal', nest: true }),
+  T(9, 'Skygate', { machine: 'portal', nest: true }),
+  T(10, 'Slider', { machine: 'config' }),
+  T(11, 'Herder', { machine: 'compel', gear: 1 }),
+  T(12, 'Slider', { machine: 'config' }),
+  T(13, 'Skygate', { machine: 'portal', tunnel: true }),
+  T(14, 'Skygate', { machine: 'portal' }),
+  T(15, 'Gear Shed', { workshop: true, gear: 2 }),
+  T(16, 'Zapper', { electrifier: true, gear: 1 }),
+  T(17, 'Dead Gem', { crystal: 'broken', gear: 1 }),
+  T(18, 'Den', { nest: true, gear: 1 }),
+  T(19, 'Dead Gem', { crystal: 'broken', tunnel: true, gear: 1 }),
+  T(20, 'Burrow', { tunnel: true, gear: 1 }),
+  T(21, 'Glow Gem', { crystal: 'lit', nest: true }),
+  T(22, 'Glow Gem', { crystal: 'lit', tunnel: true }),
+  T(23, 'Glow Gem', { crystal: 'lit', nest: true }),
+  T(24, 'Glow Gem', { crystal: 'lit' }),
 ];
 export const DEF = Object.fromEntries(TILE_DEFS.map((d) => [d.n, d]));
 // Each face prints the 4 color symbols around its edges. faces[n] = [unexploredSides, exploredSides] (color index per side).
 const PERMS = [[0, 1, 2, 3], [0, 2, 1, 3], [1, 0, 3, 2], [1, 3, 0, 2], [2, 0, 3, 1], [2, 3, 1, 0], [3, 1, 2, 0], [3, 2, 0, 1], [0, 3, 2, 1], [1, 2, 3, 0], [2, 1, 0, 3], [3, 0, 1, 2]];
 export const FACES = Object.fromEntries(TILE_DEFS.map((d) => [d.n, [PERMS[(d.n * 5) % 12], PERMS[(d.n * 7 + 3) % 12]]]));
 
-// Basic set-up (R-10): rows top→bottom. 'C' = crystal slot, 'J' = jungle slot, 'L' = Fools' Landing, '.' = empty.
+// Basic set-up (R-10): rows top→bottom. 'C' = crystal slot, 'J' = jungle slot, 'L' = Crash Site, '.' = empty.
 export const LAYOUT = [
   '...J...',
   '..CJC..',
@@ -66,7 +66,7 @@ export const LAYOUT = [
 // R-11 starting creatures [x, y, kind]
 export const START_PIECES = [[3, 0, 'eggs'], [3, 1, 'adults'], [1, 2, 'eggs'], [2, 2, 'adults'], [3, 2, 'hatch'], [4, 2, 'adults'], [5, 2, 'eggs'], [2, 3, 'hatch'], [4, 3, 'hatch']];
 
-// Threat deck (R-41..R-52): 17 cards.
+// Jungle deck (R-41..R-52): 17 cards.
 export const THREAT_CARDS = [
   ...COLORS.map((c) => ({ id: 'move-' + c, kind: 'move', color: COLORS.indexOf(c) })),
   ...COLORS.map((c) => ({ id: 'web-' + c, kind: 'web', color: COLORS.indexOf(c) })),
@@ -77,9 +77,9 @@ export const THREAT_CARDS = [
 export const TCARD = Object.fromEntries(THREAT_CARDS.map((c) => [c.id, c]));
 // Equipment deck: 13 cards (R-30). Card faces are not in the rulebook — see checklist GAP-3.
 export const EQUIP_KINDS = {
-  jet: { label: 'Jet Pack', n: 5 },        // move to any tile, may bring 1 adventurer from your tile
-  throttle: { label: 'Time Throttle', n: 4 }, // +3 actions on your turn
-  boom: { label: 'Explosives', n: 4 },     // remove an adjacent tile and everything on it (no adventurers)
+  jet: { label: 'Wing Pack', n: 5 },        // move to any tile, may bring 1 adventurer from your tile
+  throttle: { label: 'Hourglass', n: 4 }, // +3 actions on your turn
+  boom: { label: 'Boom Charge', n: 4 },     // remove an adjacent tile and everything on it (no adventurers)
 };
 
 // ---------- rng ----------
@@ -453,4 +453,4 @@ function resolvePending(st, who, A, fail) {
   return { ok: true, st, ev: st.ev };
 }
 
-export const LOSE_TEXT = { overrun: 'Overrun', burst: 'Total collapse', poisoned: 'Poisoned', sinkhole: 'Lost in a sinkhole', marooned: 'Marooned' };
+export const LOSE_TEXT = { overrun: 'Out of pieces', burst: 'Danger maxed', poisoned: 'Poisoned', sinkhole: 'Lost in a sinkhole', marooned: 'Stranded' };

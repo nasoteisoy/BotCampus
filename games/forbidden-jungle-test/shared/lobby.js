@@ -54,7 +54,7 @@ export function makeHud({ audio, onBack }) {
 }
 
 // ---------- lobby ----------
-export function lobby({ mode, name, tagline, rules, audio }) {
+export function lobby({ mode, name, tagline, rules, audio, note = '' }) {
   const pid = playerId();
   return new Promise((resolve) => {
     const scr = el('<div class="screen"></div>'); document.body.appendChild(scr);
@@ -78,6 +78,7 @@ export function lobby({ mode, name, tagline, rules, audio }) {
         <button class="btn" id="lJoin">${icon('join')}Join room</button>
         <button class="btn" id="lBot">${icon('user')}Solo (both heroes)</button></div>`);
       scr.append(col);
+      if (note) scr.append(el(`<div class="fannote">${note}</div>`));
       $('#lNew', col).onclick = () => { unlock(); create(); };
       $('#lJoin', col).onclick = () => { unlock(); joinScreen(); };
       $('#lBot', col).onclick = async () => {

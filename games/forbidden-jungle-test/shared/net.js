@@ -52,7 +52,18 @@ export function firebaseRoom(code) {
         es.onerror = () => { if (stopped) return; es.close(); setTimeout(() => { if (!stopped) open(); }, 1500); };
       };
       open();
-      return () => { stopped = true; if (es) es.close(); };
+      // Safety net: a phone's event stream can go quiet without any error (network switch, sleeping tab). Every 5s check the room itself;
+      // if it differs from what the stream told us, adopt it and open a fresh stream.
+      const poll = setInterval(async () => {
+        if (stopped || document.visibilityState === 'hidden') return;
+        try {
+          const d = await req('GET', '');
+          if (stopped || JSON.stringify(d) === JSON.stringify(mirror)) return;
+          if (d && mirror && d.st && mirror.st && d.st.v === mirror.st.v && d.meta?.g === mirror.meta?.g && JSON.stringify(d.rm) === JSON.stringify(mirror.rm)) return; // only presence/ping noise differs
+          mirror = d; cb(mirror); if (es) es.close(); open();
+        } catch (x) { /* offline: try again next tick */ }
+      }, 5000);
+      return () => { stopped = true; clearInterval(poll); if (es) es.close(); };
     },
   };
 }

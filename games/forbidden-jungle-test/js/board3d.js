@@ -6,7 +6,8 @@ import { icon } from '../shared/icons.js';
 import * as E from './engine.js';
 
 const S = 1.12;                 // grid pitch (tile 1.0 + gap)
-const PIECE = 1.45, PAWN = 1.35; // creature / pawn scale on the tile
+const SC = { adults: 1.75, hatch: 2.3, eggs: 2.6 }, PAWN = 1.7; // creature / pawn scale on the tile (big enough to read at 390px)
+let ANISO = 4;
 const TH = 0.22;                // tile thickness
 export const SYM_COLORS = ['#3b8cff', '#ff4a4a', '#ffd23f', '#b9c0cc'];
 const ease = { out: (t) => 1 - (1 - t) ** 3, inOut: (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2), back: (t) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2 };
@@ -35,11 +36,11 @@ const TYPE_BG = { config: ['#2f6b33', '#173a1c'], compel: ['#5b2f86', '#25123b']
   broken: ['#6a4a2a', '#2a1a0c'], landing: ['#4b7a3a', '#1e3417'] };
 export function tileKind(d) { return d.landing ? 'landing' : d.crystal === 'lit' ? 'crystal' : d.crystal === 'broken' ? 'broken' : d.machine || (d.workshop ? 'workshop' : d.electrifier ? 'electrifier' : d.nest ? 'nest' : 'tunnel'); }
 export const KIND_ICON = { config: 'slide', compel: 'magnet', destruct: 'bomb', portal: 'portal', workshop: 'wrench', electrifier: 'zap', nest: 'nest', tunnel: 'tunnel', crystal: 'crystal', broken: 'crystalx', landing: 'rocket' };
-export const KIND_SHORT = { config: 'CONFIGURATOR', compel: 'COMPELLER', destruct: 'DESTRUCT', portal: 'PORTAL', workshop: 'WORKSHOP', electrifier: 'ELECTRIFIER', nest: 'NEST', tunnel: 'TUNNEL', crystal: 'CRYSTAL', broken: 'BROKEN', landing: "FOOLS' LANDING" };
+export const KIND_SHORT = { config: 'SLIDER', compel: 'HERDER', destruct: 'BLASTER', portal: 'SKYGATE', workshop: 'GEAR SHED', electrifier: 'ZAPPER', nest: 'DEN', tunnel: 'BURROW', crystal: 'GLOW GEM', broken: 'DEAD GEM', landing: 'CRASH SITE' };
 
 function tileTexture(n, exp) {
-  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
-  const d = E.DEF[n]; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.scale(2, 2); // drawn at 256 units, stored at 512 so it stays sharp
+  const d = E.DEF[n]; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = ANISO;
   const R = srand(n * 7 + (exp ? 3 : 0));
   if (!exp) {
     const gr = g.createRadialGradient(128, 128, 20, 128, 128, 180); gr.addColorStop(0, '#2c5a3c'); gr.addColorStop(1, '#0d2418'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
@@ -50,7 +51,7 @@ function tileTexture(n, exp) {
       g.strokeStyle = 'rgba(220,255,180,.18)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke(); g.restore();
     }
     if (d.crystal) { const gl = g.createRadialGradient(128, 128, 4, 128, 128, 90); gl.addColorStop(0, 'rgba(255,120,230,.95)'); gl.addColorStop(0.5, 'rgba(220,60,200,.45)'); gl.addColorStop(1, 'rgba(220,60,200,0)'); g.fillStyle = gl; g.fillRect(0, 0, 256, 256); }
-    if (d.landing) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 200, 256, 44); g.fillStyle = '#ffe9a8'; g.font = '800 24px system-ui'; g.textAlign = 'center'; g.fillText("FOOLS' LANDING", 128, 230); }
+    if (d.landing) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 200, 256, 44); g.fillStyle = '#ffe9a8'; g.font = '800 24px system-ui'; g.textAlign = 'center'; g.fillText('CRASH SITE', 128, 230); }
   } else {
     const kind = tileKind(d); const [c1, c2] = TYPE_BG[kind];
     const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
@@ -61,7 +62,7 @@ function tileTexture(n, exp) {
     const badges = []; if (d.nest && kind !== 'nest') badges.push('nest'); if (d.tunnel && kind !== 'tunnel') badges.push('tunnel');
     Promise.all([iconImg(KIND_ICON[kind], '#fff6d0'), ...badges.map((b) => iconImg(b, '#ffd23f')), iconImg('gear', '#ffffff')]).then(([big, ...rest]) => {
       const gearImg = rest.pop();
-      g.globalAlpha = 0.28; if (big) g.drawImage(big, 58, 34, 140, 140); g.globalAlpha = 1;
+      if (big) { g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.arc(128, 104, 74, 0, 7); g.fill(); g.globalAlpha = 0.95; g.drawImage(big, 66, 42, 124, 124); g.globalAlpha = 1; }
       rest.forEach((im, i) => { if (!im) return; g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.arc(40 + i * 52, 40, 24, 0, 7); g.fill(); g.drawImage(im, 22 + i * 52, 22, 36, 36); });
       for (let i = 0; i < d.gear; i++) if (gearImg) g.drawImage(gearImg, 210 - i * 38, 156, 34, 34);
       drawEdges(); tex.needsUpdate = true;
@@ -71,7 +72,7 @@ function tileTexture(n, exp) {
     const face = E.FACES[n][exp ? 1 : 0];
     const pos = [[128, 14], [242, 128], [128, 242], [14, 128]];
     for (let s = 0; s < 4; s++) { const [x, y] = pos[s]; const ox = s % 2 === 0 ? 14 : 0, oy = s % 2 === 1 ? 14 : 0; drawSymbol(g, face[s], x - ox, y - oy, 8); drawSymbol(g, face[s], x + ox, y + oy, 8); }
-    g.strokeStyle = 'rgba(255,240,200,.35)'; g.lineWidth = 4; g.strokeRect(2, 2, 252, 252);
+    g.strokeStyle = 'rgba(255,240,200,.55)'; g.lineWidth = 5; g.strokeRect(2.5, 2.5, 251, 251); g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 2; g.strokeRect(6.5, 6.5, 243, 243);
   }
   drawEdges(); tex.needsUpdate = true;
   return tex;
@@ -97,6 +98,14 @@ export function labelSprite(text, color = '#ffd23f', size = 0.36) {
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
   sp.scale.set(size, size, 1); sp.renderOrder = 10; return sp;
+}
+
+export function pillSprite(text, color = '#ffffff', size = 0.5) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = 'rgba(10,8,4,.85)'; g.beginPath(); g.roundRect(8, 16, 240, 96, 48); g.fill(); g.strokeStyle = color; g.lineWidth = 6; g.stroke();
+  g.font = '900 72px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(text, 128, 68);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })); sp.scale.set(size, size / 2, 1); sp.renderOrder = 10; return sp;
 }
 
 // ---------- parts ----------
@@ -156,7 +165,7 @@ function makeProp(kind) {
 // ---------- stage ----------
 export function createBoard(canvas, { onTap }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75)); renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2.5)); ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy()); renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b1a12); scene.fog = new THREE.Fog(0x0b1a12, 14, 30);
   scene.add(new THREE.HemisphereLight(0xcfffe0, 0x1a2a10, 1.3));
   const sun = new THREE.DirectionalLight(0xfff2d0, 2.2); sun.position.set(4, 10, 6); scene.add(sun);
@@ -217,18 +226,23 @@ export function createBoard(canvas, { onTap }) {
     else if (t.exp || d.landing) prop = makeProp(kind);
     if (prop) { prop.position.set(-0.24, 0, -0.22); o.content.add(prop); o.prop = prop; o.propKind = t.exp ? kind : 'hidden'; }
   }
-  // creature/pawn layout inside a tile
-  const SLOTS = { adults: [[0.24, -0.24], [0.06, -0.3], [0.33, -0.06], [0.14, -0.12]], hatch: [[0.3, 0.16], [0.12, 0.12], [0.34, 0.33], [0.16, 0.3]], eggs: [[-0.04, 0.34], [-0.18, 0.37], [0.08, 0.4], [-0.32, 0.38]] };
-  const PAWN_SLOTS = [[-0.28, 0.08], [-0.12, 0.18]];
+  // creature/pawn layout inside a tile: one big figure per kind (+ up to 2 behind it) and a number badge when there are more
+  const SLOTS = { adults: [[0.2, -0.2], [0.35, -0.04], [0.02, -0.32]], hatch: [[0.27, 0.2], [0.1, 0.3], [0.4, 0.36]], eggs: [[-0.02, 0.3], [-0.16, 0.39], [0.12, 0.4]] };
+  const BADGE_Y = { adults: 0.7, hatch: 0.5, eggs: 0.46 }, BADGE_COL = { adults: '#ffd0d0', hatch: '#b8fff2', eggs: '#ffd9b8' };
+  const PAWN_SLOTS = [[-0.3, 0.14], [-0.1, 0.02]];
   const makers = { adults: makeAdult, hatch: makeHatch, eggs: makeEgg };
   function layoutPieces(o, t) {
     for (const k of ['adults', 'hatch', 'eggs']) {
-      const P = o.piece[k] || (o.piece[k] = { meshes: [], label: null });
-      const want = Math.min(t[k], 4);
-      while (P.meshes.length < want) { const m = makers[k](); const [x, z] = SLOTS[k][P.meshes.length]; m.position.set(x, 0, z); m.rotation.y = Math.random() * 6; m.scale.setScalar(0.01); o.content.add(m); P.meshes.push(m); const mm = m; tween(0.35, (e) => mm.scale.setScalar(Math.max(0.01, e * PIECE)), { ease: ease.back }); }
+      const P = o.piece[k] || (o.piece[k] = { meshes: [], label: null, n: 0 });
+      const want = Math.min(t[k], 3);
+      while (P.meshes.length < want) { const i = P.meshes.length; const m = makers[k](); const [x, z] = SLOTS[k][i]; m.position.set(x, 0, z); m.rotation.y = Math.random() * 6; m.scale.setScalar(0.01); o.content.add(m); P.meshes.push(m); const sc = SC[k] * (i ? 0.82 : 1); tween(0.4, (e) => m.scale.setScalar(Math.max(0.01, e * sc)), { ease: ease.back, delay: i * 0.05 }); }
       while (P.meshes.length > want) o.content.remove(P.meshes.pop());
+      if (t[k] !== P.n) { // count changed: tiny pop on the lead figure
+        if (P.meshes[0] && P.n) { const m = P.meshes[0], b = SC[k]; tween(0.3, (e, raw) => m.scale.setScalar(b * (1 + 0.25 * Math.sin(raw * Math.PI)))); }
+        P.n = t[k];
+      }
       if (P.label) { o.content.remove(P.label); P.label = null; }
-      if (t[k] > 1) { const [x, z] = SLOTS[k][0]; P.label = labelSprite(String(t[k]), k === 'adults' ? '#ff8a8a' : k === 'hatch' ? '#7ff5e0' : '#ffb27a', 0.24); P.label.position.set(x, k === 'adults' ? 0.46 : 0.26, z); o.content.add(P.label); }
+      if (t[k] > 1) { const [x, z] = SLOTS[k][0]; P.label = labelSprite(String(t[k]), BADGE_COL[k], 0.34); P.label.position.set(x + 0.1, BADGE_Y[k], z); o.content.add(P.label); }
     }
   }
   function webMesh(k) {
@@ -247,7 +261,10 @@ export function createBoard(canvas, { onTap }) {
       } else if (fresh) o.g.position.set(tx, 0, tz);
       layoutPieces(o, t);
       // portal power pips
-      if (o.prop && o.propKind === 'portal') { const k = E.litAround(st, t.n); o.prop.userData.core.material.opacity = 0.25 + k * 0.17; o.prop.userData.lit = k; }
+      if (o.prop && o.propKind === 'portal') {
+        const k = E.litAround(st, t.n); o.prop.userData.core.material.opacity = 0.25 + k * 0.17; const was = o.prop.userData.lit; o.prop.userData.lit = k;
+        if (!o.pip || o.pip.k !== k) { if (o.pip) o.content.remove(o.pip.s); const s = pillSprite(k + '/4', k === 4 ? '#7dffa0' : '#ffc6f4', 0.5); s.position.set(-0.24, 0.62, -0.22); o.content.add(s); o.pip = { s, k }; if (was !== undefined && k > was) gemToPortal(t.n, k); }
+      }
     }
     for (const n of Object.keys(tiles)) if (!seen.has(n)) dropTile(n, opts.why && opts.why[n]);
     // pawns
@@ -258,8 +275,15 @@ export function createBoard(canvas, { onTap }) {
       const together = Object.values(st.heroes).filter((x) => x.at === h.at).length > 1;
       const [sx, sz] = together ? PAWN_SLOTS[i] : [-0.2, 0.12];
       const target = new THREE.Vector3(wx(t.x) + sx, 0, wz(t.y) + sz);
-      if (!pw.userData.placed) { pw.position.copy(target); pw.userData.placed = true; }
-      else if (pw.position.distanceTo(target) > 0.01) { const from = pw.position.clone(); const far = from.distanceTo(target); tween(0.35 + Math.min(0.5, far * 0.12), (e) => { pw.position.lerpVectors(from, target, e); pw.position.y = Math.sin(e * Math.PI) * (0.25 + far * 0.15); }, { ease: ease.inOut, delay: opts.slideDelay || 0 }); }
+      if (!pw.userData.placed) { pw.position.copy(target); pw.userData.placed = true; pw.userData.turnSeen = st.turn; }
+      else if (pw.position.distanceTo(target) > 0.01) {
+        const from = pw.position.clone(); const far = from.distanceTo(target);
+        tween(0.38 + Math.min(0.5, far * 0.12), (e, raw) => {
+          pw.position.lerpVectors(from, target, e); pw.position.y = Math.sin(e * Math.PI) * (0.3 + far * 0.15);
+          let sy = 1 + 0.22 * Math.sin(raw * Math.PI); if (raw > 0.86) sy = 1 - 0.32 * Math.sin((raw - 0.86) / 0.14 * Math.PI); // stretch in the air, squash on landing
+          const sxz = 1 / Math.sqrt(sy); pw.scale.set(PAWN * sxz, PAWN * sy, PAWN * sxz);
+        }, { ease: null, delay: opts.slideDelay || 0 }).then(() => { pw.scale.setScalar(PAWN); puffAt(pw.position, [0.8, 0.9, 0.6], 8); });
+      }
       pw.userData.ring.visible = st.turn === p && !st.over;
     });
     // webs
@@ -277,34 +301,68 @@ export function createBoard(canvas, { onTap }) {
   function dropTile(n, why) {
     const o = tiles[n]; delete tiles[n]; if (!o) return;
     const p = o.g.position.clone();
-    if (why === 'destruct' || why === 'boom') { explode(p); }
-    else { for (let i = 0; i < 40; i++) dust.spawn(p.x + (Math.random() - 0.5), 0.05, p.z + (Math.random() - 0.5), (Math.random() - 0.5) * 0.6, 0.6 + Math.random(), (Math.random() - 0.5) * 0.6, 1.4, 0.25, 0.7, 0.35, 0.28, 0.2, 0.8, 1.2, 0.4); shake(0.5); }
-    const rz = (Math.random() - 0.5) * 0.8;
-    tween(1.2, (e) => { o.g.position.y = -e * e * 6; o.g.rotation.z = rz * e; o.g.rotation.x = rz * 0.7 * e; }, { ease: null }).then(() => scene.remove(o.g));
+    if (why === 'destruct' || why === 'boom') {
+      explode(p); const rz = (Math.random() - 0.5) * 0.8;
+      tween(1.2, (e) => { o.g.position.y = -e * e * 6; o.g.rotation.z = rz * e; o.g.rotation.x = rz * 0.7 * e; }, { ease: null }).then(() => scene.remove(o.g));
+      return;
+    }
+    // sinkhole: the tile shakes, jungle leaves grow over it, then it sinks into the ground
+    const leaves = [];
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.28 + Math.random(), r = 0.12 + Math.random() * 0.3; const lf = part(G.sphere, leafM[i % 4], 0.3, 0.03, 0.12, Math.cos(a) * r, 0.1 + i * 0.012, Math.sin(a) * r); lf.rotation.y = -a; lf.scale.multiplyScalar(0.01); o.g.add(lf); leaves.push([lf, 0.3 + Math.random() * 0.12]); }
+    shake(0.25);
+    tween(0.75, (e, raw) => { o.g.position.x = p.x + Math.sin(raw * 60) * 0.03 * raw; o.g.position.z = p.z + Math.cos(raw * 50) * 0.03 * raw; leaves.forEach(([lf, L], i) => { const k = Math.min(1, Math.max(0, e * 1.5 - i * 0.06)); lf.scale.set(L * k + 0.001, 0.03 * k + 0.001, L * 0.4 * k + 0.001); }); }, { ease: null })
+      .then(() => {
+        for (let i = 0; i < 46; i++) dust.spawn(p.x + (Math.random() - 0.5), 0.05, p.z + (Math.random() - 0.5), (Math.random() - 0.5) * 0.7, 0.6 + Math.random(), (Math.random() - 0.5) * 0.7, 1.4, 0.28, 0.75, 0.35, 0.28, 0.2, 0.8, 1.2, 0.4); shake(0.55);
+        return tween(1.0, (e) => { o.g.position.set(p.x, -e * e * 1.5, p.z); o.g.rotation.z = e * 0.25; }, { ease: null });
+      }).then(() => scene.remove(o.g));
   }
 
   // ---------- camera fit ----------
+  const tmpCam = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+  let zoomOn = false, focusN = null; const pan = { x: 0, z: 0 }; const ZK = 1.9;
   function fit(instant) {
     if (!cur) return;
     const ts = Object.values(cur.tiles); if (!ts.length) return;
-    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-    for (const t of ts) { x0 = Math.min(x0, wx(t.x)); x1 = Math.max(x1, wx(t.x)); z0 = Math.min(z0, wz(t.y)); z1 = Math.max(z1, wz(t.y)); }
-    const tilt = 0.58; // radians from straight down
-    const w = x1 - x0 + 1.15, d = z1 - z0 + 1.15, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    const H = innerHeight, W = innerWidth; const usable = Math.max(200, H - insets.top - insets.bottom); const usableW = Math.max(200, W - insets.right);
-    const vf = THREE.MathUtils.degToRad(camera.fov) * (usable / H); const hf = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * usableW / H);
-    const dist = Math.max((d * Math.cos(tilt) + 0.6) / 2 / Math.tan(vf / 2), w / 2 / Math.tan(hf / 2)) + 0.6;
-    rig.toLook.set(cx, 0, cz); rig.toPos.set(cx, Math.cos(tilt) * dist, cz + Math.sin(tilt) * dist);
-    camera.setViewOffset(W, H, insets.right / 2, (insets.bottom - insets.top) / 2, W, H); camera.updateProjectionMatrix();
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const pts = [];
+    for (const t of ts) { const x = wx(t.x), z = wz(t.y); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+      for (const [dx, dz] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) { pts.push(new THREE.Vector3(x + dx, 0, z + dz), new THREE.Vector3(x + dx * 0.6, 0.75, z + dz * 0.6)); } }
+    const W = innerWidth, H = innerHeight; const tilt = W > H ? 0.62 : 0.7;
+    const ux = (W - insets.right) / 2, uy = (insets.top + H - insets.bottom) / 2; // centre of the free area
+    const uw = Math.max(160, W - insets.right - 8), uh = Math.max(160, H - insets.top - insets.bottom - 6);
+    tmpCam.fov = camera.fov; tmpCam.aspect = W / H; tmpCam.clearViewOffset(); tmpCam.updateProjectionMatrix();
+    const place = (look, d) => { tmpCam.position.set(look.x, Math.cos(tilt) * d, look.z + Math.sin(tilt) * d); tmpCam.lookAt(look); tmpCam.updateMatrixWorld(); };
+    const bbox = () => { let a = 1e9, b = -1e9, c = 1e9, e = -1e9; const v = new THREE.Vector3(); for (const p of pts) { v.copy(p).project(tmpCam); const px = (v.x + 1) / 2 * W, py = (1 - v.y) / 2 * H; a = Math.min(a, px); b = Math.max(b, px); c = Math.min(c, py); e = Math.max(e, py); } return { w: b - a, h: e - c, cx: (a + b) / 2, cy: (c + e) / 2 }; };
+    const center = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2); let dist = 14, bb;
+    for (let i = 0; i < 7; i++) { place(center, dist); bb = bbox(); dist *= Math.max(bb.w / uw, bb.h / uh); }
+    place(center, dist); bb = bbox();
+    let look = center, sx = ux - bb.cx, sy = uy - bb.cy;
+    if (zoomOn) {
+      const f = tiles[focusN]?.g.position; const base = f ? new THREE.Vector3(f.x, 0, f.z) : center;
+      pan.x = Math.max(x0 - 0.6 - base.x, Math.min(x1 + 0.6 - base.x, pan.x)); pan.z = Math.max(z0 - 0.6 - base.z, Math.min(z1 + 0.6 - base.z, pan.z));
+      look = new THREE.Vector3(base.x + pan.x, 0, base.z + pan.z); dist /= ZK; sx = ux - W / 2; sy = uy - H / 2;
+    }
+    scene.fog.near = dist + 5; scene.fog.far = dist + 26; // the fog follows the camera so a far-away board is never murky
+    rig.toLook.copy(look); rig.toPos.set(look.x, Math.cos(tilt) * dist, look.z + Math.sin(tilt) * dist);
+    camera.setViewOffset(W, H, -sx, -sy, W, H); camera.updateProjectionMatrix();
     if (instant) { rig.pos.copy(rig.toPos); rig.look.copy(rig.toLook); }
   }
+  function setZoom(on) { zoomOn = !!on; pan.x = pan.z = 0; fit(); }
+  function setFocus(n) { if (focusN !== n) { focusN = n; if (zoomOn) { pan.x = pan.z = 0; fit(); } } }
 
   // ---------- picking ----------
   const ray = new THREE.Raycaster(), v2 = new THREE.Vector2();
-  let down = null;
-  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+  let down = null; const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); const gA = new THREE.Vector3(), gB = new THREE.Vector3();
+  const ground = (x, y, out) => { v2.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(v2, camera); return ray.ray.intersectPlane(plane, out); };
+  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false }; });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!down || !zoomOn) return;
+    if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10) return; down.moved = true;
+    if (ground(down.lx, down.ly, gA) && ground(e.clientX, e.clientY, gB)) { pan.x -= gB.x - gA.x; pan.z -= gB.z - gA.z; }
+    down.lx = e.clientX; down.ly = e.clientY; fit(true);
+  });
+  canvas.addEventListener('pointercancel', () => { down = null; });
   canvas.addEventListener('pointerup', (e) => {
-    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 14) { down = null; return; } down = null;
+    if (!down || down.moved || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 14) { down = null; return; } down = null;
     const hit = pickAt(e.clientX, e.clientY); if (hit) onTap(hit);
   });
   function pickAt(x, y) {
@@ -339,6 +397,9 @@ export function createBoard(canvas, { onTap }) {
     for (const o of Object.values(tiles)) {
       if (o.prop && o.prop.userData.spin) o.prop.userData.spin.rotation.y += dt * 2;
       if (o.prop && o.propKind === 'portal') { o.prop.userData.ring.rotation.z += dt * (0.3 + (o.prop.userData.lit || 0) * 0.6); }
+      if (o.prop && (o.propKind === 'crystal' || o.propKind === 'hidden')) { let k = 1 + 0.045 * Math.sin(now * 2.6 + o.g.position.x * 3); if (o.popT > 0) { o.popT -= dt; k *= Math.max(0.01, ease.back(1 - Math.max(0, o.popT) / 0.7)); } o.prop.scale.setScalar(k); o.prop.rotation.y += dt * 0.5; }
+      for (const m of (o.piece.eggs?.meshes || [])) m.rotation.z = Math.sin(now * 2 + m.position.x * 9) * 0.05;
+      for (const m of (o.piece.hatch?.meshes || [])) m.position.y = Math.max(0, Math.sin(now * 5 + m.position.z * 13)) * 0.012;
       for (const m of (o.piece.adults?.meshes || [])) { const b = m.userData.body; if (b) b.position.y = Math.sin(now * 3 + m.position.x * 20) * 0.015; }
     }
   });
@@ -364,7 +425,7 @@ export function createBoard(canvas, { onTap }) {
   }
   function crawl(from, to, a, h) {
     const pa = tilePos(from), pb = tilePos(to); if (!pa || !pb) return;
-    const list = [...Array(Math.min(a, 2))].map(makeAdult).concat([...Array(Math.min(h, 2))].map(makeHatch)); list.forEach((m) => m.scale.setScalar(PIECE));
+    const list = [...Array(Math.min(a, 2))].map(makeAdult).concat([...Array(Math.min(h, 2))].map(makeHatch)); list.forEach((m, i) => m.scale.setScalar(i < Math.min(a, 2) ? SC.adults : SC.hatch));
     list.forEach((m, i) => { scene.add(m); const off = (i - list.length / 2) * 0.12; tween(0.55, (e) => { m.position.set(pa.x + (pb.x - pa.x) * e + off, Math.sin(e * Math.PI) * 0.12, pa.z + (pb.z - pa.z) * e + off * 0.5); m.lookAt(pb.x, 0, pb.z); }, { ease: ease.inOut }).then(() => scene.remove(m)); });
   }
   function zap(n) {
@@ -381,14 +442,34 @@ export function createBoard(canvas, { onTap }) {
       const l = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xff8ae0 })); scene.add(l); beams.push(l); }
     const o = tiles[n]; const core = o?.prop?.userData.core;
     const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 8, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xc9a8ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); pillar.position.set(p.x, 4, p.z); scene.add(pillar);
-    tween(2.4, (e) => { if (core) core.material.opacity = 0.4 + e * 0.6; pillar.material.opacity = e * 0.55; if (o?.prop) o.prop.userData.ring.rotation.z += e * 0.5; for (let i = 0; i < 4; i++) fx.spawn(p.x + (Math.random() - 0.5) * 0.8, Math.random() * 0.4, p.z + (Math.random() - 0.5) * 0.8, 0, 2 + Math.random() * 3, 0, 1.2, 0.12, 0.02, 0.9, 0.7, 1, 1, 0, -1); }, { ease: null })
-      .then(() => { flash('#ffffff', 0.85); shake(0.6); for (const pw of Object.values(pawns)) { const b = pw.position.clone(); tween(1.2, (e) => { pw.position.y = b.y + e * 3; pw.scale.setScalar(Math.max(0.01, PAWN * (1 - e))); }); } beams.forEach((l) => scene.remove(l)); });
+    return tween(2.4, (e) => { if (core) core.material.opacity = 0.4 + e * 0.6; pillar.material.opacity = e * 0.55; if (o?.prop) o.prop.userData.ring.rotation.z += e * 0.5; for (let i = 0; i < 4; i++) fx.spawn(p.x + (Math.random() - 0.5) * 0.8, Math.random() * 0.4, p.z + (Math.random() - 0.5) * 0.8, 0, 2 + Math.random() * 3, 0, 1.2, 0.12, 0.02, 0.9, 0.7, 1, 1, 0, -1); }, { ease: null })
+      .then(() => { flash('#ffffff', 0.85); shake(0.6); beams.forEach((l) => scene.remove(l)); return Promise.all(Object.values(pawns).map((pw) => { const b = pw.position.clone(); return tween(1.3, (e) => { pw.position.y = b.y + e * 3; pw.rotation.y = e * 9; pw.scale.setScalar(Math.max(0.01, PAWN * (1 - e))); }); })); });
   }
   function flip(n) { const o = tiles[n]; if (!o) return; tween(0.5, (e, raw) => { o.top.scale.y = 1; o.top.rotation.x = Math.sin(raw * Math.PI) * 0.6; o.g.position.y = Math.sin(raw * Math.PI) * 0.35; }, { ease: null }); puffAt(o.g.position, [1, 0.9, 0.5], 18); }
 
+  function ringBurst(p, color, r1 = 0.7) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.16, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(p.x, 0.12, p.z); scene.add(m);
+    tween(0.6, (e) => { m.scale.setScalar(1 + e * r1 * 8); m.material.opacity = 0.9 * (1 - e); }).then(() => scene.remove(m));
+  }
+  function sparkle(p, rgb, n = 26, up = 2.2) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, sp = 0.4 + Math.random() * 1.3; fx.spawn(p.x, 0.25, p.z, Math.cos(a) * sp, 1 + Math.random() * up, Math.sin(a) * sp, 0.9, 0.14, 0.02, rgb[0], rgb[1], rgb[2], 1, 1.2, 2.2); } }
+  // a gem was revealed: pop it up with a sparkle ring
+  function crystalPop(n) {
+    const o = tiles[n]; if (!o) return; const p = o.g.position; o.popT = 0.7;
+    sparkle({ x: p.x - 0.24, z: p.z - 0.22 }, [1, 0.55, 0.9]); ringBurst({ x: p.x - 0.24, z: p.z - 0.22 }, 0xff8ae0); flash('#ff7ad8', 0.22); shake(0.12);
+  }
+  // a lit gem now touches a skygate: sparkle from the gate and bump its counter
+  function gemToPortal(n, k) {
+    const o = tiles[n]; if (!o) return; const p = o.g.position; const s = o.pip?.s;
+    sparkle({ x: p.x - 0.24, z: p.z - 0.22 }, k === 4 ? [0.5, 1, 0.6] : [1, 0.6, 1], 30); ringBurst({ x: p.x - 0.24, z: p.z - 0.22 }, k === 4 ? 0x7dffa0 : 0xffc6f4, 0.9);
+    if (s) { const b = s.scale.clone(); tween(0.5, (e, raw) => { const f = 1 + 0.5 * Math.sin(raw * Math.PI); s.scale.set(b.x * f, b.y * f, 1); }, { ease: null }); }
+  }
+  // soft fireflies drifting over the jungle
+  let fly = 0; frames.push((dt) => { fly -= dt; if (fly > 0 || !cur) return; fly = 0.18; const a = Math.random() * 6.28, r = 1 + Math.random() * 5; fx.spawn(Math.cos(a) * r, 0.3 + Math.random() * 1.2, Math.sin(a) * r, (Math.random() - 0.5) * 0.25, 0.1 + Math.random() * 0.2, (Math.random() - 0.5) * 0.25, 3.2, 0.07, 0.03, 0.8, 1, 0.45, 0.75, 0.3, 0); });
+
   return {
+    setZoom, setFocus, get zoomed() { return zoomOn; },
     sync, setHighlights, setGhosts, setPing, screenOf, tilePos, fit, setInsets(t, b, r = 0) { insets = { top: t, bottom: b, right: r }; fit(); },
-    fx: { sting, webSpin, crawl, zap, portalWin, flip, explode, puffAt, floatText, shake, flash }, wait, resize,
+    fx: { sting, webSpin, crawl, zap, portalWin, flip, explode, puffAt, floatText, shake, flash, crystalPop, gemToPortal }, wait, resize,
     get pawns() { return pawns; },
   };
 }
