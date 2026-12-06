@@ -3,7 +3,7 @@ import { ui, makeHud, lobby, presence, showEnd, voteRematch, maybeStartRematch }
 import { createSpaceAudio } from '../shared/sfx.js';
 import { icon } from '../shared/icons.js';
 import * as E from './engine.js';
-import { createBoard, tileKind, KIND_ICON, SYM_COLORS } from './board3d.js';
+import { createBoard, tileKind, KIND_ICON, SYM_COLORS, COL } from './board3d.js';
 
 const { el, $ } = ui;
 const FAN_NOTE = 'Fan-made version for play at home, based on Forbidden Jungle by Matt Leacock (Gamewright). All art, icons and text here are our own.';
@@ -37,7 +37,8 @@ const CARD_UI = {
   eggs: ['nest', 'Eggs found', '1 egg on every den.'], hatchemerge: ['tunnel', 'Hatchlings out', '1 hatchling in every burrow.'], adultemerge: ['portal', 'Adults out', '1 adult on every skygate (no sting).'],
   collapse: ['arrowup', 'Sinkhole', 'The lowest-numbered explored tile sinks away.'], rise: ['alert', 'Danger up', 'The meter goes up 1.'], riseshuffle: ['shuffle', 'Danger up + shuffle', 'Meter up 1, then used cards go under the deck.'],
 };
-const SYM_NAME = ['blue square', 'red circle', 'yellow star', 'grey triangle'];
+const SYM_NAME = ['white square', 'orange circle', 'violet star', 'teal triangle'];
+const dot = (c) => `<svg width="26" height="26" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="${c}" stroke="#fff" stroke-width="1.5"/></svg>`;
 const symSvg = (k, s = 18) => {
   const c = SYM_COLORS[k]; const sh = k === 0 ? '<rect x="5" y="5" width="14" height="14"/>' : k === 1 ? '<circle cx="12" cy="12" r="8"/>' : k === 2 ? '<path d="m12 2 3 7h7l-5.5 4.5 2 7.5-6.5-4.5L5.5 21l2-7.5L2 9h7z"/>' : '<path d="M12 3 22 20H2z"/>';
   return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="${c}" stroke="#000" stroke-width="1.2">${sh}</svg>`;
@@ -50,48 +51,166 @@ let board; let lastPips = [], lastHp = {};
 const actor = () => (solo ? st.turn : me);
 const myTurn = () => st && st.phase === 'act' && (solo || st.turn === me);
 const heroName = (p) => E.ROLES[st.heroes[p].role].label;
+const heroCol = (p) => ((solo ? st.turn === p : me === p) ? COL.meCss : COL.otherCss); // blue = you (the hero you move), violet = the other one
+const paintHeroes = () => board.setHeroColors({ p1: heroCol('p1'), p2: heroCol('p2') });
 
 // ---------- DOM ----------
 function buildUi() {
-  document.body.append(el(`<div class="strip" id="strip">
-    <button class="chip threat" id="sThreat" aria-label="Danger meter">${icon('alert', 18)}<b id="sRate">2</b><span class="meter" id="sMeter"></span></button>
-    <button class="chip" id="sEgg" aria-label="Eggs left">${icon('egg', 18)}<b></b></button>
-    <button class="chip" id="sHatch" aria-label="Hatchlings left">${icon('hatch', 18)}<b></b></button>
-    <button class="chip" id="sAdult" aria-label="Adults left">${icon('adult', 18)}<b></b></button>
-    <button class="chip" id="sWeb" aria-label="Webs left">${icon('web', 18)}<b></b></button>
-    <button class="chip" id="sDeck" aria-label="Jungle cards">${icon('cards', 18)}</button>
-    <button class="chip" id="sHelp" aria-label="Guide">${icon('book', 18)}</button></div>`));
-  document.body.append(el(`<button class="fab" id="sZoom" aria-label="Zoom in on the active hero">${icon('zoomin', 24)}</button>`));
+  document.body.append(el(`<div class="strip" id="strip"><div class="srow">
+    <button class="chip threat" id="sThreat" data-learn="chip:danger" aria-label="Danger meter">${icon('alert', 18)}<b id="sRate">2</b><span class="meter" id="sMeter"></span><em>Danger</em></button>
+    <button class="chip" id="sDeck" data-learn="chip:deck" aria-label="Jungle cards">${icon('cards', 18)}<em>Cards</em></button>
+    <button class="chip" id="sHelp" data-learn="chip:guide" aria-label="Guide">${icon('book', 18)}<em>Guide</em></button>
+    <button class="chip" id="sLearn" aria-label="Learn mode">${icon('info', 18)}<em>Learn</em></button></div><div class="srow">
+    <button class="chip" id="sEgg" data-learn="chip:eggs" aria-label="Eggs left">${icon('egg', 18)}<b></b><em>Eggs</em></button>
+    <button class="chip" id="sHatch" data-learn="chip:hatch" aria-label="Hatchlings left">${icon('hatch', 18)}<b></b><em>Hatch</em></button>
+    <button class="chip" id="sAdult" data-learn="chip:adults" aria-label="Adults left">${icon('adult', 18)}<b></b><em>Adults</em></button>
+    <button class="chip" id="sWeb" data-learn="chip:webs" aria-label="Webs left">${icon('web', 18)}<b></b><em>Webs</em></button></div></div>`));
   document.body.append(el(`<div class="prompt hide" id="prompt"><span></span><button class="btn mini" id="pX" aria-label="Cancel">${icon('x', 18)}</button></div>`));
   document.body.append(el(`<div class="panel" id="panel">
     <div class="heroes" id="heroes"></div>
-    <div class="acts"><div class="apips" id="pips"></div><div class="who" id="who"></div></div>
+    <div class="acts"><div class="apipbox" data-learn="pips"><em class="plbl">Actions</em><div class="apips" id="pips"></div></div><button class="chip zoomb" id="sZoom" data-learn="chip:zoom" aria-label="Zoom">${icon('zoomin', 20)}<em>Zoom</em></button><div class="who" id="who"></div></div>
     <div class="abar" id="bar">
-      <button class="act" data-a="move">${icon('boot', 22)}<span>Move</span></button>
-      <button class="act" data-a="remove">${icon('hand', 22)}<span>Remove</span></button>
-      <button class="act" data-a="explore">${icon('flip', 22)}<span>Explore</span></button>
-      <button class="act" data-a="machine">${icon('cog', 22)}<span>Machine</span></button>
-      <button class="act" data-a="power">${icon('star', 22)}<span>Power</span></button>
-      <button class="act" data-a="undo">${icon('undo', 22)}<span>Undo</span></button>
-      <button class="act end" data-a="end">${icon('hourglass', 22)}<span>End</span></button>
+      <button class="act" data-a="move" data-learn="act:move">${icon('boot', 22)}<span>Move</span></button>
+      <button class="act" data-a="remove" data-learn="act:remove">${icon('hand', 22)}<span>Remove</span></button>
+      <button class="act" data-a="explore" data-learn="act:explore">${icon('flip', 22)}<span>Explore</span></button>
+      <button class="act" data-a="machine" data-learn="act:machine">${icon('cog', 22)}<span>Machine</span></button>
+      <button class="act" data-a="power" data-learn="act:power">${icon('star', 22)}<span>Power</span></button>
+      <button class="act" data-a="undo" data-learn="act:undo">${icon('undo', 22)}<span>Undo</span></button>
+      <button class="act end" data-a="end" data-learn="act:end">${icon('hourglass', 22)}<span>End</span></button>
     </div></div>`));
   document.body.append(el('<div class="tcard hide" id="tcard"></div>'));
-  $('#pX').onclick = () => setMode(null);
+  $('#pX').onclick = () => { if (learnMode) setLearnMode(false); else setMode(null); };
+  $('#sLearn').onclick = () => { audio.click(); setLearnMode(!learnMode); };
   $('#bar').onclick = (e) => { const b = e.target.closest('.act'); if (b) { audio.click(); onAction(b.dataset.a); } };
   $('#sHelp').onclick = guide;
   $('#sDeck').onclick = deckSheet;
-  $('#sZoom').onclick = () => { audio.click(); const on = !board.zoomed; board.setZoom(on); $('#sZoom').innerHTML = icon(on ? 'zoomout' : 'zoomin', 24); $('#sZoom').classList.toggle('on', on); if (on) ui.toast('Drag to look around', 1600); };
-  $('#sThreat').onclick = () => info('alert', 'Danger meter', `Draw ${E.threatRate(st)} jungle cards after each turn. ${E.LADDER.length - 1 - st.rate} steps to the burst (you lose). Started on ${E.DIFFS[st.diff]}.`);
-  const sup = { sEgg: ['egg', 'Eggs', 'eggs'], sHatch: ['hatch', 'Hatchlings', 'hatch'], sAdult: ['adult', 'Adults', 'adults'], sWeb: ['web', 'Webs', 'webs'] };
-  for (const [id, [ic, name, k]] of Object.entries(sup)) $('#' + id).onclick = () => info(ic, name + ' left: ' + E.supplyLeft(st, k), `If the game needs one and none are left, you lose. ${E.SUPPLY[k]} in the box.`);
+  $('#sZoom').onclick = () => { audio.click(); zoomTouched = true; setZoomUi(!board.zoomed); if (board.zoomed) ui.toast('Drag to look around', 1600); };
+  $('#sThreat').onclick = () => showLearn('chip:danger');
+  for (const id of ['sEgg', 'sHatch', 'sAdult', 'sWeb']) $('#' + id).onclick = () => showLearn($('#' + id).dataset.learn);
   const ro = () => {
     const panelH = innerHeight - $('#panel').getBoundingClientRect().top;
     document.documentElement.style.setProperty('--panelH', panelH + 'px');
     const land = matchMedia('(orientation: landscape)').matches;
-    if (board) board.setInsets($('#strip').getBoundingClientRect().bottom + (land ? 6 : 50), land ? 8 : panelH + 6, land ? $('#panel').offsetWidth : 0);
+    document.documentElement.style.setProperty('--stripB', $('#strip').getBoundingClientRect().bottom + 'px'); document.documentElement.style.setProperty('--panelW', $('#panel').offsetWidth + 'px');
+    if (board) board.setInsets($('#strip').getBoundingClientRect().bottom + (land ? 6 : 8), land ? 8 : panelH + 6, land ? $('#panel').offsetWidth : 0);
   };
   addEventListener('resize', () => setTimeout(ro, 50)); setTimeout(ro, 60);
   if (window.ResizeObserver) new ResizeObserver(ro).observe($('#panel'));
+}
+
+// ---------- tap-to-learn cards (picture, one plain sentence, for/against you, read aloud) ----------
+// Never blocks play: no backdrop, a tap that makes a move still moves. Open one by tapping non-action things, by long-pressing anything
+// (tile, hero, button), or by turning on Learn mode (the Learn chip) and tapping.
+let learnMode = false, learnEl = null, holdSwallow = 0, zoomTouched = false;
+const speakOK = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
+const FXLBL = { good: 'For you', bad: 'Against you', goal: 'Goal', info: 'Note' };
+function speakText(t) { if (!speakOK) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.rate = 0.95; speechSynthesis.speak(u); } catch (e) { /* no voice on this device */ } }
+function closeLearn() { if (learnEl) { learnEl.remove(); learnEl = null; if (speakOK) try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } } }
+function learn({ ic, pic, title, text, fx = [], tone = '', extra = '', buttons = [] }) {
+  closeLearn();
+  const say = `${title}. ${text} ${fx.map(([k, t]) => FXLBL[k] + ': ' + t).join(' ')}`.replace(/<[^>]*>/g, '');
+  learnEl = el(`<div class="lcard ${tone}" role="dialog" aria-label="${title}">
+    <div class="lpic">${pic ? `<img src="${pic}" alt="">` : icon(ic, 40)}</div>
+    <div class="lbody"><b>${title}</b><p>${text}</p>${extra}${fx.map(([k, t]) => `<div class="lfx ${k}"><i>${FXLBL[k]}</i><span>${t}</span></div>`).join('')}</div>
+    <div class="lside">${speakOK ? `<button class="lsay" aria-label="Read aloud">${icon('sound', 22)}<em>Listen</em></button>` : ''}<button class="lx" aria-label="Close">${icon('x', 22)}<em>Close</em></button></div>
+    ${buttons.length ? '<div class="lbtns"></div>' : ''}</div>`);
+  const opened = performance.now(); const fresh = () => performance.now() - opened < 300; // ignore the follow-up "ghost click" under the finger
+  const sayB = $('.lsay', learnEl); if (sayB) sayB.onclick = () => { if (!fresh()) speakText(say); };
+  $('.lx', learnEl).onclick = () => { if (!fresh()) closeLearn(); };
+  const row = $('.lbtns', learnEl);
+  for (const b of buttons) { const x = el(`<button class="btn ${b.primary ? 'primary' : ''}">${icon(b.ic, 20)}${b.label}</button>`); x.onclick = () => { if (fresh()) return; audio.click(); closeLearn(); b.fn(); }; row.append(x); }
+  document.body.append(learnEl);
+}
+function setLearnMode(on) {
+  learnMode = on; $('#sLearn').classList.toggle('on', on); closeLearn();
+  if (on) { setMode(null); const p = $('#prompt'); p.classList.remove('hide'); $('span', p).innerHTML = `${icon('info', 18)} Tap anything to learn`; }
+  else $('#prompt').classList.add('hide');
+}
+function setZoomUi(on) { board.setZoom(on); $('#sZoom').innerHTML = icon(on ? 'zoomout' : 'zoomin', 20) + `<em>${on ? 'Whole map' : 'Zoom'}</em>`; $('#sZoom').classList.toggle('on', on); }
+const learnKeyOf = (t) => (t && t.closest ? t.closest('[data-learn]')?.dataset.learn : null) || null;
+function installLearnInput() {
+  let lpT = 0, lp0 = null;
+  document.addEventListener('pointerdown', (e) => {
+    clearTimeout(lpT);
+    if (learnEl && !learnMode && !learnEl.contains(e.target)) closeLearn(); // any tap elsewhere closes it, and that tap still plays
+    const k = learnKeyOf(e.target); if (!k || e.target.closest('.lcard')) return;
+    lp0 = { x: e.clientX, y: e.clientY }; lpT = setTimeout(() => { holdSwallow = performance.now() + 900; showLearn(k); }, 480);
+  }, true);
+  document.addEventListener('pointermove', (e) => { if (lp0 && Math.hypot(e.clientX - lp0.x, e.clientY - lp0.y) > 10) clearTimeout(lpT); }, true);
+  for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => clearTimeout(lpT), true);
+  document.addEventListener('contextmenu', (e) => { if (learnKeyOf(e.target)) e.preventDefault(); }, true);
+  document.addEventListener('click', (e) => {
+    if (performance.now() < holdSwallow) { e.preventDefault(); e.stopPropagation(); return; } // the click that ends a long-press
+    if (!learnMode) return;
+    const k = learnKeyOf(e.target); if (k) { e.preventDefault(); e.stopPropagation(); showLearn(k); }
+  }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeLearn(); if (learnMode) setLearnMode(false); } });
+}
+
+const TILE_LEARN = {
+  config: ['Slides one tile through empty space.', [['good', 'Re-route the map and cut aliens off.']]],
+  compel: ['Pushes aliens onto a nearby tile.', [['good', 'Shove aliens away from your hero.']]],
+  destruct: ['Blows up a tile and all that is on it.', [['good', 'Wipes out a tile full of aliens.'], ['bad', 'Blasting a tile that hides a glow gem loses the game.']]],
+  portal: ['The way out of the jungle.', [['goal', 'Power it with 4 glow gems, then both heroes press Escape.']]],
+  workshop: ['A shed full of gear.', [['good', 'Exploring it gives 2 gear cards.']]],
+  electrifier: ['A tile that shocks aliens.', [['good', 'Any alien that walks in is zapped.']]],
+  nest: ['Where eggs appear.', [['bad', 'Eggs show up here when jungle cards say so.']]],
+  tunnel: ['A hole that links to other burrows.', [['good', 'Walk burrow to burrow for 1 action.'], ['bad', 'Hatchlings crawl out of here.']]],
+  crystal: ['A glowing gem.', [['goal', 'You need 4 touching a skygate to escape.']]],
+  broken: ['A dead gem.', [['bad', 'It can never power a skygate.']]],
+  landing: ['Where you crashed.', [['good', 'Both heroes start here.'], ['bad', 'Lowest number: it sinks first.']]],
+};
+const ACT_LEARN = {
+  move: ['boot', 'Move', 'Walk to a glowing tile next to you.', [['good', 'Costs 1 action. Webs block the way.']]],
+  remove: ['hand', 'Remove', 'Take one alien or web off your tile.', [['good', 'Costs 1 action. Aliens left alone will sting you.']]],
+  explore: ['flip', 'Explore', 'Flip your tile to see what it is.', [['good', 'Finds gems and gear. Your tile must be empty.']]],
+  undo: ['undo', 'Undo', 'Take back your last action.', [['good', 'Free. Not possible after an Explore.']]],
+};
+function tileLearn(n) {
+  const t = st.tiles[n]; if (!t) return; const d = E.DEF[n]; const kind = tileKind(d);
+  let spec;
+  if (t.exp) { const [one, fx] = TILE_LEARN[kind]; spec = { ic: KIND_ICON[kind], title: '#' + n + ' ' + KIND_TEXT[kind][0], text: one, fx, tone: kind === 'crystal' || kind === 'portal' ? 'goal' : kind === 'nest' || kind === 'destruct' ? 'bad' : '' }; }
+  else if (d.crystal) spec = { ic: 'crystal', title: 'Gem tile', text: 'A gem may be hiding here.', fx: [['goal', 'Explore it to see if the gem is lit or dead.']], tone: 'goal' };
+  else spec = { ic: 'eye', title: 'Unexplored jungle', text: 'You have not looked at this tile yet.', fx: [['good', 'Stand here with nothing on it and Explore.']] };
+  spec.pic = board.tileImage(n);
+  const pieces = [['adults', 'adult', 'Adults'], ['hatch', 'hatch', 'Hatchlings'], ['eggs', 'egg', 'Eggs']].filter(([k]) => t[k]).map(([k, ic, nm]) => `<span class="pc">${icon(ic, 18)}<b>${t[k]}</b>${nm}</span>`);
+  const wb = E.tileWebTotal(st, n); if (wb) pieces.push(`<span class="pc">${icon('web', 18)}<b>${wb}</b>Webs</span>`);
+  const heroes = E.heroesOn(st, n).map((p) => `<span class="pc hero" style="--hc:${heroCol(p)}">${icon(ROLE_ICON[st.heroes[p].role], 18)}${heroName(p)}</span>`);
+  const portal = t.exp && d.machine === 'portal' ? `<div class="pcs"><span class="pc gold">${icon('crystal', 18)}<b>${E.litAround(st, n)}/4</b>Glow gems touching</span></div>` : '';
+  const extras = t.exp ? [d.nest && kind !== 'nest' ? `<span class="pc">${icon('nest', 18)}Den</span>` : '', d.tunnel && kind !== 'tunnel' ? `<span class="pc">${icon('tunnel', 18)}Burrow</span>` : ''].filter(Boolean) : [];
+  const arrows = ['↑', '→', '↓', '←'];
+  const syms = [0, 1, 2, 3].map((k) => `<span class="pc">${arrows[k]}${symSvg(E.sideColor(st, n, k), 16)}</span>`).join('');
+  spec.extra = portal + ((pieces.length || heroes.length || extras.length) ? `<div class="pcs">${[...heroes, ...pieces, ...extras].join('')}</div>` : '') + `<div class="pcs syms"><em>Edges</em>${syms}</div>`;
+  learn(spec);
+}
+function showLearn(key) {
+  if (!st) return; const [kind, id] = key.split(':');
+  if (kind === 'act') {
+    if (id === 'machine') { const h = st.heroes[actor()]; const m = E.machineOf(st, h?.at); return m ? tileLearn(h.at) : learn({ ic: 'cog', title: 'Machine', text: 'Use the machine on your tile.', fx: [['info', 'Your tile has no machine right now.']] }); }
+    if (id === 'power') { const r = st.heroes[actor()].role; return learn({ ic: ROLE_ICON[r], title: E.ROLES[r].label + ' · ' + ROLE_POWER[r][0], text: ROLE_POWER[r][1], fx: [['good', 'This is your hero\'s special power.']] }); }
+    if (id === 'end') return learn({ ic: 'hourglass', title: 'End turn', text: 'Finish your turn so the jungle moves.', fx: [['bad', `The jungle draws ${E.threatRate(st)} cards: aliens crawl, sting and spread.`]], tone: 'bad' });
+    const [ic, title, text, fx] = ACT_LEARN[id]; return learn({ ic, title, text, fx });
+  }
+  if (kind === 'chip') {
+    const sup = { eggs: ['egg', 'Eggs', 'eggs'], hatch: ['hatch', 'Hatchlings', 'hatch'], adults: ['adult', 'Adults', 'adults'], webs: ['web', 'Webs', 'webs'] };
+    if (sup[id]) { const [ic, nm, k] = sup[id]; const left = E.supplyLeft(st, k); return learn({ ic, title: nm + ': ' + left + ' left', text: `${nm} still in the box, out of ${E.SUPPLY[k]}.`, fx: [['bad', 'If the game needs one and none are left, you lose.']], tone: left <= 3 ? 'bad' : '' }); }
+    if (id === 'danger') return learn({ ic: 'alert', title: 'Danger meter', text: 'The higher it climbs, the more jungle cards you face each turn.', fx: [['bad', `Now ${E.threatRate(st)} cards a turn. ${E.LADDER.length - 1 - st.rate} more rises and you lose.`]], tone: 'bad' });
+    if (id === 'deck') return learn({ ic: 'cards', title: 'Jungle cards', text: 'The pile the jungle draws from after every turn.', fx: [['info', `${st.threat.draw.length} cards left in the pile.`]], buttons: [{ ic: 'cards', label: 'See used', fn: deckSheet }] });
+    if (id === 'guide') return learn({ ic: 'book', title: 'Guide', text: 'Every rule, with pictures.', fx: [['good', 'Open it any time.']], buttons: [{ ic: 'book', label: 'Open guide', primary: true, fn: guide }] });
+    if (id === 'zoom') return learn({ ic: 'zoomin', title: 'Zoom', text: 'Zoom in on your hero, or see the whole map.', fx: [['good', 'Drag the map to look around when zoomed.']] });
+  }
+  if (kind === 'hud') return learn(id === 'back' ? { ic: 'back', title: 'Back', text: 'Leave this game and go home.', fx: [['info', 'Takes you to the home screen.']] } : { ic: 'sound', title: 'Sound', text: 'Turn game sounds on or off.', fx: [['info', 'Tap to switch.']] });
+  if (kind === 'pips') return learn({ ic: 'star', title: 'Actions left', text: 'Each Move, Remove, Explore or power uses one.', fx: [[st.acts ? 'good' : 'bad', st.acts ? `${st.acts} left this turn.` : 'None left: tap End.']] });
+  if (kind === 'hero') { const h = st.heroes[id]; const r = h.role; const mx = E.maxHp(h); return learn({ ic: ROLE_ICON[r], title: E.ROLES[r].label + (!solo && id === me ? ' (you)' : ''), text: ROLE_POWER[r][1], fx: [['good', 'Special power: ' + ROLE_POWER[r][0] + '.'], mx ? ['info', `Health ${h.hp} of ${mx}. At 0 you lose.`] : ['good', 'Brewers cannot be stung.']], extra: '' }); }
+  if (kind === 'eq') { const [card, p] = [id, key.split(':')[2]]; return equipSheet(p, card); }
+  if (kind === 'tile') return tileLearn(+id);
+}
+
+function learnData() { // hook up the HUD buttons for long-press / Learn mode, and open zoomed on a phone held upright
+  const hb = document.getElementById('hBack'), hm = document.getElementById('hMute'); if (hb) hb.dataset.learn = 'hud:back'; if (hm) hm.dataset.learn = 'hud:sound';
+  const port = () => matchMedia('(orientation: portrait)').matches && innerWidth < 700;
+  setZoomUi(port());
+  addEventListener('resize', () => setTimeout(() => { if (!zoomTouched && board.zoomed !== port()) setZoomUi(port()); }, 120));
 }
 
 // ---------- sheets ----------
@@ -112,6 +231,8 @@ function info(ic, title, text, buttons) { sheet(`<div class="shead">${icon(ic, 3
 function guide() {
   const sec = (t, rows) => `<div class="gsec"><h3>${t}</h3>${rows.map(([ic, a, b]) => `<div class="grow2">${typeof ic === 'string' && ic.startsWith('<svg') ? ic : icon(ic, 26)}<div><b>${a}</b><span>${b}</span></div></div>`).join('')}</div>`;
   sheet(`<div class="guide">
+    ${sec('Learn', [['info', 'Learn button', 'Tap Learn, then tap anything to see a card about it. Or press and hold any tile or button.'], ['sound', 'Listen', 'Every card can read itself out loud.']])}
+    ${sec('Colours', [[dot('#4aa3ff'), 'Blue = you', 'Your hero and your turn.'], [dot('#5cf08a'), 'Green = good', 'Healing and helpful things.'], [dot('#ff5a5a'), 'Red = danger', 'Stings, sinking tiles, the danger meter.'], [dot('#ffd23f'), 'Gold = goal', 'Glow gems, the skygate, gear.']])}
     ${sec('Goal', [['portal', 'Power a skygate', '4 glow gems touching its 4 sides, no aliens on it, both heroes on it. Press it.']])}
     ${sec('Your turn', [['star', 'Up to 4 actions', 'Then the jungle draws cards.'], ['boot', 'Move', 'Up, down, left, right. Webs block. Burrow to burrow works.'], ['hand', 'Remove', 'Take 1 adult, hatchling, egg or web off your tile.'], ['flip', 'Explore', 'Flip your tile when nothing is on it. Gear symbols give cards.'], ['cog', 'Machine', 'Use the machine on your tile.'], ['undo', 'Undo', 'Take back an action this turn (not an Explore).']])}
     ${sec('Machines', Object.entries(KIND_TEXT).filter(([k]) => ['config', 'compel', 'destruct', 'portal', 'electrifier', 'workshop'].includes(k)).map(([k, [a, b]]) => [KIND_ICON[k], a, b]))}
@@ -128,21 +249,6 @@ function deckSheet() {
   const mk = (id) => { const c = E.TCARD[id]; const [ic, name] = CARD_UI[c.kind]; return `<div class="cmini">${icon(ic, 20)}${c.color !== undefined ? symSvg(c.color, 14) : ''}<span>${name}</span></div>`; };
   sheet(`<div class="shead">${icon('cards', 30)}<b>Jungle cards</b></div><p>${st.threat.draw.length} left in the deck. Used so far:</p><div class="minis">${[...st.threat.disc, ...st.threat.cur].reverse().map(mk).join('') || '<span>None yet</span>'}</div>`);
 }
-function tileSheet(n) {
-  const t = st.tiles[n]; if (!t) return; const d = E.DEF[n];
-  const kind = tileKind(d); const [name, text] = t.exp ? KIND_TEXT[kind] : d.crystal ? ['Gem tile (unexplored)', 'Lit or broken? Explore to find out.'] : ['Unexplored jungle', 'Stand here with nothing on it and Explore.'];
-  const extras = t.exp ? [d.nest && kind !== 'nest' ? [icon('nest', 20), 'Den'] : null, d.tunnel && kind !== 'tunnel' ? [icon('tunnel', 20), 'Burrow'] : null].filter(Boolean) : [];
-  const pieces = [['adults', 'adult'], ['hatch', 'hatch'], ['eggs', 'egg']].filter(([k]) => t[k]).map(([k, ic]) => `<span class="pc">${icon(ic, 20)}<b>${t[k]}</b></span>`).join('');
-  const wb = E.tileWebTotal(st, n); const heroes = E.heroesOn(st, n).map((p) => `<span class="pc" style="color:${E.ROLES[st.heroes[p].role].color}">${icon(ROLE_ICON[st.heroes[p].role], 20)}</span>`).join('');
-  const arrows = ['↑', '→', '↓', '←'];
-  const syms = [0, 1, 2, 3].map((s) => `<span class="pc">${arrows[s]}${symSvg(E.sideColor(st, n, s))}</span>`).join('');
-  const portal = t.exp && d.machine === 'portal' ? `<p>${icon('crystal', 16)} ${E.litAround(st, n)}/4 glow gems touching</p>` : '';
-  info(t.exp ? KIND_ICON[kind] : d.crystal ? 'crystal' : 'eye', (t.exp ? '#' + n + ' ' : '') + name,
-    `${text}${extras.length ? '<br>' + extras.map(([i, l]) => i + ' ' + l).join(' · ') : ''}</p>${portal}
-     <div class="pcs">${pieces}${wb ? `<span class="pc">${icon('web', 20)}<b>${wb}</b></span>` : ''}${heroes}</div>
-     <div class="pcs syms">${syms}</div><p class="small">Edge symbols: aliens cross the edge that matches the card.`);
-}
-
 // ---------- HUD refresh ----------
 function refresh() {
   if (!st) return;
@@ -155,14 +261,15 @@ function refresh() {
   const order = solo ? ['p1', 'p2'] : [me, E.other(me)];
   $('#heroes').innerHTML = order.map((p) => {
     const h = st.heroes[p]; const r = E.ROLES[h.role]; const max = E.maxHp(h);
-    const hearts = max ? Array.from({ length: max }, (_, i) => `<i class="hp ${i < h.hp ? 'on' : ''}">${icon('heart', 14)}</i>`).join('') : `<i class="imm">${icon('flask', 14)}immune</i>`;
-    const cards = h.eq.map((c) => { const k = c.replace(/\d+$/, ''); return `<button class="eq" data-card="${c}" data-p="${p}">${icon(EQ[k][0], 16)}<span>${EQ[k][1]}</span></button>`; }).join('');
-    return `<div class="hero ${st.turn === p ? 'on' : ''}" data-p="${p}"><button class="rolei" data-role="${p}" style="background:${r.color}">${icon(ROLE_ICON[h.role], 20)}</button>
-      <div class="hinfo"><b>${r.label}${!solo && p === me ? ' <small class="you">you</small>' : ''}</b><div class="hearts">${hearts}</div></div><div class="eqs">${cards}</div></div>`;
+    const hearts = max ? `<em class="hl">Health</em>` + Array.from({ length: max }, (_, i) => `<i class="hp ${i < h.hp ? 'on' : ''}">${icon('heart', 14)}</i>`).join('') : `<i class="imm">${icon('flask', 14)}immune</i>`;
+    const cards = h.eq.map((c) => { const k = c.replace(/\d+$/, ''); return `<button class="eq" data-card="${c}" data-p="${p}" data-learn="eq:${c}:${p}">${icon(EQ[k][0], 16)}<span>${EQ[k][1]}</span></button>`; }).join('');
+    const hc = heroCol(p); const low = max && h.hp === 1 ? 'low' : '';
+    return `<div class="hero ${st.turn === p ? 'on' : ''}" data-p="${p}" style="--hc:${hc}"><button class="rolei" data-role="${p}" data-learn="hero:${p}" style="--hc:${hc}" aria-label="${r.label}">${icon(ROLE_ICON[h.role], 20)}</button>
+      <div class="hinfo"><b>${r.label}${!solo && p === me ? ' <small class="you">you</small>' : ''}</b><div class="hearts ${low}">${hearts}</div></div><div class="eqs">${cards}</div></div>`;
   }).join('');
   for (const p of order) { const hp = st.heroes[p].hp; if (lastHp[p] !== undefined && hp < lastHp[p]) $('.hero[data-p=' + p + ']', $('#heroes')).classList.add('hurt'); lastHp[p] = hp; }
   board.setFocus(st.heroes[st.turn].at);
-  $('#heroes').querySelectorAll('.rolei').forEach((b) => (b.onclick = () => { const p = b.dataset.role; const role = st.heroes[p].role; info(ROLE_ICON[role], E.ROLES[role].label + ' · ' + ROLE_POWER[role][0], ROLE_POWER[role][1] + (E.maxHp(st.heroes[p]) ? ` Health ${st.heroes[p].hp}/${E.maxHp(st.heroes[p])}.` : '')); }));
+  $('#heroes').querySelectorAll('.rolei').forEach((b) => (b.onclick = () => showLearn('hero:' + b.dataset.role)));
   $('#heroes').querySelectorAll('.eq').forEach((b) => (b.onclick = () => equipSheet(b.dataset.p, b.dataset.card)));
   const pips = Math.max(4, st.acts); const prevOn = lastPips;
   lastPips = st.phase === 'act' ? Array.from({ length: pips }, (_, i) => i < st.acts) : [];
@@ -179,14 +286,14 @@ function refresh() {
   bar.querySelector('[data-a="undo"]').classList.toggle('dim', !undoStack.length);
   bar.querySelector('[data-a="end"]').classList.toggle('pulse', can && st.acts === 0);
   const ex = st.tiles[h.at]; bar.querySelector('[data-a="explore"]').classList.toggle('glow', can && ex && !ex.exp && !ex.adults && !ex.hatch && !ex.eggs && !E.tileWebTotal(st, h.at));
-  if (m === 'portal' && can && !E.portalMissing(st, h.at).length) bar.querySelector('[data-a="machine"]').classList.add('glow'); else bar.querySelector('[data-a="machine"]').classList.remove('glow');
+  const mb = bar.querySelector('[data-a="machine"]'); const ready = m === 'portal' && can && !E.portalMissing(st, h.at).length; mb.classList.toggle('glow', ready); mb.classList.toggle('goal', ready);
 }
 
 // ---------- modes ----------
 function setMode(m, text) {
   mode = m; const p = $('#prompt');
   if (!m) { p.classList.add('hide'); board.setHighlights([]); board.setGhosts([]); return; }
-  p.classList.remove('hide'); $('span', p).innerHTML = text;
+  p.classList.remove('hide'); $('span', p).innerHTML = text; closeLearn();
 }
 function onAction(a) {
   if (!st || st.over) return;
@@ -219,7 +326,7 @@ function onAction(a) {
   if (a === 'power') {
     const r = h.role;
     if (st.acts < 1 && ['navigator', 'healer', 'biologist', 'chemist'].includes(r)) { ui.toast('No actions left — tap End'); return; }
-    if (r === 'explorer' || r === 'spelunker') { info(ROLE_ICON[r], ROLE_POWER[r][0], ROLE_POWER[r][1] + ' It works through Move.'); return; }
+    if (r === 'explorer' || r === 'spelunker') { showLearn('act:power'); return; }
     if (r === 'biologist') doAct(who, { a: 'clearbugs' });
     if (r === 'chemist') doAct(who, { a: 'clearwebs' });
     if (r === 'healer') { const opts = E.heroesOn(st, h.at).filter((p) => E.maxHp(st.heroes[p])).map((p) => ({ ic: 'heart', label: heroName(p) + ' ' + st.heroes[p].hp + '/' + E.maxHp(st.heroes[p]), fn: () => doAct(who, { a: 'heal', target: p }) })); sheet(`<div class="shead">${icon('pulse', 30)}<b>Heal who?</b></div><p>Only someone on your tile.</p>`, opts); }
@@ -236,7 +343,7 @@ function equipSheet(p, card) {
     if (k === 'boom') btns.push({ ic: 'bomb', label: 'Use', primary: true, fn: () => { const l = E.neighbors(st, holder.at).filter((t) => !E.heroesOn(st, t.n).length).map((t) => t.n); if (!l.length) { ui.toast('Nothing next to you to blow up'); return; } setMode({ kind: 'boom', card, p }, `${icon('bomb', 18)} Tap a tile next to you`); board.setHighlights(l, 0xff5040); } });
   }
   if (mine && st.heroes[partner].at === holder.at && !st.over) btns.push({ ic: 'share', label: 'Give to ' + heroName(partner), fn: () => doAct(p, { a: 'pass', card, to: partner }) });
-  info(ic, name, text + (mine ? '' : ' (Held by ' + heroName(p) + ')') + (mine && st.heroes[partner].at !== holder.at ? '<br><span class="small">Stand on the same tile to give it.</span>' : ''), btns);
+  learn({ ic, title: name, text, tone: 'goal', fx: [['good', k === 'throttle' ? 'Gives 3 extra actions on your turn.' : k === 'jet' ? 'Lets you fly anywhere, even out of a sinkhole.' : 'Clears a tile next to you.'], mine ? (st.heroes[partner].at === holder.at ? ['info', 'Your partner is here: you can give it.'] : ['info', 'Stand on the same tile to give it.']) : ['info', 'Held by ' + heroName(p) + '.']], buttons: btns });
 }
 function askBring(ic, title, yes, no, go) {
   sheet(`<div class="shead">${icon(ic, 30)}<b>${title}</b></div>`, [{ ic: 'users', label: yes, primary: true, fn: () => go(true) }, { ic: 'user', label: no, fn: () => go(false) }]);
@@ -245,7 +352,7 @@ function onTap(hit) {
   if (!st) return;
   if (hit.ghost) { if (mode?.kind === 'config2') { doAct(actor(), { a: 'config', tile: mode.tile, dir: hit.ghost.dir, dist: hit.ghost.dist }); setMode(null); } return; }
   const n = hit.n; const who = actor();
-  if (!mode) { tileSheet(n); sendPing(n); return; }
+  if (learnMode || !mode) { audio.click(); tileLearn(n); sendPing(n); return; }
   const m = mode;
   if (m.kind === 'move') {
     if (!m.targets.includes(n)) { ui.toast('Pick a glowing tile'); return; }
@@ -305,7 +412,7 @@ async function show(next) {
   const card = evs.find((e) => e.t === 'card');
   if (card) showCard(card.id);
   if (crawls.length) { crawls.forEach((e) => board.fx.crawl(e.from, e.to, e.a, e.h)); audio.pew(); await board.wait(0.5); if (st !== next) return; }
-  board.sync(next, { why });
+  paintHeroes(); board.sync(next, { why, intro: !prev || next.g !== prev.g ? next.turnNo === 1 : false });
   refresh();
   let stingMine = false, winP = null;
   for (const e of evs) {
@@ -313,7 +420,7 @@ async function show(next) {
     if (e.t === 'immune') board.fx.floatText(e.n, '0', '#9fffb0');
     if (e.t === 'web') { board.fx.webSpin(e.a, e.b); audio.miss(); }
     if (e.t === 'zap') { board.fx.zap(e.n); audio.alarm(); }
-    if (e.t === 'explore') { board.fx.flip(e.n); audio.chime(); if (E.DEF[e.n].crystal === 'lit') { setTimeout(() => { board.fx.crystalPop(e.n); audio.win(); }, 380); ui.banner('Glow gem!', 'good', 'crystal', 1100); } else if (e.got.length) ui.banner('Gear!', '', 'gear', 1100); }
+    if (e.t === 'explore') { board.fx.flip(e.n); audio.chime(); if (E.DEF[e.n].crystal === 'lit') { setTimeout(() => { board.fx.crystalPop(e.n); audio.win(); }, 380); ui.banner('Glow gem!', 'gold', 'crystal', 1100); } else if (e.got.length) ui.banner('Gear!', 'gold', 'gear', 1100); }
     if (e.t === 'spawn' || e.t === 'hatch' || e.t === 'grow' || e.t === 'emerge') { const p = board.tilePos(e.n); if (p) board.fx.puffAt(p, e.t === 'spawn' ? [1, 0.5, 0.2] : e.t === 'hatch' ? [0.3, 1, 0.9] : [0.6, 0.4, 1], 14); }
     if (e.t === 'gone') { audio.boom(); if (e.lit) ui.banner('A glow gem was lost', 'bad', 'crystalx', 1800); }
     if (e.t === 'collapsed') audio.sink();
@@ -343,7 +450,7 @@ function showCard(id) {
 function turnBanner(who, mine) {
   const r = st.heroes[who]?.role; if (!r) return;
   const old = $('#tbanner'); if (old) old.remove();
-  const b = el(`<div class="tbanner ${mine ? 'mine' : 'theirs'}" id="tbanner" style="--hc:${E.ROLES[r].color}"><span class="rolei" style="background:${E.ROLES[r].color}">${icon(ROLE_ICON[r], 38)}</span><div><b>${solo ? heroName(who) : mine ? 'YOUR TURN' : 'PARTNER'}</b><i>${solo ? 'your turn' : heroName(who)}</i></div>${icon(mine ? 'star' : 'hourglass', 34)}</div>`);
+  const b = el(`<div class="tbanner ${mine ? 'mine' : 'theirs'}" id="tbanner" style="--hc:${heroCol(who)}"><span class="rolei" style="--hc:${heroCol(who)}">${icon(ROLE_ICON[r], 38)}</span><div><b>${solo ? heroName(who) : mine ? 'YOUR TURN' : 'PARTNER'}</b><i>${solo ? 'your turn' : heroName(who)}</i></div>${icon(mine ? 'star' : 'hourglass', 34)}</div>`);
   document.body.append(b); setTimeout(() => b.remove(), 1500);
 }
 function hideCard() { $('#tcard').classList.remove('show'); }
@@ -394,7 +501,7 @@ function setupScreen() {
 function waitScreen() { document.body.classList.add('pre'); const s = el(`<div class="screen" id="waitS"><div class="sub">${icon('users', 30)}</div><div class="title">Partner is setting up</div><div class="dots"><span></span><span></span><span></span></div><div class="fannote">${FAN_NOTE}</div></div>`); document.body.append(s); return s; }
 function heroesIntro() {
   const order = solo ? ['p1', 'p2'] : [me, E.other(me)];
-  sheet(`<div class="shead">${icon('users', 30)}<b>Your team</b></div>${order.map((p) => { const r = st.heroes[p].role; return `<div class="grow2"><span class="rolei" style="background:${E.ROLES[r].color}">${icon(ROLE_ICON[r], 22)}</span><div><b>${E.ROLES[r].label}${!solo && p === me ? ' (you)' : ''}</b><span>${ROLE_POWER[r][1]}</span></div></div>`; }).join('')}<p class="small">Goal: 4 glow gems around a skygate, both of you on it.</p>`);
+  sheet(`<div class="shead">${icon('users', 30)}<b>Your team</b></div>${order.map((p) => { const r = st.heroes[p].role; return `<div class="grow2"><span class="rolei" style="--hc:${heroCol(p)}">${icon(ROLE_ICON[r], 22)}</span><div><b>${E.ROLES[r].label}${!solo && p === me ? ' (you)' : ''}</b><span>${ROLE_POWER[r][1]}</span></div></div>`; }).join('')}<p class="small">Goal: 4 glow gems around a skygate, both of you on it.</p>`);
 }
 async function newSetup(g) {
   document.body.classList.add('pre');
@@ -417,8 +524,9 @@ async function main() {
     rules: [{ icon: 'flip', label: 'Explore' }, { icon: 'crystal', label: '4 gems' }, { icon: 'portal', label: 'Skygate' }, { icon: 'adult', label: 'Survive' }] });
   room = res.room; me = res.me; solo = res.bot;
   hud = makeHud({ audio, onBack: () => { location.href = location.pathname; } }); hud.setRoom(res.code, solo);
-  board = createBoard(document.getElementById('c'), { onTap });
-  buildUi(); board.resize();
+  board = createBoard(document.getElementById('c'), { onTap, onHold: (hit) => { if (st && hit.n !== undefined) { audio.click(); tileLearn(hit.n); } } });
+  board.setAudioHook(() => audio.hit());
+  buildUi(); board.resize(); installLearnInput(); learnData();
   let wait = null, metaSeen = false;
   room.listen((m) => {
     if (pres) pres.check(m);
@@ -433,7 +541,7 @@ async function main() {
       if (!st || s.g !== st.g) { st = null; shownV = 0; endShown = false; undoStack = []; const intro = !solo; show(s).then(() => { if (intro) heroesIntro(); }); }
       else if (s.v > shownV) show(s);
     } else if (!solo && me === 'p2' && !wait && !st) wait = waitScreen();
-    const pg = m?.ping?.[E.other(me)]; if (pg && st && Date.now() - pg.at < 15000) board.setPing(pg.n, E.ROLES[st.heroes[E.other(me)].role].color);
+    const pg = m?.ping?.[E.other(me)]; if (pg && st && Date.now() - pg.at < 15000) board.setPing(pg.n, heroCol(E.other(me)));
   });
   if (!solo) pres = presence(room, me, (on) => hud.setOnline(on));
   const cur = await room.get('st');

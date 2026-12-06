@@ -83,21 +83,152 @@ body.pre .hud, body.pre .strip, body.pre .panel, body.pre .vign, body.pre #promp
 .tbanner { position: fixed; left: 0; right: 0; top: 36%; z-index: 16; pointer-events: none; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 14px 18px; color: #fff; background: linear-gradient(90deg, transparent, rgba(8, 20, 12, .94) 14%, rgba(8, 20, 12, .94) 86%, transparent); border-top: 3px solid var(--hc); border-bottom: 3px solid var(--hc); animation: tban 1.5s ease-in-out both; }
 .tbanner .rolei { width: 64px; height: 64px; }
 .tbanner b { display: block; font-size: 38px; line-height: 1; letter-spacing: .05em; text-shadow: 0 3px 0 rgba(0, 0, 0, .6); } .tbanner i { display: block; font-style: normal; font-size: 16px; color: var(--hc); filter: brightness(1.5); margin-top: 3px; letter-spacing: .08em; text-transform: uppercase; }
-.tbanner.mine { box-shadow: 0 0 40px rgba(92, 240, 138, .35); } .tbanner.mine > .ic { color: var(--ok); } .tbanner.theirs > .ic { color: var(--dim); }
+.tbanner.mine { box-shadow: 0 0 40px rgba(92, 240, 138, .35); } .tbanner.mine > .ic { color: var(--me); } .tbanner.theirs > .ic { color: var(--dim); }
 @keyframes tban { 0% { transform: translateX(-100%); opacity: 0; } 18% { transform: translateX(0); opacity: 1; } 78% { transform: translateX(0); opacity: 1; } 100% { transform: translateX(100%); opacity: 0; } }
 
-.fab { position: fixed; right: 10px; top: calc(max(8px, env(safe-area-inset-top)) + 160px); z-index: 5; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--panel); border: 2px solid var(--line); color: var(--gold); }
-.fab.on { background: rgba(255, 210, 63, .25); border-color: var(--gold); } .fab:active { transform: scale(.92); }
-body.pre .fab { display: none; }
-@media (orientation: landscape) { .fab { top: calc(max(8px, env(safe-area-inset-top)) + 60px); right: 372px; } }
 
 @media (orientation: landscape) and (max-height: 520px) {
   .hud { padding-top: max(4px, env(safe-area-inset-top)); } .hud .btn { min-width: 44px; min-height: 44px; }
   .strip { top: calc(max(4px, env(safe-area-inset-top)) + 48px); } .strip .chip { min-height: 34px; min-width: 34px; }
-  .fab { top: calc(max(4px, env(safe-area-inset-top)) + 48px); width: 40px; height: 40px; right: 368px; }
 }
 
 /* r2: end card dims the board but keeps it visible; 'you' tag never pushes the name out */
 .screen.end { background: radial-gradient(ellipse at 50% 45%, rgba(3, 10, 6, .86), rgba(3, 10, 6, .6)); }
 .hinfo b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hinfo b .you { font-size: 11px; font-weight: 700; color: var(--ok); margin-left: 3px; }
+
+/* ======================= r3 =======================
+   Colour rules (same in every game): red = danger/damage, green = good/heal, gold = goal/reward, blue = you.
+   Everything else (buttons, borders, titles) is neutral cream. */
+:root { --gold: #e8f2ea; --gold2: #b9ccbe; --prize: #ffd23f; --line: rgba(225, 242, 230, .34); --dim: #a9c2b0; --pw: 360px; }
+.btn.sel { background: rgba(74, 163, 255, .22); border-color: var(--me); box-shadow: 0 0 14px rgba(74, 163, 255, .45); }
+.btn.primary { background: linear-gradient(#ffffff, #cfe3d5); color: #0d1a12; border-color: #fff; box-shadow: 0 4px 16px rgba(0, 0, 0, .45); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 8px rgba(255, 255, 255, .16), 0 4px 22px rgba(255, 255, 255, .35); transform: scale(1.04); } }
+.title { color: #f3fbf5; text-shadow: 0 0 18px rgba(200, 255, 220, .4), 0 3px 0 #0b2415; }
+.hint { background: #f3fbf5; } .hint::after { border-top-color: #f3fbf5; }
+.dots span { background: #f3fbf5; }
+.turn.mine { color: #04152a; background: var(--me); border-color: #bfe0ff; box-shadow: 0 0 22px rgba(74, 163, 255, .65); }
+.turn.foe { color: #e8f2ea; background: rgba(46, 62, 52, .9); border-color: var(--dim); }
+.vign.mine { box-shadow: inset 0 0 40px 6px rgba(74, 163, 255, .4); } .vign.foe { box-shadow: none; }
+.hero.on { border-color: var(--me); box-shadow: 0 0 16px rgba(74, 163, 255, .55); background: rgba(12, 34, 62, .95); }
+.rolei { background: #0d2018; border: 3px solid var(--hc, var(--dim)); color: #fff; box-shadow: 0 0 10px color-mix(in srgb, var(--hc, #888) 55%, transparent); }
+.rolei .ic { filter: none; }
+.hp.on { color: var(--ok); } .hp.on .ic { fill: var(--ok); }
+.hearts.low .hp.on { color: var(--foe); animation: lowp 1s infinite; } .hearts.low .hp.on .ic { fill: var(--foe); }
+.eq { border-color: var(--prize); color: var(--prize); background: #2a2210; }
+.apips i { border-color: var(--me); } .apips i.on { background: var(--me); box-shadow: 0 0 10px var(--me); }
+.apipbox { display: flex; align-items: center; gap: 8px; } .plbl { font-style: normal; font-size: 11px; font-weight: 700; color: var(--dim); }
+.act.glow, .act.pulse { border-color: var(--ok); background: rgba(92, 240, 138, .16); }
+.act.pulse { border-color: var(--me); background: rgba(74, 163, 255, .2); }
+.act.glow.goal { border-color: var(--prize); background: rgba(255, 210, 63, .2); }
+.act.end { background: rgba(26, 40, 32, .92); }
+.prompt { background: var(--me); color: #04152a; } .btn.mini { background: #04152a; color: #fff; }
+.tcard { border-color: var(--foe); background: linear-gradient(#4a1414, #1c0808); box-shadow: 0 8px 30px rgba(0, 0, 0, .7), 0 0 24px rgba(255, 90, 90, .45); }
+.tcard .tci { color: #ffd6d6; } .tcard span { color: #f6dada; } .tcard em { color: #e8b0b0; }
+.cmini { background: #2a1010; border-color: var(--foe); color: #ffd6d6; }
+.pc { color: #f3fbf5; } .pc.gold { color: var(--prize); } .pc.hero { border: 2px solid var(--hc); }
+.chip.threat { border-color: var(--foe); } .chip.threat > .ic { color: var(--foe); }
+.chip.threat .meter i.past { background: rgba(255, 110, 90, .6); } .chip.threat .meter i.now { background: var(--foe); box-shadow: 0 0 6px var(--foe); }
+.banner.gold { border-color: var(--prize); color: var(--prize); }
+.end.win .big { border-color: var(--prize); color: var(--prize); }
+.grow2 > .ic, .grow2 > svg { color: #f3fbf5; }
+.guide h3 { color: #f3fbf5; }
+
+/* labels under icon-only buttons (Back, Sound, Zoom) */
+.btn.lb { min-width: 54px; min-height: 54px; padding: 3px 6px; gap: 1px; }
+.btn.lb em { font-style: normal; font-size: 10px; font-weight: 700; line-height: 1; }
+.hud #hMute { background: #0b1f14; border-color: #e8f2ea; color: #fff; }
+.hud #hMute.muted { border-style: dashed; color: #fff; }
+.hud { z-index: 7; }
+.hud #hBack { background: #0b1f14; border-color: #e8f2ea; color: #fff; }
+
+/* the strip: labelled counters. Portrait = two rows, landscape = one row of stacked chips */
+.strip { flex-direction: column; gap: 4px; padding: 0 8px; }
+.strip .srow { display: flex; gap: 4px; }
+.strip .chip { flex: 1 1 0; min-width: 0; min-height: 38px; padding: 3px 5px; gap: 4px; justify-content: center; background: rgba(10, 26, 18, .92); }
+.strip .chip.threat { flex: 2.3 1 0; }
+.strip .chip em { font-style: normal; font-size: 11px; font-weight: 700; color: #d6e6da; white-space: nowrap; }
+.chip.threat .meter i { width: 2px; }
+.strip .chip.on, .zoomb.on { border-color: var(--me); background: rgba(74, 163, 255, .28); }
+
+/* Learn card: small, no backdrop, never in the way of a move */
+.lcard { position: fixed; z-index: 9; left: 50%; transform: translateX(-50%); top: calc(var(--stripB, 130px) + 8px); width: min(390px, 96vw); display: grid; grid-template-columns: 78px 1fr; gap: 8px 10px; align-items: start; padding: 10px; border-radius: 16px; background: rgba(9, 24, 16, .97); border: 2px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, .65); animation: lpop .2s ease-out; pointer-events: none; }
+.lcard button { pointer-events: auto; }
+@keyframes lpop { from { transform: translate(-50%, -10px) scale(.94); opacity: 0; } }
+.lcard.bad { border-color: var(--foe); } .lcard.goal { border-color: var(--prize); } .lcard.good { border-color: var(--ok); }
+.lpic { width: 78px; height: 78px; border-radius: 14px; display: grid; place-items: center; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.lpic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lpic .ic { color: #fff; } .lcard.goal .lpic .ic { color: var(--prize); } .lcard.bad .lpic .ic { color: var(--foe); }
+.lbody { min-width: 0; } .lbody b { display: block; font-size: 17px; color: #fff; line-height: 1.15; }
+.lbody p { margin: 3px 0 6px; font-weight: 500; font-size: 14px; line-height: 1.25; color: var(--ink); }
+.lfx { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-radius: 9px; margin-top: 4px; font-size: 13px; font-weight: 600; line-height: 1.2; }
+.lfx i { font-style: normal; font-weight: 800; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; flex: none; }
+.lfx.good { background: rgba(92, 240, 138, .14); color: #d2ffe0; } .lfx.good i { color: var(--ok); }
+.lfx.bad { background: rgba(255, 90, 90, .16); color: #ffd6d6; } .lfx.bad i { color: var(--foe); }
+.lfx.goal { background: rgba(255, 210, 63, .16); color: #fff0b0; } .lfx.goal i { color: var(--prize); }
+.lfx.info { background: rgba(255, 255, 255, .07); color: var(--ink); } .lfx.info i { color: var(--dim); }
+.lside { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; }
+.lside button { min-width: 96px; min-height: 46px; padding: 0 14px; border-radius: 12px; background: var(--panel); border: 2px solid var(--line); color: #fff; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; }
+.lside em { font-style: normal; font-size: 13px; font-weight: 700; }
+.lside .lsay { border-color: var(--me); color: #bfe0ff; }
+.lbtns { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; } .lbtns .btn { flex-direction: row; gap: 6px; min-height: 48px; font-size: 14px; }
+.pcs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0; align-items: center; } .pcs .pc { padding: 3px 7px; font-size: 12px; gap: 4px; } .pcs.syms em { font-style: normal; font-size: 11px; color: var(--dim); }
+body.pre .lcard { display: none; }
+
+/* difficulty chips: four equal buttons, no wrapping at 390 */
+#dif { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: min(100%, 420px); }
+#dif .btn { min-width: 0; padding: 6px 2px; } #dif .btn > span:last-child { white-space: nowrap; font-size: 12px; }
+.row.wrap#dif .btn { min-width: 0; }
+
+/* landscape: a right-hand column holds the top bar, heroes and buttons; the map gets the rest of the width and the full height */
+@media (orientation: landscape) {
+  :root { --pw: clamp(300px, 34vw, 520px); }
+  .panel { width: var(--pw); }
+  .hud { left: auto; width: var(--pw); right: 0; padding: max(6px, env(safe-area-inset-top)) 8px 4px 8px; gap: 6px; }
+  .strip { right: var(--pw); left: 0; top: max(6px, env(safe-area-inset-top)); flex-direction: row; justify-content: flex-start; padding: 0 8px; gap: 4px; }
+  .strip .srow { display: contents; }
+  .strip .chip { flex: none; display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 4px; row-gap: 0; min-width: 46px; min-height: 44px; padding: 3px 6px; }
+  .strip .chip em { grid-column: 1 / -1; text-align: center; font-size: 10px; }
+  .strip .chip.threat { flex: none; min-width: 84px; }
+  .heroes { flex-direction: column; }
+  .prompt, .tcard, .lcard { left: calc((100vw - var(--pw)) / 2); }
+  .lcard { width: min(390px, calc(100vw - var(--pw) - 16px)); }
+  .tbanner { right: var(--pw); }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  :root { --pw: 310px; }
+  .hud .btn.lb { min-width: 48px; min-height: 48px; } .hud .chip { padding: 4px 6px; } .hud .turn { padding: 6px 10px; font-size: 14px; }
+  .strip { top: max(4px, env(safe-area-inset-top)); }
+  .strip .chip { min-height: 40px; }
+  .hero { padding: 3px 5px; } .rolei { width: 34px; height: 34px; } .heroes { gap: 4px; }
+  .panel { gap: 4px; padding-bottom: 6px; }
+  .act { min-height: 48px; }
+  .prompt { top: calc(var(--stripB, 60px) + 6px); } .tcard, .lcard { top: calc(var(--stripB, 60px) + 6px); }
+}
+/* big screens (PC): a bigger control column */
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 600px) {
+  .panel { padding: 14px 14px 18px; gap: 10px; }
+  .hero { padding: 8px 10px; gap: 10px; border-radius: 16px; } .rolei { width: 54px; height: 54px; } .rolei .ic { width: 28px; height: 28px; }
+  .hinfo b { font-size: 17px; } .hearts .ic { width: 18px; height: 18px; } .eq { min-width: 54px; min-height: 54px; font-size: 12px; } .eq .ic { width: 22px; height: 22px; }
+  .apips i { width: 28px; height: 28px; } .plbl, .who { font-size: 14px; }
+  .act { min-height: 78px; font-size: 14px; border-radius: 16px; gap: 5px; } .act .ic { width: 30px; height: 30px; }
+  .hud .btn.lb { min-width: 62px; min-height: 62px; } .hud .btn.lb em { font-size: 12px; } .hud .turn { font-size: 18px; padding: 10px 18px; }
+  .strip .chip { min-width: 58px; min-height: 52px; } .strip .chip b { font-size: 17px; } .strip .chip em { font-size: 12px; } .strip .chip .ic { width: 22px; height: 22px; } .strip .chip.threat { min-width: 110px; }
+  .lcard { width: 440px; grid-template-columns: 96px 1fr auto; } .lpic { width: 96px; height: 96px; } .lbody b { font-size: 19px; } .lbody p { font-size: 15px; } .lfx { font-size: 14px; }
+}
+
+.zoomb { min-height: 40px; padding: 4px 12px; gap: 6px; } .zoomb em { font-style: normal; font-size: 12px; font-weight: 700; }
+.acts { gap: 8px; } .who { margin-left: auto; }
+@media (orientation: portrait) and (max-width: 430px) { .who { display: none; } .acts { justify-content: space-between; } }
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 600px) { .zoomb { min-height: 48px; font-size: 14px; } .zoomb em { font-size: 14px; } }
+
+/* r3: everything that pops over the map starts below the (taller, labelled) strip */
+.prompt { top: calc(var(--stripB, 130px) + 6px); }
+.tcard { top: calc(var(--stripB, 130px) + 8px); }
+.lcard { top: calc(var(--stripB, 130px) + 54px); }
+@media (orientation: landscape) { .prompt, .tcard { top: calc(var(--stripB, 60px) + 6px); } .lcard { top: calc(var(--stripB, 60px) + 6px); } }
+.turn { white-space: nowrap; }
+@media (orientation: landscape) and (max-height: 520px) { .who { display: none; } }
+
+.hearts { align-items: center; } .hl { font-style: normal; font-size: 10px; font-weight: 700; color: var(--dim); margin-right: 3px; }
+.tbanner.mine { box-shadow: 0 0 40px rgba(74, 163, 255, .4); }

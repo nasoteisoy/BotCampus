@@ -32,14 +32,14 @@ export const ui = {
 // ---------- HUD (back · room · turn pill · mute) ----------
 export function makeHud({ audio, onBack }) {
   const hud = el(`<div class="hud">
-    <button class="btn" id="hBack" aria-label="Back">${icon('back')}</button>
+    <button class="btn lb" id="hBack" aria-label="Back">${icon('back')}<em>Back</em></button>
     <span class="chip" id="hRoom">${icon('users', 16)}<span></span><i class="off-dot"></i></span>
     <div class="grow"><div class="turn" id="hTurn"><span></span></div></div>
-    <button class="btn" id="hMute" aria-label="Sound">${icon('sound')}</button></div>`);
+    <button class="btn lb" id="hMute" aria-label="Sound">${icon('sound')}<em>Sound</em></button></div>`);
   document.body.appendChild(hud);
   const vign = el('<div class="vign"></div>'); document.body.appendChild(vign);
   $('#hBack', hud).onclick = onBack;
-  $('#hMute', hud).onclick = () => { audio.setMuted(!audio.muted); $('#hMute', hud).innerHTML = icon(audio.muted ? 'mute' : 'sound'); };
+  $('#hMute', hud).onclick = () => { audio.setMuted(!audio.muted); $('#hMute', hud).innerHTML = icon(audio.muted ? 'mute' : 'sound') + `<em>${audio.muted ? 'Muted' : 'Sound'}</em>`; $('#hMute', hud).classList.toggle('muted', audio.muted); };
   return {
     setRoom(code, bot) { $('#hRoom span', hud).textContent = bot ? 'SOLO' : code; $('#hRoom', hud).firstElementChild.outerHTML = icon(bot ? 'user' : 'users', 16); },
     setOnline(on) { $('.off-dot', hud).classList.toggle('gone', !on); },
@@ -63,7 +63,7 @@ export function lobby({ mode, name, tagline, rules, audio, note = '' }) {
       if (!bot) history.replaceState(null, '', location.pathname + '?room=' + room.code);
       resolve({ room, me, bot, code: room.code });
     };
-    const backBtn = (fn) => { const b = el(`<button class="btn" style="position:fixed;left:10px;top:max(8px,env(safe-area-inset-top))" aria-label="Back">${icon('back')}</button>`); b.onclick = fn; return b; };
+    const backBtn = (fn) => { const b = el(`<button class="btn lb" style="position:fixed;left:10px;top:max(8px,env(safe-area-inset-top))" aria-label="Back">${icon('back')}<em>Back</em></button>`); b.onclick = fn; return b; };
     const unlock = () => { audio.unlock(); audio.click(); };
 
     function home() {

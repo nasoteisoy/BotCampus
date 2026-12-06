@@ -3,7 +3,7 @@
 // Rule references (R-xx) point to RULES-CHECKLIST.md.
 
 // ---------- static data ----------
-export const COLORS = ['blue', 'red', 'yellow', 'grey'];          // blue square · red circle · yellow star · grey triangle
+export const COLORS = ['blue', 'red', 'yellow', 'grey'];          // ids kept so saved rooms still load. On screen: 0 white square · 1 orange circle · 2 violet star · 3 teal triangle
 export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];             // side 0 up · 1 right · 2 down · 3 left
 export const ROLES = {
   navigator: { hp: 3, color: '#f2c230', label: 'Guide' },
@@ -204,7 +204,7 @@ export function act(st0, who, A) {
       if (me.role === 'explorer') ok = reach(st, who, at, 2).includes(A.to); else ok = steps(st, who, at).includes(A.to); // R-61
       if (!ok) return fail('Can\'t move there');
       if (A.bring) { // R-62 Healer brings one adventurer from the same tile
-        if (me.role !== 'healer') return fail('Only the Healer brings others');
+        if (me.role !== 'healer') return fail('Only the Mender brings others');
         if (st.heroes[A.bring]?.at !== at || A.bring === who) return fail('They are not on your tile');
         st.heroes[A.bring].at = A.to;
       }
@@ -229,61 +229,61 @@ export function act(st0, who, A) {
       ev(st, { t: 'explore', who, n: at, name: def(tile).name, got }); break;
     }
     case 'config': { // R-32
-      if (machineOf(st, at) !== 'config') return fail('No Configurator here');
+      if (machineOf(st, at) !== 'config') return fail('No Slider here');
       const r = slideCheck(st, A.tile, A.dir, A.dist); if (r) return fail(r);
       const t = st.tiles[A.tile]; clearTileWebs(st, A.tile);
       const from = [t.x, t.y]; t.x += DIRS[A.dir][0] * A.dist; t.y += DIRS[A.dir][1] * A.dist;
       ev(st, { t: 'slide', who, n: A.tile, from, to: [t.x, t.y] }); break;
     }
     case 'compel': { // R-33
-      if (machineOf(st, at) !== 'compel') return fail('No Compeller here');
+      if (machineOf(st, at) !== 'compel') return fail('No Herder here');
       const src = st.tiles[A.from], dst = st.tiles[A.to];
       if (!src || !dst || A.from === A.to) return fail('Pick two tiles');
       if (!src.adults && !src.hatch) return fail('No aliens to move');
       const adj = neighbors(st, A.from).some((x) => x.n === A.to);
       const tun = src.exp && def(src).tunnel && dst.exp && def(dst).tunnel;
-      if (!adj && !tun) return fail('Must be next to it (or tunnel to tunnel)');
+      if (!adj && !tun) return fail('Must be next to it (or burrow to burrow)');
       dst.adults += src.adults; dst.hatch += src.hatch; ev(st, { t: 'herd', who, from: A.from, to: A.to, a: src.adults, h: src.hatch });
       src.adults = 0; src.hatch = 0; zap(st, A.to); break;
     }
     case 'destruct': { // R-34
-      if (machineOf(st, at) !== 'destruct') return fail('No Destruct Switch here');
+      if (machineOf(st, at) !== 'destruct') return fail('No Blaster here');
       if (!st.tiles[A.tile]) return fail('Pick a tile');
-      if (heroesOn(st, A.tile).length) return fail('Adventurers are on it');
+      if (heroesOn(st, A.tile).length) return fail('Heroes are on it');
       removeTile(st, A.tile, 'destruct'); break;
     }
     case 'portal': { // R-36 / R-70
-      if (machineOf(st, at) !== 'portal') return fail('No portal here');
+      if (machineOf(st, at) !== 'portal') return fail('No skygate here');
       const miss = portalMissing(st, at); if (miss.length) return fail(miss.join(' · '));
       st.acts -= 1; st.over = { win: true, why: 'portal' }; st.phase = 'over'; ev(st, { t: 'win', n: at });
       return { ok: true, st, ev: st.ev };
     }
     case 'heal': { // R-62
-      if (me.role !== 'healer') return fail('Only the Healer heals');
+      if (me.role !== 'healer') return fail('Only the Mender heals');
       const h = st.heroes[A.target]; if (!h || h.at !== at) return fail('Must share your tile');
-      if (!maxHp(h)) return fail('Chemist has no health to heal');
+      if (!maxHp(h)) return fail('The Brewer has no health to heal');
       if (h.hp >= maxHp(h)) return fail('Already full');
       h.hp = maxHp(h); ev(st, { t: 'heal', who, target: A.target }); break;
     }
     case 'clearbugs': { // R-64
-      if (me.role !== 'biologist') return fail('Only the Biologist');
+      if (me.role !== 'biologist') return fail('Only the Hunter can sweep');
       if (!tile.adults && !tile.hatch) return fail('No hatchlings or adults here');
       ev(st, { t: 'clearbugs', who, n: at, a: tile.adults, h: tile.hatch }); tile.adults = 0; tile.hatch = 0; break;
     }
     case 'clearwebs': { // R-65
-      if (me.role !== 'chemist') return fail('Only the Chemist');
+      if (me.role !== 'chemist') return fail('Only the Brewer can unweb');
       if (!tileWebTotal(st, at)) return fail('No webs here');
       ev(st, { t: 'clearwebs', who, n: at, k: tileWebTotal(st, at) }); clearTileWebs(st, at); break;
     }
     case 'nav': { // R-60
-      if (me.role !== 'navigator') return fail('Only the Navigator');
-      const tg = st.heroes[A.target]; if (!tg || A.target === who) return fail('Pick another adventurer');
+      if (me.role !== 'navigator') return fail('Only the Guide can send');
+      const tg = st.heroes[A.target]; if (!tg || A.target === who) return fail('Pick the other hero');
       const k = tg.role === 'explorer' ? 4 : 2;
       if (!reach(st, A.target, tg.at, k, true).includes(A.to)) return fail('Too far');
       const from = tg.at;
       if (A.bring) {
-        if (tg.role !== 'healer') return fail('Only a Healer can bring someone');
-        if (st.heroes[A.bring]?.at !== from || A.bring === A.target) return fail('Not on the Healer\'s tile');
+        if (tg.role !== 'healer') return fail('Only a Mender can bring someone');
+        if (st.heroes[A.bring]?.at !== from || A.bring === A.target) return fail('Not on the Mender\'s tile');
         st.heroes[A.bring].at = A.to;
       }
       tg.at = A.to; ev(st, { t: 'move', who: A.target, from, to: A.to, bring: A.bring || null, by: who }); break;
@@ -305,7 +305,7 @@ export function act(st0, who, A) {
       }
       if (A.a === 'boom') {
         if (!neighbors(st, me.at).some((x) => x.n === A.tile)) return fail('Must be next to you');
-        if (heroesOn(st, A.tile).length) return fail('Adventurers are on it');
+        if (heroesOn(st, A.tile).length) return fail('Heroes are on it');
         removeTile(st, A.tile, 'boom');
       }
       me.eq.splice(i, 1); st.eqUsed.push(A.card); ev(st, { t: 'equip', who, card: A.card }); break;
@@ -442,7 +442,7 @@ function resolvePending(st, who, A, fail) {
   if (A.a === 'flee') { if (!pd.opts.includes(A.to)) return fail('Pick a tile next to you'); h.at = A.to; ev(st, { t: 'move', who: mover, from: pd.tile, to: A.to }); pd.who = pd.who.filter((p) => p !== mover); }
   else {
     if (pd.opts.length) return fail('Step to a tile next to you');
-    const holder = pd.who.find((p) => st.heroes[p].eq.includes(A.card)); if (!holder || !A.card.startsWith('jet')) return fail('Need a Jet Pack');
+    const holder = pd.who.find((p) => st.heroes[p].eq.includes(A.card)); if (!holder || !A.card.startsWith('jet')) return fail('Need the Wings');
     if (!st.tiles[A.to] || A.to === pd.tile) return fail('Pick a tile');
     const hh = st.heroes[holder]; hh.eq.splice(hh.eq.indexOf(A.card), 1); st.eqUsed.push(A.card);
     const riders = pd.who.slice(0, 2); // a Jet Pack carries the holder + 1 more
