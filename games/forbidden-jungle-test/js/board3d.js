@@ -80,12 +80,18 @@ function tileTexture(n, exp) {
   return tex;
 }
 
-function webTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  g.strokeStyle = 'rgba(240,245,255,.95)'; g.lineWidth = 2.2;
-  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; g.beginPath(); g.moveTo(64, 64); g.lineTo(64 + Math.cos(a) * 62, 64 + Math.sin(a) * 62); g.stroke(); }
-  for (let r = 12; r < 62; r += 11) { g.beginPath(); for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI * 2; const rr = r + (i % 2 ? -2 : 2); i ? g.lineTo(64 + Math.cos(a) * rr, 64 + Math.sin(a) * rr) : g.moveTo(64 + Math.cos(a) * rr, 64 + Math.sin(a) * rr); } g.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+function webTexture() { // bright silver strands over a dark outline, so the web reads on any leaf
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
+  const C = 128, R = 118;
+  const strands = () => {
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2; g.beginPath(); g.moveTo(C, C); g.lineTo(C + Math.cos(a) * R, C + Math.sin(a) * R); g.stroke(); }
+    for (let r = 24; r <= R; r += 24) { g.beginPath(); for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2; const mid = (i + 0.5) / 8 * Math.PI * 2 + 0.2; if (i) { g.quadraticCurveTo(C + Math.cos(mid) * r * 0.86, C + Math.sin(mid) * r * 0.86, C + Math.cos(a) * r, C + Math.sin(a) * r); } else g.moveTo(C + Math.cos(a) * r, C + Math.sin(a) * r); } g.stroke(); }
+  };
+  g.strokeStyle = 'rgba(8,10,28,.95)'; g.lineWidth = 13; strands();            // dark outline
+  g.shadowColor = 'rgba(255,255,255,.9)'; g.shadowBlur = 8;
+  g.strokeStyle = '#f4f8ff'; g.lineWidth = 6; strands();                        // bright silver strand
+  g.shadowBlur = 0; g.fillStyle = '#ffffff'; for (let r = 24; r <= R; r += 24) for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2; g.beginPath(); g.arc(C + Math.cos(a) * r, C + Math.sin(a) * r, 5, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 function ringTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
@@ -275,9 +281,23 @@ export function createBoard(canvas, { onTap, onHold }) {
       if (t[k] > 1) { const [x, z] = SLOTS[k][0]; P.label = labelSprite(String(t[k]), BADGE_COL[k], 0.34); P.label.position.set(x + 0.1, BADGE_Y[k], z); o.content.add(P.label); }
     }
   }
+  // a web is a round sheet that always faces the player (a flat wall between side-by-side tiles would be seen edge-on), with a red danger ring and a "Web" tag
   function webMesh(k) {
-    const g = new THREE.Group(); const m = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), new THREE.MeshBasicMaterial({ map: webTex, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.position.y = 0.2; g.add(m); g.userData.m = m; scene.add(g); return { g, label: null, k: 0 };
+    const g = new THREE.Group(); const face = new THREE.Group(); face.position.y = 0.46; g.add(face);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.86), new THREE.MeshBasicMaterial({ map: webTex, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.renderOrder = 4; face.add(m);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.026, 8, 40), new THREE.MeshBasicMaterial({ color: COL.danger, transparent: true, opacity: 0.95, depthWrite: false })); ring.renderOrder = 5; face.add(ring);
+    const glow = new THREE.Mesh(new THREE.CircleGeometry(0.46, 32), new THREE.MeshBasicMaterial({ color: COL.danger, transparent: true, opacity: 0.16, depthWrite: false })); glow.position.z = -0.01; glow.renderOrder = 3; face.add(glow);
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.web = k; face.add(hit);
+    const tag = pillSprite('Web', '#ff7a7a', 0.34); tag.position.set(0, 0.66, 0); face.add(tag);
+    scene.add(g); return { g, face, m, ring, glow, hit, tag, label: null, k: 0, key: k, ph: Math.random() * 6 };
   }
+  const webImage = () => { try { return webTex.image.toDataURL('image/png'); } catch (e) { return null; } };
+  frames.push((dt, now) => { // face the camera, pulse the ring and shimmer the strands
+    for (const w of Object.values(webs)) {
+      w.face.quaternion.copy(camera.quaternion);
+      const t = Math.sin(now * 3.1 + w.ph); w.ring.material.opacity = 0.72 + 0.28 * t; w.ring.scale.setScalar(1 + 0.035 * t); w.glow.material.opacity = 0.14 + 0.08 * t; w.m.material.opacity = 0.9 + 0.1 * Math.sin(now * 5.3 + w.ph);
+    }
+  });
 
   function sync(st, opts = {}) {
     cur = st;
@@ -322,9 +342,9 @@ export function createBoard(canvas, { onTap, onHold }) {
     for (const [k, v] of Object.entries(st.webs)) {
       const [a, b] = k.split('~').map(Number); const ta = st.tiles[a], tb = st.tiles[b]; if (!ta || !tb) continue; live.add(k);
       let w = webs[k]; const isNew = !w; if (!w) w = webs[k] = webMesh(k);
-      w.g.position.set((wx(ta.x) + wx(tb.x)) / 2, 0, (wz(ta.y) + wz(tb.y)) / 2); w.g.rotation.y = ta.y === tb.y ? Math.PI / 2 : 0;
-      const s = 0.7 + Math.min(v, 6) * 0.12; if (isNew) { w.g.scale.setScalar(0.01); tween(0.5, (e) => w.g.scale.setScalar(Math.max(0.01, e * s)), { ease: ease.back }); } else w.g.scale.setScalar(s);
-      if (w.k !== v) { if (w.label) w.g.remove(w.label); w.label = null; if (v > 1) { w.label = labelSprite(String(v), '#ffffff', 0.26 / s); w.label.position.y = 0.48; w.g.add(w.label); } w.k = v; }
+      w.g.position.set((wx(ta.x) + wx(tb.x)) / 2, 0, (wz(ta.y) + wz(tb.y)) / 2);
+      const s = 0.95 + Math.min(v, 4) * 0.1; if (isNew) { w.g.scale.setScalar(0.01); tween(0.5, (e) => w.g.scale.setScalar(Math.max(0.01, e * s)), { ease: ease.back }); } else w.g.scale.setScalar(s);
+      if (w.k !== v) { if (w.label) w.face.remove(w.label); w.label = null; if (v > 1) { w.label = labelSprite(String(v), '#ffffff', 0.3 / s); w.label.position.set(0.38, 0.38, 0); w.face.add(w.label); } w.k = v; }
     }
     for (const k of Object.keys(webs)) if (!live.has(k)) { const w = webs[k]; delete webs[k]; tween(0.3, (e) => w.g.scale.setScalar(Math.max(0.01, (1 - e) * w.g.scale.x))).then(() => scene.remove(w.g)); puffAt(w.g.position, [0.9, 0.95, 1], 10); }
     fit();
@@ -427,7 +447,7 @@ export function createBoard(canvas, { onTap, onHold }) {
     if (zoomK <= 1.02) { zoomK = 1; if (!around) { pan.x = pan.z = 0; } }
     fit(instant !== false); tellZoom();
   }
-  function bumpZoom(dir) { followFocus = false; setZoomK(zoomK * (dir > 0 ? 1.28 : 1 / 1.28)); }
+  function bumpZoom(dir) { if (dir > 0 && zoomK < 1.02) recFocus(); followFocus = false; setZoomK(zoomK * (dir > 0 ? 1.28 : 1 / 1.28)); } // In from the whole map zooms toward the active hero, not the board centre
   function setZoom(on) {
     if (on) { zoomK = ZCLOSE; followFocus = true; recFocus(); }
     else { zoomK = 1; pan.x = pan.z = 0; followFocus = false; }
@@ -455,7 +475,7 @@ export function createBoard(canvas, { onTap, onHold }) {
     const d = down; clearTimeout(holdT);
     holdT = setTimeout(() => { // long-press = tell me about this (never moves)
       if (down !== d || d.moved || d.pinch || !onHold) return;
-      const hit = pickAt(d.x, d.y); if (hit && (hit.n !== undefined || hit.hero || hit.bug)) { d.held = true; if (hit.n !== undefined) tapRipple(hit.n); onHold(hit); }
+      const hit = pickAt(d.x, d.y); if (hit && (hit.n !== undefined || hit.hero || hit.bug || hit.web)) { d.held = true; if (hit.n !== undefined && !hit.web) tapRipple(hit.n); onHold(hit); }
     }, 480);
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -486,7 +506,7 @@ export function createBoard(canvas, { onTap, onHold }) {
     if (ptrs.size > 0) { if (down) down.moved = true; return; }
     clearTimeout(holdT); down = null;
     if (!d || wasPinch || d.moved || d.held || d.pinch || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14) return;
-    const hit = pickAt(e.clientX, e.clientY); if (hit) { if (hit.n !== undefined && !hit.hero && !hit.bug) tapRipple(hit.n); onTap(hit); }
+    const hit = pickAt(e.clientX, e.clientY); if (hit) { if (hit.n !== undefined && !hit.hero && !hit.bug && !hit.web) tapRipple(hit.n); onTap(hit); }
   });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -517,9 +537,13 @@ export function createBoard(canvas, { onTap, onHold }) {
     }
     if (bb) return { bug: bb.bug, n: bb.n };
     const objs = [...ghosts, ...Object.values(tiles).flatMap((o) => [o.face, o.box])];
-    const h = ray.intersectObjects(objs, false)[0]; if (!h) return null;
-    if (h.object.userData.ghost) return { ghost: h.object.userData.ghost };
-    return { n: h.object.userData.n };
+    const h = ray.intersectObjects(objs, false)[0];
+    const webHits = Object.values(webs).map((w) => w.hit); const wh = webHits.length ? ray.intersectObjects(webHits, false)[0] : null;
+    let wb = wh ? wh.object.userData.web : null;
+    if (!wb) { let bd = 34; for (const [k, w] of Object.entries(webs)) { const v = new THREE.Vector3(); w.face.getWorldPosition(v); v.project(camera); const d = Math.hypot((v.x + 1) / 2 * innerWidth - x, (1 - v.y) / 2 * innerHeight - y); if (d < bd) { bd = d; wb = k; } } }
+    if (h && h.object.userData.ghost) return { ghost: h.object.userData.ghost };
+    if (wb) return { web: wb, n: h ? h.object.userData.n : undefined };
+    return h ? { n: h.object.userData.n } : null;
   }
   function screenOf(n) { const o = tiles[n]; if (!o) return null; const v = o.g.position.clone(); v.y += 0.2; v.project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }
   function screenOfHero(p) { const pw = pawns[p]; return pw ? screenXY(pw, 0.3) : null; }
@@ -618,7 +642,7 @@ export function createBoard(canvas, { onTap, onHold }) {
   let fly = 0; frames.push((dt) => { fly -= dt; if (fly > 0 || !cur) return; fly = 0.18; const a = Math.random() * 6.28, r = 1 + Math.random() * 5; fx.spawn(Math.cos(a) * r, 0.3 + Math.random() * 1.2, Math.sin(a) * r, (Math.random() - 0.5) * 0.25, 0.1 + Math.random() * 0.2, (Math.random() - 0.5) * 0.25, 3.2, 0.07, 0.03, 0.8, 1, 0.45, 0.75, 0.3, 0); });
 
   return {
-    setZoom, setZoomK, bumpZoom, get zoomed() { return zoomK > 1.04; }, get zoomK() { return zoomK; }, onZoomChange(fn) { onZoomCb = fn || (() => {}); }, setFocus, setHeroColors, tileImage, setAudioHook(f) { audioHook = f; },
+    webImage, setZoom, setZoomK, bumpZoom, get zoomed() { return zoomK > 1.04; }, get zoomK() { return zoomK; }, onZoomChange(fn) { onZoomCb = fn || (() => {}); }, setFocus, setHeroColors, tileImage, setAudioHook(f) { audioHook = f; },
     sync, setHighlights, setGhosts, setPing, screenOf, screenOfHero, tilePos, fit, setInsets(t, b, r = 0) { insets = { top: t, bottom: b, right: r }; fit(); },
     fx: { sting, webSpin, crawl, zap, portalWin, flip, explode, puffAt, floatText, shake, flash, crystalPop, gemToPortal, hitStop }, wait, resize,
     get pawns() { return pawns; },

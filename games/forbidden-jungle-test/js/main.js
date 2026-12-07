@@ -1,5 +1,6 @@
 // Forbidden Jungle (fan version) — phone UI, online sync and the step-by-step threat phase.
-import { ui, makeHud, lobby, presence, showEnd, voteRematch, maybeStartRematch } from '../shared/lobby.js';
+import { ui, makeHud, presence, showEnd, voteRematch, maybeStartRematch } from '../shared/lobby.js';
+import { createLobby } from '../lobby-kit/lobby.js';
 import { createSpaceAudio } from '../shared/sfx.js';
 import { icon } from '../shared/icons.js';
 import * as E from './engine.js';
@@ -48,6 +49,7 @@ const LOSE_WHY = { overrun: 'Out of pieces: the alien supply ran out', burst: 'D
 // ---------- state ----------
 let room, me, solo, st = null, shownV = 0, undoStack = [], lastWrite = 0, mode = null, endShown = false, drivingV = -1, hud, pres, game = 1, endCard = null;
 let board; let lastPips = [], lastHp = {};
+let lb, session = null, lastTouch = 0;
 const actor = () => (solo ? st.turn : me);
 const myTurn = () => st && st.phase === 'act' && (solo || st.turn === me);
 const heroName = (p) => E.ROLES[st.heroes[p].role].label;
@@ -205,6 +207,11 @@ function heroLearn(id) {
   else fx.push(['info', 'Carrying no special item.']);
   learn({ ic: ROLE_ICON[r], title: E.ROLES[r].label + (you ? ' (you)' : ''), text: ROLE_POWER[r][1], fx, tone: mine ? '' : '' });
 }
+function webLearn(key, n) {
+  const k = key || ''; const [a, b] = k.split('~').map(Number); const v = st.webs[k] || 1;
+  learn({ ic: 'web', pic: board.webImage(), title: 'Web' + (v > 1 ? ' x' + v : ''), text: 'A sticky web stretched across the gap between two tiles.',
+    fx: [['bad', 'A Move cannot cross it, so it blocks that way. Webs left in the jungle also bring you closer to losing.'], ['good', 'Stand on a side of it and Remove it (1 action), or the Brewer can unweb the whole tile.'], ['info', (a && b ? 'Between tile #' + a + ' and #' + b + '. ' : '') + v + ' web' + (v > 1 ? 's' : '') + ' here.']], tone: 'bad' });
+}
 function bugLearn(kind, n) {
   const t = n ? st.tiles[n] : null; const count = t ? t[kind] : 0;
   const info = {
@@ -232,6 +239,7 @@ function showLearn(key) {
     if (id === 'help' || id === 'guide') return learn({ ic: 'book', title: 'Help', text: 'Every rule, with pictures.', fx: [['good', 'Open it any time.']], buttons: [{ ic: 'book', label: 'Open help', primary: true, fn: guide }] });
     if (id === 'zoom') return learn({ ic: 'zoomin', title: 'Zoom', text: 'Get a closer look, or see the whole map.', fx: [['good', 'Pinch, use the mouse wheel, or tap In and Out. Drag to look around when zoomed in. The Zoom chip jumps in or resets to the whole map.']] });
   }
+  if (kind === 'hud' && id === 'save') return learn({ ic: 'save', title: 'Save', text: solo ? 'Keep this game on this device.' : 'Keep this game so you can come back to it.', fx: [['good', solo ? 'It also saves by itself after every action. Pick Continue on the start screen.' : 'It also saves by itself after every action. Pick Continue on the start screen to resume.'], ...(solo ? [] : [['info', 'The dot in the turn pill is green when your partner is connected.']])] });
   if (kind === 'hud') return learn(id === 'back' ? { ic: 'back', title: 'Back', text: 'Leave this game and go home.', fx: [['info', 'Takes you to the home screen.']] } : { ic: 'sound', title: 'Sound', text: 'Turn game sounds on or off.', fx: [['info', 'Tap to switch.']] });
   if (kind === 'pips') return learn({ ic: 'star', title: 'Actions left', text: 'Each Move, Remove, Explore or power uses one.', fx: [[st.acts ? 'good' : 'bad', st.acts ? `${st.acts} left this turn.` : 'None left: tap End.']] });
   if (kind === 'zoom') return learn({ ic: id === 'out' ? 'zoomout' : 'zoomin', title: id === 'out' ? 'Zoom out' : 'Zoom in', text: id === 'out' ? 'Step back toward the whole map.' : 'Step in for a closer look.', fx: [['good', 'You can also pinch or use the mouse wheel.']] });
@@ -242,7 +250,7 @@ function showLearn(key) {
 }
 
 function learnData() { // hook up the HUD buttons for long-press / Learn mode, and open zoomed on a phone held upright
-  const hb = document.getElementById('hBack'), hm = document.getElementById('hMute'); if (hb) hb.dataset.learn = 'hud:back'; if (hm) hm.dataset.learn = 'hud:sound';
+  const hb = document.getElementById('hBack'), hm = document.getElementById('hMute'); const hs = document.getElementById('hSave'); if (hs) hs.dataset.learn = 'hud:save'; if (hb) hb.dataset.learn = 'hud:back'; if (hm) hm.dataset.learn = 'hud:sound';
   const port = () => matchMedia('(orientation: portrait)').matches && innerWidth < 700;
   setZoomUi(port());
   board.onZoomChange(() => { zoomTouched = true; paintZoom(); });
@@ -388,8 +396,9 @@ function onTap(hit) {
   if (!st) return;
   if (hit.hero) { audio.click(); showLearn('hero:' + hit.hero); return; }
   if (hit.bug) { audio.click(); bugLearn(hit.bug, hit.n); return; }
+  if (hit.web && (!mode || learnMode)) { audio.click(); webLearn(hit.web); return; }
   if (hit.ghost) { if (mode?.kind === 'config2') { doAct(actor(), { a: 'config', tile: mode.tile, dir: hit.ghost.dir, dist: hit.ghost.dist }); setMode(null); } return; }
-  const n = hit.n; const who = actor();
+  const n = hit.n; const who = actor(); if (n === undefined) return;
   if (learnMode || !mode) { audio.click(); tileLearn(n); sendPing(n); return; }
   const m = mode;
   if (m.kind === 'move') {
@@ -435,6 +444,20 @@ async function commit(next, isUndo = false, quiet = false) {
   show(next);
   room.put('st', { v: next.v, j: JSON.stringify(next) }).catch(() => ui.toast('Not saved — check connection'));
 }
+// ---------- save ----------
+// Solo: the whole state goes to localStorage after every action (Continue on the start screen brings it back).
+// Online: the state already lives in the Firebase game node after every action; Save just stamps it and keeps your Continue entry fresh.
+function autosave() {
+  if (!st || !lb) return;
+  if (solo) { if (st.over) lb.clearSolo(); else lb.saveSolo({ ...st, ev: [] }, { turn: st.turnNo, g: st.g || 1 }); return; }
+  if (Date.now() - lastTouch > 30000) { lastTouch = Date.now(); lb.touch(session.id, session.name, me); }
+}
+async function saveNow(manual) {
+  audio.click();
+  if (!st) return;
+  if (solo) { const ok = !st.over && lb.saveSolo({ ...st, ev: [] }, { turn: st.turnNo, g: st.g || 1 }); ui.toast(ok ? 'Saved on this device' : st.over ? 'Game is over: nothing to save' : 'Could not save'); return; }
+  try { await room.patch('meta', { at: Date.now() }); lb.touch(session.id, session.name, me); ui.toast('Saved. You can leave and come back with Continue'); } catch (e) { ui.toast('Not saved: check connection'); }
+}
 function sendPing(n) { if (room.online && st) room.patch('ping', { [me]: { n, at: Date.now() } }).catch(() => {}); }
 
 // ---------- rendering a new state (with juice) ----------
@@ -442,7 +465,7 @@ async function show(next) {
   if (!next || (st && next.v <= shownV && next.g === st.g)) return;
   const prev = st; const step = prev && next.v === shownV + 1;
   if (prev && next.v !== lastWrite && undoStack.length) undoStack = []; // someone else wrote
-  st = next; shownV = next.v; document.body.classList.remove('pre');
+  st = next; shownV = next.v; document.body.classList.remove('pre'); autosave();
   if (!prev || next.g !== prev.g) { lastHp = {}; lastPips = []; }
   const evs = step ? next.ev || [] : [];
   const why = {}; for (const e of evs) if (e.t === 'gone') why[e.n] = e.why;
@@ -514,7 +537,7 @@ function drive() {
   }, (st.ev?.some((e) => e.t === 'card') ? 1700 : 700) * (TEST.fast ? 0.5 : 1));
 }
 function endScreen() {
-  hideCard();
+  hideCard(); lb.endGame(); if (solo) lb.clearSolo();
   const s = st; const res = s.over.win ? 'win' : 'lose';
   const explored = Object.values(s.tiles).filter((t) => t.exp).length;
   const end = showEnd({ result: res, why: s.over.win ? 'Everyone stepped through the portal' : LOSE_WHY[s.over.why], stats: [{ icon: 'hourglass', value: s.turnNo, label: 'turns' }, { icon: 'flip', value: explored, label: 'explored' }, { icon: 'alert', value: E.threatRate(s) === 'burst' ? '!' : E.threatRate(s), label: 'danger' }],
@@ -557,12 +580,14 @@ function startSolo() { endShown = false; newSetup(1); }
 const TEST = {};
 async function main() {
   document.body.classList.add('pre'); // no half-empty HUD behind the setup screens
-  const res = await lobby({ mode: 'fj', name: 'Forbidden Jungle', tagline: 'fan version · 2 players · team up to escape', audio,
-    note: FAN_NOTE,
+  lb = createLobby({ db: 'https://chummy-games-default-rtdb.firebaseio.com/forbiddenJungle', gameKey: 'fj', title: 'Forbidden Jungle', tagline: 'fan version · 2 players · team up to escape',
+    icon, audio, toast: ui.toast, note: FAN_NOTE, minPlayers: 2, maxPlayers: 2, saveKey: 'forbiddenJungle:save', mineKey: 'forbiddenJungle:mine', nameKey: 'forbiddenJungle:name',
     rules: [{ icon: 'flip', label: 'Explore' }, { icon: 'crystal', label: '4 gems' }, { icon: 'portal', label: 'Skygate' }, { icon: 'adult', label: 'Survive' }] });
-  room = res.room; me = res.me; solo = res.bot;
-  hud = makeHud({ audio, onBack: () => { location.href = location.pathname; } }); hud.setRoom(res.code, solo);
-  board = createBoard(document.getElementById('c'), { onTap, onHold: (hit) => { if (!st) return; audio.click(); if (hit.hero) showLearn('hero:' + hit.hero); else if (hit.bug) bugLearn(hit.bug, hit.n); else if (hit.n !== undefined) tileLearn(hit.n); } });
+  const res = await lb.start();
+  session = res; room = res.room; me = res.me; solo = res.bot;
+  hud = makeHud({ audio, onBack: () => { location.href = location.pathname; }, onSave: () => saveNow(true) }); hud.setOnlineGame(!solo);
+  if (res.resume) { const r0 = res.resume; await room.patch('meta', { g: r0.g || 1 }); await room.put('st', { v: r0.v, j: JSON.stringify(r0) }); } // Continue: put the saved game back
+  board = createBoard(document.getElementById('c'), { onTap, onHold: (hit) => { if (!st) return; audio.click(); if (hit.hero) showLearn('hero:' + hit.hero); else if (hit.bug) bugLearn(hit.bug, hit.n); else if (hit.web) webLearn(hit.web); else if (hit.n !== undefined) tileLearn(hit.n); } });
   board.setAudioHook(() => audio.hit());
   buildUi(); board.resize(); installLearnInput(); learnData();
   let wait = null, metaSeen = false;
@@ -576,7 +601,7 @@ async function main() {
     if (s && (s.g || 1) < game) { /* still the old game's state: the new one is on its way */ }
     else if (s) {
       if (wait) { wait.remove(); wait = null; }
-      if (!st || s.g !== st.g) { st = null; shownV = 0; endShown = false; undoStack = []; const intro = !solo; show(s).then(() => { if (intro) heroesIntro(); }); }
+      if (!st || s.g !== st.g) { st = null; shownV = 0; endShown = false; undoStack = []; const intro = !solo && !res.resumed; show(s).then(() => { if (intro) heroesIntro(); }); }
       else if (s.v > shownV) show(s);
     } else if (!solo && me === 'p2' && !wait && !st) wait = waitScreen();
     const pg = m?.ping?.[E.other(me)]; if (pg && st && Date.now() - pg.at < 15000) board.setPing(pg.n, heroCol(E.other(me)));

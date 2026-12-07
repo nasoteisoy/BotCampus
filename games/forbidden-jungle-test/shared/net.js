@@ -4,10 +4,6 @@
 // API: get(path) · put(path, v) · patch(path, v) · listen(cb(mirror)) → stop()
 const DB = 'https://chummy-games-default-rtdb.firebaseio.com/forbiddenJungle/rooms/';
 
-export function makeCode() {
-  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  return Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join('');
-}
 export function playerId() {
   let id = localStorage.getItem('forbiddenJungle:pid');
   if (!id) { id = Math.random().toString(36).slice(2, 10); localStorage.setItem('forbiddenJungle:pid', id); }
@@ -29,8 +25,8 @@ function setAt(root, path, data) {
 }
 const getAt = (root, path) => path.split('/').filter(Boolean).reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), root);
 
-export function firebaseRoom(code) {
-  const url = (path) => DB + code + (path ? '/' + path : '') + '.json';
+export function firebaseRoom(code, base = DB) { // base: where game nodes live, e.g. '.../forbiddenJungle/games/' (r5) or the old '.../rooms/'
+  const url = (path) => base + code + (path ? '/' + path : '') + '.json';
   async function req(method, path, body) {
     const r = await fetch(url(path), { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     if (!r.ok) throw new Error('server ' + r.status);
