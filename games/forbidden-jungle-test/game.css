@@ -194,6 +194,8 @@ body.pre .lcard { display: none; }
   .prompt, .tcard, .lcard { left: calc((100vw - var(--pw)) / 2); }
   .lcard { width: min(390px, calc(100vw - var(--pw) - 16px)); }
   .tbanner { right: var(--pw); }
+  .toast { left: calc((100vw - var(--pw)) / 2); top: calc(var(--stripB, 60px) + 8px); }
+  .banner { left: calc((100vw - var(--pw)) / 2); }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   :root { --pw: 310px; }

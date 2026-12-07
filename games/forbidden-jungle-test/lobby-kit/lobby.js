@@ -28,6 +28,13 @@ const CSS = `
 @keyframes lkshake{20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
 .lk-save{display:flex;flex-direction:column;gap:4px}
 .lk-note{font-size:12px;color:#aebbd0;max-width:340px;text-align:center}
+.lk-h{max-width:100%;flex:none;min-width:0}
+@media (orientation:landscape) and (max-height:500px){
+  .lk-h{font-size:18px}
+  .lk-sec{gap:6px;width:min(420px,70vw)}
+  .lk-sec .btn{min-height:46px;font-size:15px}
+  .lk-in{padding:7px 10px;font-size:16px}
+}
 `;
 
 // ---- tiny helpers ----

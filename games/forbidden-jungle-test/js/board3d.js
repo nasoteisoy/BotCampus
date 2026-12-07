@@ -53,13 +53,13 @@ function tileTexture(n, exp) {
       g.strokeStyle = 'rgba(220,255,180,.18)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke(); g.restore();
     }
     if (d.crystal) { const gl = g.createRadialGradient(128, 128, 4, 128, 128, 90); gl.addColorStop(0, 'rgba(255,214,90,.95)'); gl.addColorStop(0.5, 'rgba(240,170,40,.45)'); gl.addColorStop(1, 'rgba(240,170,40,0)'); g.fillStyle = gl; g.fillRect(0, 0, 256, 256); }
-    if (d.landing) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 200, 256, 44); g.fillStyle = '#ffe9a8'; g.font = '800 24px system-ui'; g.textAlign = 'center'; g.fillText('CRASH SITE', 128, 230); }
+    if (d.landing) { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, 228, 256, 24); g.fillStyle = '#ffe9a8'; g.font = '800 16px system-ui'; g.textAlign = 'center'; g.fillText('CRASH SITE', 128, 245); }
   } else {
     const kind = tileKind(d); const [c1, c2] = TYPE_BG[kind];
     const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 26; i++) { const x = R() * 256, y = R() * 256; g.fillStyle = `rgba(255,255,255,${0.03 + R() * 0.05})`; g.beginPath(); g.ellipse(x, y, 18 + R() * 30, 6 + R() * 8, R() * 3, 0, Math.PI * 2); g.fill(); }
-    g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, 196, 256, 48);
-    g.fillStyle = '#fff3c4'; g.font = '800 23px system-ui'; g.textAlign = 'center'; g.fillText(KIND_SHORT[kind], 128, 228);
+    if (kind === 'landing') { g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 228, 256, 24); g.fillStyle = '#ffe9a8'; g.font = '800 16px system-ui'; g.textAlign = 'center'; g.fillText(KIND_SHORT[kind], 128, 245); }
+    else { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, 8, 256, 40); g.fillStyle = '#fff3c4'; g.font = '800 22px system-ui'; g.textAlign = 'center'; g.fillText(KIND_SHORT[kind], 128, 36); }
     g.font = '900 26px system-ui'; g.textAlign = 'left'; g.fillStyle = '#fff'; g.fillText(String(n), 14, 186);
     const badges = []; if (d.nest && kind !== 'nest') badges.push('nest'); if (d.tunnel && kind !== 'tunnel') badges.push('tunnel');
     Promise.all([iconImg(KIND_ICON[kind], '#fff6d0'), ...badges.map((b) => iconImg(b, '#f1f6f0')), iconImg('gear', '#ffffff')]).then(([big, ...rest]) => {
@@ -261,6 +261,7 @@ export function createBoard(canvas, { onTap, onHold }) {
     if (d.crystal) prop = t.exp ? (d.crystal === 'lit' ? makeCrystal(mats.lit) : makeBroken()) : makeCrystal(mats.hidden);
     else if (t.exp || d.landing) prop = makeProp(kind);
     if (prop) { prop.position.set(-0.24, 0, -0.22); o.content.add(prop); o.prop = prop; o.propKind = t.exp ? kind : 'hidden'; }
+    if (d.landing) { if (o.siteTag) o.content.remove(o.siteTag); const tag = pillSprite('Crash Site', '#ffe9a8', 0.42); tag.position.set(0, 0.14, 0.46); o.content.add(tag); o.siteTag = tag; }
   }
   // creature/pawn layout inside a tile: one big figure per kind (+ up to 2 behind it) and a number badge when there are more
   const SLOTS = { adults: [[0.2, -0.2], [0.35, -0.04], [0.02, -0.32]], hatch: [[0.27, 0.2], [0.1, 0.3], [0.4, 0.36]], eggs: [[-0.02, 0.3], [-0.16, 0.39], [0.12, 0.4]] };
@@ -283,12 +284,12 @@ export function createBoard(canvas, { onTap, onHold }) {
   }
   // a web is a round sheet that always faces the player (a flat wall between side-by-side tiles would be seen edge-on), with a red danger ring and a "Web" tag
   function webMesh(k) {
-    const g = new THREE.Group(); const face = new THREE.Group(); face.position.y = 0.46; g.add(face);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.86), new THREE.MeshBasicMaterial({ map: webTex, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.renderOrder = 4; face.add(m);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.026, 8, 40), new THREE.MeshBasicMaterial({ color: COL.danger, transparent: true, opacity: 0.95, depthWrite: false })); ring.renderOrder = 5; face.add(ring);
-    const glow = new THREE.Mesh(new THREE.CircleGeometry(0.46, 32), new THREE.MeshBasicMaterial({ color: COL.danger, transparent: true, opacity: 0.16, depthWrite: false })); glow.position.z = -0.01; glow.renderOrder = 3; face.add(glow);
-    const hit = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.web = k; face.add(hit);
-    const tag = pillSprite('Web', '#ff7a7a', 0.34); tag.position.set(0, 0.66, 0); face.add(tag);
+    const g = new THREE.Group(); const face = new THREE.Group(); face.position.y = 0.32; g.add(face);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.60, 0.60), new THREE.MeshBasicMaterial({ map: webTex, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.renderOrder = 4; face.add(m);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.016, 8, 40), new THREE.MeshBasicMaterial({ color: COL.danger, transparent: true, opacity: 0.95, depthWrite: false })); ring.renderOrder = 5; face.add(ring);
+    const glow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ color: COL.danger, transparent: true, opacity: 0.16, depthWrite: false })); glow.position.z = -0.01; glow.renderOrder = 3; face.add(glow);
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.web = k; face.add(hit);
+    const tag = pillSprite('Web', '#ff7a7a', 0.20); tag.position.set(0, 0.40, 0); face.add(tag); // tucked on the top edge of the ring
     scene.add(g); return { g, face, m, ring, glow, hit, tag, label: null, k: 0, key: k, ph: Math.random() * 6 };
   }
   const webImage = () => { try { return webTex.image.toDataURL('image/png'); } catch (e) { return null; } };
@@ -343,8 +344,8 @@ export function createBoard(canvas, { onTap, onHold }) {
       const [a, b] = k.split('~').map(Number); const ta = st.tiles[a], tb = st.tiles[b]; if (!ta || !tb) continue; live.add(k);
       let w = webs[k]; const isNew = !w; if (!w) w = webs[k] = webMesh(k);
       w.g.position.set((wx(ta.x) + wx(tb.x)) / 2, 0, (wz(ta.y) + wz(tb.y)) / 2);
-      const s = 0.95 + Math.min(v, 4) * 0.1; if (isNew) { w.g.scale.setScalar(0.01); tween(0.5, (e) => w.g.scale.setScalar(Math.max(0.01, e * s)), { ease: ease.back }); } else w.g.scale.setScalar(s);
-      if (w.k !== v) { if (w.label) w.face.remove(w.label); w.label = null; if (v > 1) { w.label = labelSprite(String(v), '#ffffff', 0.3 / s); w.label.position.set(0.38, 0.38, 0); w.face.add(w.label); } w.k = v; }
+      const s = 1; if (isNew) { w.g.scale.setScalar(0.01); tween(0.5, (e) => w.g.scale.setScalar(Math.max(0.01, e * s)), { ease: ease.back }); } else w.g.scale.setScalar(s);
+      if (w.k !== v) { if (w.label) w.face.remove(w.label); w.label = null; if (v > 1) { w.label = labelSprite(String(v), '#ffffff', 0.16); w.label.position.set(0.22, 0.22, 0); w.face.add(w.label); } w.k = v; }
     }
     for (const k of Object.keys(webs)) if (!live.has(k)) { const w = webs[k]; delete webs[k]; tween(0.3, (e) => w.g.scale.setScalar(Math.max(0.01, (1 - e) * w.g.scale.x))).then(() => scene.remove(w.g)); puffAt(w.g.position, [0.9, 0.95, 1], 10); }
     fit();
@@ -518,31 +519,17 @@ export function createBoard(canvas, { onTap, onHold }) {
   }
   function pickAt(x, y) {
     v2.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(v2, camera);
-    const heroHits = []; for (const pw of Object.values(pawns)) if (pw.userData.hit) heroHits.push(pw.userData.hit);
-    const ph = heroHits.length ? ray.intersectObjects(heroHits, false)[0] : null;
-    if (ph) return { hero: ph.object.userData.hero, n: cur?.heroes[ph.object.userData.hero]?.at };
-    let best = null;
-    for (const [p, pw] of Object.entries(pawns)) { const s = screenXY(pw, 0.35), d = Math.hypot(s.x - x, s.y - y); if (d < 44 && (!best || d < best.d)) best = { hero: p, d }; }
-    if (best) return { hero: best.hero, n: cur?.heroes[best.hero]?.at };
-    const bugHits = [];
-    for (const o of Object.values(tiles)) for (const k of ['adults', 'hatch', 'eggs']) for (const m of (o.piece[k]?.meshes || [])) if (m.userData.hit) bugHits.push(m.userData.hit);
-    const bh = bugHits.length ? ray.intersectObjects(bugHits, false)[0] : null;
-    if (bh) return { bug: bh.object.userData.bug, n: bh.object.userData.n };
-    let bb = null;
+    const scr = (obj, lift = 0) => { const v = new THREE.Vector3(); obj.getWorldPosition(v); v.y += lift; v.project(camera); return Math.hypot((v.x + 1) / 2 * innerWidth - x, (1 - v.y) / 2 * innerHeight - y); };
+    let best = null; const consider = (hit, d, max) => { if (d < max && (!best || d < best.d)) best = { ...hit, d }; };
+    for (const [p, pw] of Object.entries(pawns)) { const s = screenXY(pw, 0.35); if (s) consider({ hero: p, n: cur?.heroes[p]?.at }, Math.hypot(s.x - x, s.y - y), 30); }
     for (const [n, o] of Object.entries(tiles)) for (const k of ['adults', 'hatch', 'eggs']) {
-      const m = o.piece[k]?.meshes?.[0]; if (!m) continue;
-      const wp = new THREE.Vector3(); m.getWorldPosition(wp); wp.y += 0.18; wp.project(camera);
-      const d = Math.hypot((wp.x + 1) / 2 * innerWidth - x, (1 - wp.y) / 2 * innerHeight - y);
-      if (d < 36 && (!bb || d < bb.d)) bb = { bug: k, n: +n, d };
+      const m = o.piece[k]?.meshes?.[0]; if (m) consider({ bug: k, n: +n }, scr(m, 0.18), 36);
     }
-    if (bb) return { bug: bb.bug, n: bb.n };
+    for (const [k, w] of Object.entries(webs)) consider({ web: k }, scr(w.face, 0), 28);
+    if (best) { const { d, ...hit } = best; return hit; }
     const objs = [...ghosts, ...Object.values(tiles).flatMap((o) => [o.face, o.box])];
     const h = ray.intersectObjects(objs, false)[0];
-    const webHits = Object.values(webs).map((w) => w.hit); const wh = webHits.length ? ray.intersectObjects(webHits, false)[0] : null;
-    let wb = wh ? wh.object.userData.web : null;
-    if (!wb) { let bd = 34; for (const [k, w] of Object.entries(webs)) { const v = new THREE.Vector3(); w.face.getWorldPosition(v); v.project(camera); const d = Math.hypot((v.x + 1) / 2 * innerWidth - x, (1 - v.y) / 2 * innerHeight - y); if (d < bd) { bd = d; wb = k; } } }
     if (h && h.object.userData.ghost) return { ghost: h.object.userData.ghost };
-    if (wb) return { web: wb, n: h ? h.object.userData.n : undefined };
     return h ? { n: h.object.userData.n } : null;
   }
   function screenOf(n) { const o = tiles[n]; if (!o) return null; const v = o.g.position.clone(); v.y += 0.2; v.project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }
