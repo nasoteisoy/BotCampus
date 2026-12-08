@@ -138,7 +138,7 @@ function paintZoom() {
   $('#sZoom').innerHTML = icon(on ? 'zoomout' : 'zoomin', 20) + `<em>${on ? 'Whole map' : 'Zoom'}</em>`;
   $('#sZoom').classList.toggle('on', on);
   const out = $('#zOut'), inn = $('#zIn');
-  if (out) out.disabled = board.zoomK <= 1.02; if (inn) inn.disabled = board.zoomK >= 3.19;
+  if (out) out.disabled = board.zoomK <= 1.02; if (inn) inn.disabled = board.zoomK >= 4.19;
 }
 function setZoomUi(on) { board.setZoom(on); paintZoom(); }
 const learnKeyOf = (t) => (t && t.closest ? t.closest('[data-learn]')?.dataset.learn : null) || null;

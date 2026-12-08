@@ -47,21 +47,21 @@ function tileTexture(n, exp) {
   const R = srand(n * 7 + (exp ? 3 : 0));
   if (!exp) {
     const gr = g.createRadialGradient(128, 128, 20, 128, 128, 180); gr.addColorStop(0, '#4d8a4a'); gr.addColorStop(1, '#2a5a30'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 34; i++) { // leaves
+    for (let i = 0; i < 12; i++) { // leaves (tilefree4: fewer)
       const x = R() * 256, y = R() * 256, a = R() * Math.PI * 2, L = 30 + R() * 40;
       g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = `hsl(${90 + R() * 45},${42 + R() * 25}%,${28 + R() * 22}%)`;
       g.beginPath(); g.ellipse(0, 0, L, L * 0.28, 0, 0, Math.PI * 2); g.fill();
       g.strokeStyle = 'rgba(220,255,180,.18)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke(); g.restore();
     }
     if (d.crystal) { const gl = g.createRadialGradient(128, 128, 4, 128, 128, 90); gl.addColorStop(0, 'rgba(255,214,90,.95)'); gl.addColorStop(0.5, 'rgba(240,170,40,.45)'); gl.addColorStop(1, 'rgba(240,170,40,0)'); g.fillStyle = gl; g.fillRect(0, 0, 256, 256); }
-    if (d.landing) { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, 228, 256, 24); g.fillStyle = '#ffe9a8'; g.font = '800 16px system-ui'; g.textAlign = 'center'; g.fillText('CRASH SITE', 128, 245); }
+    if (d.landing) { g.fillStyle = '#ffe9a8'; g.font = '800 16px system-ui'; g.textAlign = 'center';  }
   } else {
     const kind = tileKind(d); const [c1, c2] = TYPE_BG[kind];
     const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 26; i++) { const x = R() * 256, y = R() * 256; g.fillStyle = `rgba(255,255,255,${0.03 + R() * 0.05})`; g.beginPath(); g.ellipse(x, y, 18 + R() * 30, 6 + R() * 8, R() * 3, 0, Math.PI * 2); g.fill(); }
-    if (kind === 'landing') { g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 228, 256, 24); g.fillStyle = '#ffe9a8'; g.font = '800 16px system-ui'; g.textAlign = 'center'; g.fillText(KIND_SHORT[kind], 128, 245); }
-    else { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, 8, 256, 40); g.fillStyle = '#fff3c4'; g.font = '800 22px system-ui'; g.textAlign = 'center'; g.fillText(KIND_SHORT[kind], 128, 36); }
-    g.font = '900 26px system-ui'; g.textAlign = 'left'; g.fillStyle = '#fff'; g.fillText(String(n), 14, 186);
+    for (let i = 0; i < 8; i++) { const x = R() * 256, y = R() * 256; g.fillStyle = `rgba(255,255,255,${0.03 + R() * 0.05})`; g.beginPath(); g.ellipse(x, y, 18 + R() * 30, 6 + R() * 8, R() * 3, 0, Math.PI * 2); g.fill(); }
+    if (kind === 'landing') {  }
+    else {  }
+    g.font = '900 26px system-ui'; g.textAlign = 'left'; 
     const badges = []; if (d.nest && kind !== 'nest') badges.push('nest'); if (d.tunnel && kind !== 'tunnel') badges.push('tunnel');
     Promise.all([iconImg(KIND_ICON[kind], '#fff6d0'), ...badges.map((b) => iconImg(b, '#f1f6f0')), iconImg('gear', '#ffffff')]).then(([big, ...rest]) => {
       const gearImg = rest.pop();
@@ -74,7 +74,7 @@ function tileTexture(n, exp) {
   function drawEdges() {
     const face = E.FACES[n][exp ? 1 : 0];
     const pos = [[128, 28], [228, 128], [128, 228], [28, 128]];
-    for (let s = 0; s < 4; s++) { const [x, y] = pos[s]; const ox = s % 2 === 0 ? 14 : 0, oy = s % 2 === 1 ? 14 : 0; drawSymbol(g, face[s], x - ox, y - oy, 8); drawSymbol(g, face[s], x + ox, y + oy, 8); }
+    for (let s = 0; s < 4; s++) { const [x, y] = pos[s]; const ox = s % 2 === 0 ? 14 : 0, oy = s % 2 === 1 ? 14 : 0; drawSymbol(g, face[s], x, y, 6); }
     // tile-free: no painted grid border around each patch
   }
   drawEdges(); tex.needsUpdate = true;
@@ -140,8 +140,8 @@ function part(geo, mat, sx, sy, sz, x = 0, y = 0, z = 0) { const m = new THREE.M
 
 function bugMark(r) {
   const g = new THREE.Group();
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 22), mats.bugDisc); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.018; g.add(disc);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.9, Math.max(0.012, r * 0.1), 8, 28), mats.bugRing); ring.rotation.x = Math.PI / 2; ring.position.y = 0.03; g.add(ring);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 22), mats.bugDisc); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.018; disc.visible = false; g.add(disc); // tilefree4: no disc under bugs
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.9, Math.max(0.006, r * 0.045), 6, 28), mats.bugRing); // thin red base ring.rotation.x = Math.PI / 2; ring.position.y = 0.03; g.add(ring);
   g.userData.ring = ring; return g;
 }
 function bugHit(g, kind, r, y) {
@@ -275,7 +275,7 @@ export function createBoard(canvas, { onTap, onHold }) {
     if (d.crystal) prop = t.exp ? (d.crystal === 'lit' ? makeCrystal(mats.lit) : makeBroken()) : makeCrystal(mats.hidden);
     else if (t.exp || d.landing) prop = makeProp(kind);
     if (prop) { prop.position.set(-0.24, 0, -0.22); o.content.add(prop); o.prop = prop; o.propKind = t.exp ? kind : 'hidden'; }
-    if (d.landing) { if (o.siteTag) o.content.remove(o.siteTag); const tag = pillSprite('Crash Site', '#ffe9a8', 0.42); tag.position.set(0, 0.14, 0.46); o.content.add(tag); o.siteTag = tag; }
+    if (d.landing) { if (o.siteTag) o.content.remove(o.siteTag); o.siteTag = null; } // tilefree4: no floating labels on the map
   }
   // creature/pawn layout inside a tile: one big figure per kind (+ up to 2 behind it) and a number badge when there are more
   const SLOTS = { adults: [[0.2, -0.2], [0.35, -0.04], [0.02, -0.32]], hatch: [[0.27, 0.2], [0.1, 0.3], [0.4, 0.36]], eggs: [[-0.02, 0.3], [-0.16, 0.39], [0.12, 0.4]] };
@@ -293,7 +293,7 @@ export function createBoard(canvas, { onTap, onHold }) {
         P.n = t[k];
       }
       if (P.label) { o.content.remove(P.label); P.label = null; }
-      if (t[k] > 1) { const [x, z] = SLOTS[k][0]; P.label = labelSprite(String(t[k]), BADGE_COL[k], 0.34); P.label.position.set(x + 0.1, BADGE_Y[k], z); o.content.add(P.label); }
+      if (false) { const [x, z] = SLOTS[k][0]; P.label = labelSprite(String(t[k]), BADGE_COL[k], 0.34); P.label.position.set(x + 0.1, BADGE_Y[k], z); o.content.add(P.label); }
     }
   }
   // a web is a round sheet that always faces the player (a flat wall between side-by-side tiles would be seen edge-on), with a red danger ring and a "Web" tag
@@ -303,7 +303,7 @@ export function createBoard(canvas, { onTap, onHold }) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.016, 8, 40), new THREE.MeshBasicMaterial({ color: COL.danger, transparent: true, opacity: 0.95, depthWrite: false })); ring.renderOrder = 5; face.add(ring);
     const glow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ color: COL.danger, transparent: true, opacity: 0.16, depthWrite: false })); glow.position.z = -0.01; glow.renderOrder = 3; face.add(glow);
     const hit = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.web = k; face.add(hit);
-    const tag = pillSprite('Web', '#ff7a7a', 0.20); tag.position.set(0, 0.40, 0); face.add(tag); // tucked on the top edge of the ring
+    const tag = pillSprite('Web', '#ff7a7a', 0.20); tag.position.set(0, 0.40, 0); tag.visible = false; face.add(tag); // tucked on the top edge of the ring
     scene.add(g); return { g, face, m, ring, glow, hit, tag, label: null, k: 0, key: k, ph: Math.random() * 6 };
   }
   const webImage = () => { try { return webTex.image.toDataURL('image/png'); } catch (e) { return null; } };
@@ -328,7 +328,7 @@ export function createBoard(canvas, { onTap, onHold }) {
       // portal power pips
       if (o.prop && o.propKind === 'portal') {
         const k = E.litAround(st, t.n); o.prop.userData.core.material.opacity = 0.25 + k * 0.17; const was = o.prop.userData.lit; o.prop.userData.lit = k;
-        if (!o.pip || o.pip.k !== k) { if (o.pip) o.content.remove(o.pip.s); const s = pillSprite(k + '/4', k === 4 ? '#fff0a0' : '#ffd23f', 0.5); s.position.set(-0.24, 0.62, -0.22); o.content.add(s); o.pip = { s, k }; if (was !== undefined && k > was) gemToPortal(t.n, k); }
+        if (!o.pip || o.pip.k !== k) { if (o.pip) o.content.remove(o.pip.s); const s = pillSprite(k + '/4', k === 4 ? '#fff0a0' : '#ffd23f', 0.5); s.position.set(-0.24, 0.62, -0.22); s.visible = false; o.content.add(s); o.pip = { s, k }; if (was !== undefined && k > was) gemToPortal(t.n, k); }
       }
     }
     for (const n of Object.keys(tiles)) if (!seen.has(n)) dropTile(n, opts.why && opts.why[n]);
@@ -351,7 +351,7 @@ export function createBoard(canvas, { onTap, onHold }) {
           const sxz = 1 / Math.sqrt(sy); pw.scale.set(PAWN * sxz, PAWN * sy, PAWN * sxz);
         }, { ease: null, delay: opts.slideDelay || 0 }).then(() => { pw.scale.setScalar(PAWN); puffAt(pw.position, [0.8, 0.9, 0.6], 8); });
       }
-      pw.userData.ring.visible = st.turn === p && !st.over;
+      pw.userData.ring.visible = false; // tilefree4: the clearing ring marks the active hero
     });
     // webs
     const live = new Set();
@@ -360,7 +360,7 @@ export function createBoard(canvas, { onTap, onHold }) {
       let w = webs[k]; const isNew = !w; if (!w) w = webs[k] = webMesh(k);
       w.g.position.set((wx(ta.x) + wx(tb.x)) / 2, 0, (wz(ta.y) + wz(tb.y)) / 2);
       const s = 1; if (isNew) { w.g.scale.setScalar(0.01); tween(0.5, (e) => w.g.scale.setScalar(Math.max(0.01, e * s)), { ease: ease.back }); } else w.g.scale.setScalar(s);
-      if (w.k !== v) { if (w.label) w.face.remove(w.label); w.label = null; if (v > 1) { w.label = labelSprite(String(v), '#ffffff', 0.16); w.label.position.set(0.22, 0.22, 0); w.face.add(w.label); } w.k = v; }
+      if (w.k !== v) { if (w.label) w.face.remove(w.label); w.label = null; if (false) { w.label = labelSprite(String(v), '#ffffff', 0.16); w.label.position.set(0.22, 0.22, 0); w.face.add(w.label); } w.k = v; }
     }
     for (const k of Object.keys(webs)) if (!live.has(k)) { const w = webs[k]; delete webs[k]; tween(0.3, (e) => w.g.scale.setScalar(Math.max(0.01, (1 - e) * w.g.scale.x))).then(() => scene.remove(w.g)); puffAt(w.g.position, [0.9, 0.95, 1], 10); }
     fit();
@@ -399,7 +399,7 @@ export function createBoard(canvas, { onTap, onHold }) {
       const tg = pillSprite(label, col, together ? 0.26 : 0.3);
       // keep tags low and a little toward the camera so a shallow landscape view doesn't throw them onto the back of the map
       tg.position.set(together ? (p === 'p1' ? -0.22 : 0.22) : 0, 0.34, 0.18);
-      pw.add(tg); pw.userData.tag = tg; pw.userData.tagText = key;
+      tg.visible = false; pw.add(tg); pw.userData.tag = tg; pw.userData.tagText = key;
     }
   }
   function setHeroColors(map) { Object.assign(heroCol, map); if (cur) for (const [p, h] of Object.entries(cur.heroes)) paintPawn(p, E.ROLES[h.role].label); }
@@ -421,7 +421,7 @@ export function createBoard(canvas, { onTap, onHold }) {
 
   // ---------- camera fit ----------
   const tmpCam = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-  const ZMIN = 1, ZMAX = 3.2, ZCLOSE = 2.05;
+  const ZMIN = 1, ZMAX = 4.2, ZCLOSE = 3.5; // tilefree4: default portrait view ~1.7x closer so clearings read bigger
   let yaw = 0, yawTarget = 0; // view rotation (radians); tilt stays fixed per orientation so the board never goes edge-on // 1 = the whole map; ZCLOSE = the Zoom chip; ZMAX = a close-up
   let zoomK = 1, focusN = null, followFocus = false, onZoomCb = () => {};
   const pan = { x: 0, z: 0 }; const bounds = { x0: -3, x1: 3, z0: -3, z1: 3, cx: 0, cz: 0 };
@@ -432,7 +432,7 @@ export function createBoard(canvas, { onTap, onHold }) {
     const ts = Object.values(cur.tiles); if (!ts.length) return;
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const pts = [];
     for (const t of ts) { const x = wx(t.x), z = wz(t.y); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
-      for (const [dx, dz] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) { pts.push(new THREE.Vector3(x + dx, 0, z + dz), new THREE.Vector3(x + dx * 0.6, 0.75, z + dz * 0.6)); } }
+      for (const [dx, dz] of [[-0.66, -0.66], [0.66, -0.66], [-0.66, 0.66], [0.66, 0.66]]) { pts.push(new THREE.Vector3(x + dx, 0, z + dz)); } }
     bounds.x0 = x0; bounds.x1 = x1; bounds.z0 = z0; bounds.z1 = z1; bounds.cx = (x0 + x1) / 2; bounds.cz = (z0 + z1) / 2;
     if (followFocus && zoomK > 1.04) recFocus();
     const W = innerWidth, H = innerHeight; const tilt = W > H ? (W / H > 1.9 ? 1.02 : 0.84) : 0.7; // landscape is wide and short: lean the camera over so tiles can be bigger
@@ -567,7 +567,7 @@ export function createBoard(canvas, { onTap, onHold }) {
 
   // ---------- highlights / ghosts / ping ----------
   // ---------- target markers (tilefree3): glowing ring on the ground + floating badge with a short label, gently pulsing ----------
-  const MK = { geo: { ring: new THREE.RingGeometry(0.40, 0.52, 56), halo: new THREE.RingGeometry(0.30, 0.62, 56), disc: new THREE.CircleGeometry(0.40, 40) }, badges: {}, pool: [] };
+  const MK = { geo: { ring: new THREE.RingGeometry(0.455, 0.50, 56), halo: new THREE.RingGeometry(0.40, 0.56, 56), disc: new THREE.CircleGeometry(0.40, 40) }, badges: {}, pool: [] };
   function badgeTex(label, color, icon) {
     const key = label + color + icon; if (MK.badges[key]) return MK.badges[key];
     const W = 256, H = 300, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
@@ -592,7 +592,7 @@ export function createBoard(canvas, { onTap, onHold }) {
   function makeMarker() {
     const grp = new THREE.Group();
     const mk = (geo, op, add) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x4aa3ff, transparent: true, opacity: op, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 20; grp.add(m); return m; };
-    const halo = mk(MK.geo.halo, 0.35, true), ring = mk(MK.geo.ring, 1, false), disc = mk(MK.geo.disc, 0.16, true);
+    const halo = mk(MK.geo.halo, 0.12, true), ring = mk(MK.geo.ring, 0.85, false), disc = mk(MK.geo.disc, 0, true);
     const badge = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); badge.renderOrder = 30; badge.center.set(0.5, 0.0); grp.add(badge);
     scene.add(grp); return { grp, halo, ring, disc, badge, ph: 0, kind: 'target' };
   }
@@ -600,9 +600,9 @@ export function createBoard(canvas, { onTap, onHold }) {
     m.kind = kind; m.grp.visible = true; m.grp.position.set(x, 0.035, z);
     for (const q of [m.halo, m.ring, m.disc]) q.material.color.set(color);
     const here = kind === 'here';
-    m.badge.visible = !here && !!label;
+    m.badge.visible = false; // tilefree4: no floating badges/labels on the map
     if (m.badge.visible) { const b = badgeTex(label, color, icon); m.badge.material.map = b.tex; m.badge.material.needsUpdate = true; const hgt = 0.56; m.badge.scale.set(hgt * b.aspect, hgt, 1); m.badge.position.set(0, 0.16, 0); }
-    if (here) { m.disc.visible = false; m.halo.material.opacity = 0.3; } else m.disc.visible = true;
+    m.halo.visible = false; m.disc.visible = false; // tilefree4: one plain ring only
   }
   let mkUsed = 0; const markers = [];
   function takeMarker() { if (mkUsed >= MK.pool.length) MK.pool.push(makeMarker()); return MK.pool[mkUsed++]; }
@@ -615,8 +615,8 @@ export function createBoard(canvas, { onTap, onHold }) {
   function setHere(n) { hereN = n; }
   frames.push((dt, now) => {
     for (const m of MK.pool) { if (!m.grp.visible) continue; const t = Math.sin(now * 3.2 + (m.n || 0) * 0.7);
-      if (m.kind === 'here') { m.ring.material.opacity = 0.85 + 0.15 * t; m.ring.scale.setScalar(1 + 0.02 * t); continue; }
-      m.ring.material.opacity = 0.8 + 0.2 * t; m.halo.material.opacity = 0.28 + 0.2 * t; m.disc.material.opacity = 0.12 + 0.08 * t;
+      if (m.kind === 'here') { m.ring.material.opacity = 0.9; continue; }
+      m.ring.material.opacity = 0.72 + 0.18 * t; m.halo.material.opacity = 0.10 + 0.06 * t; m.disc.material.opacity = 0;
       m.ring.scale.setScalar(1 + 0.05 * t); m.halo.scale.setScalar(1 + 0.08 * t);
       m.badge.position.y = 0.16 + 0.04 * t;
     }

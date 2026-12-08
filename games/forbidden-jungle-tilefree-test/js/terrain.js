@@ -78,7 +78,7 @@ export function createTerrain(scene, { S, wx, wz }) {
     const TL = list.map((c) => ({ x: wx(c.x), z: wz(c.y), p: hash(c.x * 3.1, c.y * 5.7) * 6.28, p2: hash(c.y * 2.3, c.x * 7.9) * 6.28, gx: c.x, gy: c.y }));
     const CR = holes.map((c) => ({ x: wx(c.x), z: wz(c.y), p: hash(c.x * 1.7, c.y * 9.1) * 6.28, p2: hash(c.y * 4.1, c.x * 3.3) * 6.28 }));
     const PA = []; for (const c of list) for (const [dx, dy] of [[1, 0], [0, 1]]) if (occ.has(key(c.x + dx, c.y + dy))) PA.push({ ax: wx(c.x), az: wz(c.y), bx: wx(c.x + dx), bz: wz(c.y + dy), s: hash(c.x * 9.3 + dx, c.y * 4.7 + dy) * 9 });
-    const R0 = 0.62, near2 = 36; // only look at features within 6 units of a vertex
+    const R0 = 0.70, near2 = 36; // only look at features within 6 units of a vertex
     const h = new Float32Array(V);
     for (let j = 0, k = 0, v = 0; j <= N; j++) for (let i = 0; i <= N; i++, k += 3, v++) {
       const x = lx[i] + ctr.x, z = lz[j] + ctr.z;
@@ -91,7 +91,7 @@ export function createTerrain(scene, { S, wx, wz }) {
       const dcx = x - ctr.x, dcz = z - ctr.z;
       if (dcx * dcx + dcz * dcz < 120) {
         for (const t of TL) { const dx = x - t.x, dz = z - t.z; if (dx * dx + dz * dz > 1.3) continue; const a = Math.atan2(dz, dx); const wob = 1 + 0.07 * Math.sin(3 * a + t.p) + 0.045 * Math.sin(5 * a + t.p2); const rr = Math.pow(Math.pow(Math.abs(dx), 3.2) + Math.pow(Math.abs(dz), 3.2), 1 / 3.2) / (R0 * wob); const c = 1 - sm(0.8, 1.15, rr); if (c > cw) cw = c; }
-        for (const p of PA) { const vx = p.bx - p.ax, vz = p.bz - p.az; const wx_ = x - p.ax, wz_ = z - p.az; const tt = Math.max(0, Math.min(1, (wx_ * vx + wz_ * vz) / (vx * vx + vz * vz))); const dx = wx_ - vx * tt, dz = wz_ - vz * tt; const d2 = dx * dx + dz * dz; if (d2 > 0.1) continue; const hw = 0.145 + 0.035 * Math.sin(tt * 9 + p.s); const d = Math.sqrt(d2) + (vnoise(x * 5, z * 5) - 0.5) * 0.16 + Math.sin(tt * 7 + p.s * 2) * 0.03; const pv = 1 - sm(hw * 0.3, hw * 1.1, Math.abs(d)); if (pv > pw) pw = pv; }
+        for (const p of PA) { const vx = p.bx - p.ax, vz = p.bz - p.az; const wx_ = x - p.ax, wz_ = z - p.az; const tt = Math.max(0, Math.min(1, (wx_ * vx + wz_ * vz) / (vx * vx + vz * vz))); const dx = wx_ - vx * tt, dz = wz_ - vz * tt; const d2 = dx * dx + dz * dz; if (d2 > 0.1) continue; const hw = 0.10 + 0.025 * Math.sin(tt * 9 + p.s); const d = Math.sqrt(d2) + (vnoise(x * 5, z * 5) - 0.5) * 0.16 + Math.sin(tt * 7 + p.s * 2) * 0.03; const pv = 1 - sm(hw * 0.3, hw * 1.1, Math.abs(d)); if (pv > pw) pw = pv; }
         for (const c of CR) {
           const dx = x - c.x, dz = z - c.z; const d2 = dx * dx + dz * dz; if (d2 > 1.4) continue; const a = Math.atan2(dz, dx); const R = 0.56 * (1 + 0.08 * Math.sin(3 * a + c.p) + 0.05 * Math.sin(6 * a + c.p2)); const t = Math.sqrt(d2) / R;
           const w = 1 - sm(1.0, 1.55, t); if (w > crw) crw = w;
@@ -124,10 +124,10 @@ export function createTerrain(scene, { S, wx, wz }) {
     for (let cy = by0; cy <= by1 + 1; cy++) for (let cx = bx0; cx <= bx1 + 1; cx++) {
       let k = 0; for (const [dx, dy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) if (occ.has(key(cx + dx, cy + dy))) k++;
       if (!k) continue; const px = wx(cx) - S / 2, pz = wz(cy) - S / 2; if (nearCrater(px, pz) < 0.72) continue; const r = hash(cx * 7.1, cy * 13.3);
-      if (bi < 340) { put(bushes, bi, px + 0.03, groundY(px, pz), pz, r * 6.28, 0.62 + r * 0.3, 0.6 + r * 0.3, 0.62 + r * 0.25); col.setHSL(0.27 + r * 0.06, 0.5, 0.36 + r * 0.1); bushes.setColorAt(bi++, col); }
-      if (bi < 340 && k < 4) { put(bushes, bi, px - 0.1, groundY(px, pz), pz + 0.08, r * 9, 0.5, 0.5, 0.5); col.setHSL(0.25 + r * 0.05, 0.5, 0.32 + r * 0.1); bushes.setColorAt(bi++, col); }
-      if (fi < 320) { put(ferns, fi, px + 0.16, groundY(px, pz), pz - 0.08, r * 7, 0.5); col.setHSL(0.3, 0.55, 0.36 + r * 0.1); ferns.setColorAt(fi++, col); }
-      if (k <= 2 && ti < 420) { put(trees, ti, px - 0.04, groundY(px, pz), pz - 0.05, r * 5, 0.32 + r * 0.12); col.setHSL(0.27 + r * 0.05, 0.5, 0.3 + r * 0.1); trees.setColorAt(ti++, col); }
+      if (bi < 340) { put(bushes, bi, px + 0.03, groundY(px, pz), pz, r * 6.28, 0.42 + r * 0.2, 0.42 + r * 0.2, 0.42 + r * 0.2); col.setHSL(0.27 + r * 0.06, 0.5, 0.36 + r * 0.1); bushes.setColorAt(bi++, col); }
+      if (false) { put(bushes, bi, px - 0.1, groundY(px, pz), pz + 0.08, r * 9, 0.5, 0.5, 0.5); col.setHSL(0.25 + r * 0.05, 0.5, 0.32 + r * 0.1); bushes.setColorAt(bi++, col); }
+      if (r < 0.4 && fi < 320) { put(ferns, fi, px + 0.16, groundY(px, pz), pz - 0.08, r * 7, 0.5); col.setHSL(0.3, 0.55, 0.36 + r * 0.1); ferns.setColorAt(fi++, col); }
+      if (false) { put(trees, ti, px - 0.04, groundY(px, pz), pz - 0.05, r * 5, 0.32 + r * 0.12); col.setHSL(0.27 + r * 0.05, 0.5, 0.3 + r * 0.1); trees.setColorAt(ti++, col); }
     }
     // ferns and roots along the path sides
     for (const p of PA) {
@@ -135,13 +135,13 @@ export function createTerrain(scene, { S, wx, wz }) {
       for (let s = 0; s < 5; s++) for (const side of [-1, 1]) {
         const tt = 0.2 + s * 0.15 + hash(s, p.s * side) * 0.06, off = side * (0.23 + hash(p.s, s * side) * 0.1); const px = p.ax + vx * tt + nx * off, pz = p.az + vz * tt + nz * off;
         if (nearTileClear(px, pz)) continue;
-        if (s % 2 === 0 && fi < 320) { put(ferns, fi, px, groundY(px, pz), pz, hash(s, side) * 6, 0.42 + hash(s * 3, side) * 0.2); col.setHSL(0.29, 0.55, 0.34 + hash(s, p.s) * 0.12); ferns.setColorAt(fi++, col); }
+        if (s === 2 && fi < 320) { put(ferns, fi, px, groundY(px, pz), pz, hash(s, side) * 6, 0.42 + hash(s * 3, side) * 0.2); col.setHSL(0.29, 0.55, 0.34 + hash(s, p.s) * 0.12); ferns.setColorAt(fi++, col); }
         else if (ri < 140) { put(roots, ri, px - nx * side * 0.1, groundY(px, pz) + 0.01, pz - nz * side * 0.1, Math.atan2(-nz * side, nx * side) + (hash(s, side) - 0.5) * 0.8, 0.8 + hash(s, p.s) * 0.8); col.setScalar(0.8 + 0.3 * hash(s, side)); roots.setColorAt(ri++, col); }
       }
     }
     function nearTileClear(px, pz) { for (const t of TL) { const dx = Math.abs(px - t.x), dz = Math.abs(pz - t.z); if (dx < 0.54 && dz < 0.54) return true; } return false; }
     // dense bushes/ferns in the wider gaps between spots that are not joined by a path
-    for (let n = 0; n < 900 && bi < 200; n++) {
+    for (let n = 0; n < 900 && bi < 110; n++) {
       const t = TL[Math.floor(rnd() * TL.length)]; const a = rnd() * 6.28, rr = 0.62 + rnd() * 1.6; const px = t.x + Math.cos(a) * rr, pz = t.z + Math.sin(a) * rr;
       if (nearestTile(px, pz) < 0.92 || nearPath(px, pz) < 0.34 || nearCrater(px, pz) < 0.9) continue;
       const r = rnd(); put(bushes, bi, px, groundY(px, pz), pz, r * 6.28, 0.6 + r * 0.5, 0.6 + r * 0.45, 0.6 + r * 0.5); col.setHSL(0.26 + r * 0.07, 0.5, 0.33 + r * 0.1); bushes.setColorAt(bi++, col);
@@ -152,7 +152,7 @@ export function createTerrain(scene, { S, wx, wz }) {
     for (let n = 0; n < 4000 && ti < 420; n++) {
       const d0 = 2.6 + Math.pow(rnd(), 0.8) * 34, a = rnd() * 6.28; const px = ctr.x + Math.cos(a) * (d0 + 3), pz = ctr.z + Math.sin(a) * (d0 + 3);
       if (nearestTile(px, pz) < 2.7) continue; if (placed.some(([qx, qz, qr]) => Math.hypot(px - qx, pz - qz) < qr)) continue;
-      const far = sm(5, 26, nearestTile(px, pz)); const s = 0.75 + far * 1.5 + rnd() * 0.4; placed.push([px, pz, 0.55 * s + 0.3]);
+      const far = sm(5, 26, nearestTile(px, pz)); const s = 0.6 + far * 1.2 + rnd() * 0.3; placed.push([px, pz, 0.55 * s + 0.3]);
       put(trees, ti, px, groundY(px, pz), pz, rnd() * 6.28, s); col.setHSL(0.26 + rnd() * 0.07, 0.5, 0.3 + rnd() * 0.12 - far * 0.03); trees.setColorAt(ti++, col);
     }
     trees.count = ti; bushes.count = bi; ferns.count = fi; rocks.count = oi; roots.count = ri; water.count = wi; mist.count = wi;
