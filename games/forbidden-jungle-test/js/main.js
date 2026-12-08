@@ -135,7 +135,7 @@ function paintZoom() {
   $('#sZoom').innerHTML = icon(on ? 'zoomout' : 'zoomin', 20) + `<em>${on ? 'Whole map' : 'Zoom'}</em>`;
   $('#sZoom').classList.toggle('on', on);
   const out = $('#zOut'), inn = $('#zIn');
-  if (out) out.disabled = board.zoomK <= 1.02; if (inn) inn.disabled = board.zoomK >= 3.19;
+  if (out) out.disabled = board.zoomK <= 1.02; if (inn) inn.disabled = board.zoomK >= 4.19;
 }
 function setZoomUi(on) { board.setZoom(on); paintZoom(); }
 const learnKeyOf = (t) => (t && t.closest ? t.closest('[data-learn]')?.dataset.learn : null) || null;
@@ -152,8 +152,9 @@ function installLearnInput() {
   document.addEventListener('contextmenu', (e) => { if (learnKeyOf(e.target)) e.preventDefault(); }, true);
   document.addEventListener('click', (e) => {
     if (performance.now() < holdSwallow) { e.preventDefault(); e.stopPropagation(); return; } // the click that ends a long-press
-    if (!learnMode) return;
-    const k = learnKeyOf(e.target); if (k) { e.preventDefault(); e.stopPropagation(); showLearn(k); }
+    const k = learnKeyOf(e.target);
+    if (!learnMode && !(k === 'pips')) return; // a plain tap on the action dots opens the Actions card
+    if (k) { e.preventDefault(); e.stopPropagation(); showLearn(k); }
   }, true);
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeLearn(); if (learnMode) setLearnMode(false); } });
 }
@@ -254,9 +255,9 @@ function showLearn(key) {
 function learnData() { // hook up the HUD buttons for long-press / Learn mode, and open zoomed on a phone held upright
   const hb = document.getElementById('hBack'), hm = document.getElementById('hMute'); const hs = document.getElementById('hSave'); if (hs) hs.dataset.learn = 'hud:save'; if (hb) hb.dataset.learn = 'hud:back'; if (hm) hm.dataset.learn = 'hud:sound';
   const port = () => matchMedia('(orientation: portrait)').matches && innerWidth < 700;
-  setZoomUi(port());
+  setZoomUi(true); // default camera is close, centred on the active hero (both orientations)
   board.onZoomChange(() => { zoomTouched = true; paintZoom(); });
-  addEventListener('resize', () => setTimeout(() => { if (!zoomTouched && board.zoomed !== port()) setZoomUi(port()); }, 120));
+  addEventListener('resize', () => setTimeout(() => { if (!zoomTouched && !board.zoomed) setZoomUi(true); }, 120));
 }
 
 // ---------- sheets ----------

@@ -5,7 +5,7 @@ import { Particles } from '../shared/particles.js';
 import { icon } from '../shared/icons.js';
 import * as E from './engine.js';
 
-const S = 1.12;                 // grid pitch (tile 1.0 + gap)
+const S = 1.04;                 // grid pitch (tile 1.0 + small gap)
 const SC = { adults: 2.15, hatch: 2.7, eggs: 3.1 }, PAWN = 1.7; // creature / pawn scale: adults a bit bigger so they read on the dark jungle
 let ANISO = 4;
 const TH = 0.22;                // tile thickness
@@ -53,14 +53,11 @@ function tileTexture(n, exp) {
       g.strokeStyle = 'rgba(220,255,180,.18)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke(); g.restore();
     }
     if (d.crystal) { const gl = g.createRadialGradient(128, 128, 4, 128, 128, 90); gl.addColorStop(0, 'rgba(255,214,90,.95)'); gl.addColorStop(0.5, 'rgba(240,170,40,.45)'); gl.addColorStop(1, 'rgba(240,170,40,0)'); g.fillStyle = gl; g.fillRect(0, 0, 256, 256); }
-    if (d.landing) { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, 228, 256, 24); g.fillStyle = '#ffe9a8'; g.font = '800 16px system-ui'; g.textAlign = 'center'; g.fillText('CRASH SITE', 128, 245); }
   } else {
     const kind = tileKind(d); const [c1, c2] = TYPE_BG[kind];
     const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 26; i++) { const x = R() * 256, y = R() * 256; g.fillStyle = `rgba(255,255,255,${0.03 + R() * 0.05})`; g.beginPath(); g.ellipse(x, y, 18 + R() * 30, 6 + R() * 8, R() * 3, 0, Math.PI * 2); g.fill(); }
-    if (kind === 'landing') { g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 228, 256, 24); g.fillStyle = '#ffe9a8'; g.font = '800 16px system-ui'; g.textAlign = 'center'; g.fillText(KIND_SHORT[kind], 128, 245); }
-    else { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, 8, 256, 40); g.fillStyle = '#fff3c4'; g.font = '800 22px system-ui'; g.textAlign = 'center'; g.fillText(KIND_SHORT[kind], 128, 36); }
-    g.font = '900 26px system-ui'; g.textAlign = 'left'; g.fillStyle = '#fff'; g.fillText(String(n), 14, 186);
+    // r8: no printed tile names or numbers on the board (details live in the tap card)
     const badges = []; if (d.nest && kind !== 'nest') badges.push('nest'); if (d.tunnel && kind !== 'tunnel') badges.push('tunnel');
     Promise.all([iconImg(KIND_ICON[kind], '#fff6d0'), ...badges.map((b) => iconImg(b, '#f1f6f0')), iconImg('gear', '#ffffff')]).then(([big, ...rest]) => {
       const gearImg = rest.pop();
@@ -95,7 +92,7 @@ function webTexture() { // bright silver strands over a dark outline, so the web
 }
 function ringTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  g.strokeStyle = '#fff'; g.lineWidth = 10; g.beginPath(); g.roundRect(8, 8, 112, 112, 14); g.stroke();
+  g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(64, 64, 56, 0, 7); g.stroke(); // one thin ring
   return new THREE.CanvasTexture(c);
 }
 export function labelSprite(text, color = '#ffd23f', size = 0.36) {
@@ -139,8 +136,7 @@ function part(geo, mat, sx, sy, sz, x = 0, y = 0, z = 0) { const m = new THREE.M
 
 function bugMark(r) {
   const g = new THREE.Group();
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 22), mats.bugDisc); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.018; g.add(disc);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.9, Math.max(0.012, r * 0.1), 8, 28), mats.bugRing); ring.rotation.x = Math.PI / 2; ring.position.y = 0.03; g.add(ring);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.9, 0.009, 6, 28), mats.bugRing); ring.rotation.x = Math.PI / 2; ring.position.y = 0.03; g.add(ring);
   g.userData.ring = ring; return g;
 }
 function bugHit(g, kind, r, y) {
@@ -177,7 +173,7 @@ function makePawn(color) {
   const g = new THREE.Group(); const m = M(new THREE.Color(color), { roughness: 0.35, metalness: 0.1 });
   const prof = [[0, 0], [0.11, 0], [0.12, 0.03], [0.07, 0.06], [0.05, 0.18], [0.07, 0.21], [0.04, 0.23], [0, 0.23]].map(([x, y]) => new THREE.Vector2(x, y));
   g.add(new THREE.Mesh(new THREE.LatheGeometry(prof, 20), m)); g.add(part(G.sphere, m, 0.075, 0.075, 0.075, 0, 0.29, 0));
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 6, 24), new THREE.MeshBasicMaterial({ color: COL.me })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.01; ring.visible = false; g.add(ring); g.userData.ring = ring; g.userData.mat = m;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.007, 6, 24), new THREE.MeshBasicMaterial({ color: COL.me })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.01; ring.visible = false; g.add(ring); g.userData.ring = ring; g.userData.mat = m;
   const hit = new THREE.Mesh(G.sphere, new THREE.MeshBasicMaterial({ visible: false })); hit.scale.set(0.2, 0.28, 0.2); hit.position.y = 0.2; hit.userData.kind = 'hero'; g.add(hit); g.userData.hit = hit;
   return g;
 }
@@ -262,7 +258,6 @@ export function createBoard(canvas, { onTap, onHold }) {
     if (d.crystal) prop = t.exp ? (d.crystal === 'lit' ? makeCrystal(mats.lit) : makeBroken()) : makeCrystal(mats.hidden);
     else if (t.exp || d.landing) prop = makeProp(kind);
     if (prop) { prop.position.set(-0.24, 0, -0.22); o.content.add(prop); o.prop = prop; o.propKind = t.exp ? kind : 'hidden'; }
-    if (d.landing) { if (o.siteTag) o.content.remove(o.siteTag); const tag = pillSprite('Crash Site', '#ffe9a8', 0.42); tag.position.set(0, 0.10, 0.78); tag.userData.base = tag.position.clone(); tag.userData.kind = 'site'; o.content.add(tag); o.siteTag = tag; }
   }
   // creature/pawn layout inside a tile: one big figure per kind (+ up to 2 behind it) and a number badge when there are more
   const SLOTS = { adults: [[0.2, -0.2], [0.35, -0.04], [0.02, -0.32]], hatch: [[0.27, 0.2], [0.1, 0.3], [0.4, 0.36]], eggs: [[-0.02, 0.3], [-0.16, 0.39], [0.12, 0.4]] };
@@ -279,8 +274,6 @@ export function createBoard(canvas, { onTap, onHold }) {
         if (P.meshes[0] && P.n) { const m = P.meshes[0], b = SC[k]; tween(0.3, (e, raw) => m.scale.setScalar(b * (1 + 0.25 * Math.sin(raw * Math.PI)))); }
         P.n = t[k];
       }
-      if (P.label) { o.content.remove(P.label); P.label = null; }
-      if (t[k] > 1) { const [x, z] = SLOTS[k][0]; P.label = labelSprite(String(t[k]), BADGE_COL[k], 0.2); P.label.position.set(x, 0.16, z); P.label.userData.base = P.label.position.clone(); P.label.userData.kind = 'bug'; o.content.add(P.label); }
     }
   }
   // a web is a round sheet that always faces the player (a flat wall between side-by-side tiles would be seen edge-on), with a red danger ring and a "Web" tag
@@ -288,16 +281,14 @@ export function createBoard(canvas, { onTap, onHold }) {
     const g = new THREE.Group(); const face = new THREE.Group(); face.position.y = 0.32; g.add(face);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.60, 0.60), new THREE.MeshBasicMaterial({ map: webTex, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.renderOrder = 4; face.add(m);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.016, 8, 40), new THREE.MeshBasicMaterial({ color: COL.danger, transparent: true, opacity: 0.95, depthWrite: false })); ring.renderOrder = 5; face.add(ring);
-    const glow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ color: COL.danger, transparent: true, opacity: 0.16, depthWrite: false })); glow.position.z = -0.01; glow.renderOrder = 3; face.add(glow);
     const hit = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.web = k; face.add(hit);
-    const tag = pillSprite('Web', '#ff7a7a', 0.20); tag.position.set(0, 0.40, 0); tag.userData.base = tag.position.clone(); tag.userData.kind = 'web'; face.add(tag); // tucked on the top edge of the ring
-    scene.add(g); return { g, face, m, ring, glow, hit, tag, label: null, k: 0, key: k, ph: Math.random() * 6 };
+    scene.add(g); return { g, face, m, ring, hit, tag: null, label: null, k: 0, key: k, ph: Math.random() * 6, extra: [] };
   }
   const webImage = () => { try { return webTex.image.toDataURL('image/png'); } catch (e) { return null; } };
   frames.push((dt, now) => { // face the camera, pulse the ring and shimmer the strands
     for (const w of Object.values(webs)) {
       w.face.quaternion.copy(camera.quaternion);
-      const t = Math.sin(now * 3.1 + w.ph); w.ring.material.opacity = 0.72 + 0.28 * t; w.ring.scale.setScalar(1 + 0.035 * t); w.glow.material.opacity = 0.14 + 0.08 * t; w.m.material.opacity = 0.9 + 0.1 * Math.sin(now * 5.3 + w.ph);
+      const t = Math.sin(now * 3.1 + w.ph); w.ring.material.opacity = 0.72 + 0.28 * t; w.ring.scale.setScalar(1 + 0.035 * t); w.m.material.opacity = 0.9 + 0.1 * Math.sin(now * 5.3 + w.ph);
     }
   });
 
@@ -315,7 +306,6 @@ export function createBoard(canvas, { onTap, onHold }) {
       // portal power pips
       if (o.prop && o.propKind === 'portal') {
         const k = E.litAround(st, t.n); o.prop.userData.core.material.opacity = 0.25 + k * 0.17; const was = o.prop.userData.lit; o.prop.userData.lit = k;
-        if (!o.pip || o.pip.k !== k) { if (o.pip) o.content.remove(o.pip.s); const s = pillSprite(k + '/4', k === 4 ? '#fff0a0' : '#ffd23f', 0.5); s.position.set(-0.24, 0.62, -0.22); o.content.add(s); o.pip = { s, k }; if (was !== undefined && k > was) gemToPortal(t.n, k); }
       }
     }
     for (const n of Object.keys(tiles)) if (!seen.has(n)) dropTile(n, opts.why && opts.why[n]);
@@ -347,10 +337,10 @@ export function createBoard(canvas, { onTap, onHold }) {
       let w = webs[k]; const isNew = !w; if (!w) w = webs[k] = webMesh(k);
       w.g.position.set((wx(ta.x) + wx(tb.x)) / 2, 0, (wz(ta.y) + wz(tb.y)) / 2);
       const s = 1; if (isNew) { w.g.scale.setScalar(0.01); tween(0.5, (e) => w.g.scale.setScalar(Math.max(0.01, e * s)), { ease: ease.back }); } else w.g.scale.setScalar(s);
-      if (w.k !== v) { // one badge per web: the count goes inside the "Web" pill
-        if (w.label) { w.face.remove(w.label); w.label = null; }
-        if (w.tag) { w.face.remove(w.tag); w.tag.material.map.dispose(); w.tag.material.dispose(); }
-        w.tag = pillSprite(v > 1 ? 'Web ' + v : 'Web', '#ff7a7a', 0.20); w.tag.position.set(0, 0.40, 0); w.tag.userData.base = w.tag.position.clone(); w.tag.userData.kind = 'web'; w.face.add(w.tag);
+      if (w.k !== v) { // count shown by stacked strands: one extra web sheet per extra web on this edge
+        for (const e of w.extra) w.face.remove(e);
+        w.extra = [];
+        for (let q = 1; q < Math.min(v, 3); q++) { const e = w.m.clone(); e.position.z = 0.03 * q; e.rotation.z = 0.35 * q; e.scale.setScalar(1 - 0.08 * q); w.face.add(e); w.extra.push(e); }
         w.k = v; }
     }
     for (const k of Object.keys(webs)) if (!live.has(k)) { const w = webs[k]; delete webs[k]; tween(0.3, (e) => w.g.scale.setScalar(Math.max(0.01, (1 - e) * w.g.scale.x))).then(() => scene.remove(w.g)); puffAt(w.g.position, [0.9, 0.95, 1], 10); }
@@ -429,16 +419,9 @@ export function createBoard(canvas, { onTap, onHold }) {
   const heroCol = {};
   function paintPawn(p, label, together) {
     const pw = pawns[p]; if (!pw) return; const col = heroCol[p] || COL.meCss;
-    pw.userData.mat.color.set(col); pw.userData.ring.material.color.set(col);
+    pw.userData.mat.color.set(col); pw.userData.ring.material.color.set(COL.me); // active hero: one thin blue base ring
     if (together === undefined && cur) together = Object.values(cur.heroes).filter((x) => x.at === cur.heroes[p].at).length > 1;
     const key = label + col + (together ? 'T' : '');
-    if (pw.userData.tagText !== key) {
-      if (pw.userData.tag) { pw.remove(pw.userData.tag); pw.userData.tag.material.map.dispose(); pw.userData.tag.material.dispose(); }
-      const tg = pillSprite(label, col, together ? 0.26 : 0.3);
-      // keep tags low and a little toward the camera so a shallow landscape view doesn't throw them onto the back of the map
-      tg.position.set(together ? (p === 'p1' ? -0.22 : 0.22) : 0, 0.34, 0.18);
-      tg.userData.base = tg.position.clone(); tg.userData.kind = 'hero'; pw.add(tg); pw.userData.tag = tg; pw.userData.tagText = key;
-    }
   }
   function setHeroColors(map) { Object.assign(heroCol, map); if (cur) for (const [p, h] of Object.entries(cur.heroes)) paintPawn(p, E.ROLES[h.role].label); }
   // opening move: the two heroes drop out of the sky onto the crash site with a thud
@@ -459,7 +442,8 @@ export function createBoard(canvas, { onTap, onHold }) {
 
   // ---------- camera fit ----------
   const tmpCam = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-  const ZMIN = 1, ZMAX = 3.2, ZCLOSE = 2.05; // 1 = the whole map; ZCLOSE = the Zoom chip; ZMAX = a close-up
+  const WHOLE_BOOST = 1.22;
+  const ZMIN = 1, ZMAX = 4.2, ZCLOSE = 3.3, ZCLOSE_LAND = 2.3; // 1 = the whole map; ZCLOSE = phone-upright default (~1.6x the old 2.05); ZMAX = close-up // 1 = the whole map; ZCLOSE = the Zoom chip; ZMAX = a close-up
   let zoomK = 1, focusN = null, followFocus = false, onZoomCb = () => {};
   const pan = { x: 0, z: 0 }; const bounds = { x0: -3, x1: 3, z0: -3, z1: 3, cx: 0, cz: 0 };
   const recFocus = () => { const f = tiles[focusN]?.g.position; if (f) { pan.x = f.x - bounds.cx; pan.z = f.z - bounds.cz; } };
@@ -482,6 +466,7 @@ export function createBoard(canvas, { onTap, onHold }) {
     for (let i = 0; i < 7; i++) { place(center, dist); bb = bbox(); dist *= Math.max(bb.w / uw, bb.h / uh); }
     place(center, dist); bb = bbox();
     let look = center, sx = ux - bb.cx, sy = uy - bb.cy;
+    if (zoomK <= 1.001) dist /= WHOLE_BOOST; // whole map uses more of the width
     if (zoomK > 1.001) {
       pan.x = Math.max(x0 - 0.8 - bounds.cx, Math.min(x1 + 0.8 - bounds.cx, pan.x));
       pan.z = Math.max(z0 - 0.8 - bounds.cz, Math.min(z1 + 0.8 - bounds.cz, pan.z));
@@ -506,7 +491,7 @@ export function createBoard(canvas, { onTap, onHold }) {
   }
   function bumpZoom(dir) { if (dir > 0 && zoomK < 1.02) recFocus(); followFocus = false; setZoomK(zoomK * (dir > 0 ? 1.28 : 1 / 1.28)); } // In from the whole map zooms toward the active hero, not the board centre
   function setZoom(on) {
-    if (on) { zoomK = ZCLOSE; followFocus = true; recFocus(); }
+    if (on) { zoomK = innerWidth > innerHeight ? ZCLOSE_LAND : ZCLOSE; followFocus = true; recFocus(); }
     else { zoomK = 1; pan.x = pan.z = 0; followFocus = false; }
     fit(); tellZoom();
   }
@@ -597,7 +582,7 @@ export function createBoard(canvas, { onTap, onHold }) {
     highlight.length = 0;
     for (const n of list) { const o = tiles[n]; if (!o) continue; o.glow.material.color.set(color); highlight.push(o); }
   }
-  frames.push((dt, now) => { const a = 0.55 + 0.4 * Math.sin(now * 6); for (const o of highlight) o.glow.material.opacity = a; });
+  frames.push((dt, now) => { const a = 0.38 + 0.14 * Math.sin(now * 4); for (const o of highlight) o.glow.material.opacity = a; }); // subtle
   function setGhosts(list) {
     for (const g of ghosts) scene.remove(g); ghosts.length = 0;
     for (const gh of list) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.05, 0.96), new THREE.MeshBasicMaterial({ color: COL.me, transparent: true, opacity: 0.35 })); m.position.set(wx(gh.x), -0.05, wz(gh.y)); m.userData.ghost = gh; scene.add(m); ghosts.push(m); }
