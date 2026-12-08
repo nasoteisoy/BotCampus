@@ -194,6 +194,7 @@ function tileLearn(n) {
   spec.extra = portal + ((pieces.length || heroes.length || extras.length) ? `<div class="pcs">${[...heroes, ...pieces, ...extras].join('')}</div>` : '') + `<div class="pcs syms"><em>Edges</em>${syms}</div>`;
   learn(spec);
 }
+const ACTS_LINE = "You get 4 actions on your turn. They don't carry over or share with your partner.";
 function heroLearn(id) {
   const h = st.heroes[id]; if (!h) return; const r = h.role; const mx = E.maxHp(h);
   const you = !solo && id === me; const mine = solo ? st.turn === id : id === me;
@@ -205,6 +206,7 @@ function heroLearn(id) {
   else fx.push(['good', 'Brewers cannot be stung.']);
   if (items.length) fx.push(['goal', 'Carrying: ' + items.join(', ') + '.']);
   else fx.push(['info', 'Carrying no special item.']);
+  fx.push(['info', ACTS_LINE]);
   learn({ ic: ROLE_ICON[r], title: E.ROLES[r].label + (you ? ' (you)' : ''), text: ROLE_POWER[r][1], fx, tone: mine ? '' : '' });
 }
 function webLearn(key, n) {
@@ -241,7 +243,7 @@ function showLearn(key) {
   }
   if (kind === 'hud' && id === 'save') return learn({ ic: 'save', title: 'Save', text: solo ? 'Keep this game on this device.' : 'Keep this game so you can come back to it.', fx: [['good', solo ? 'It also saves by itself after every action. Pick Continue on the start screen.' : 'It also saves by itself after every action. Pick Continue on the start screen to resume.'], ...(solo ? [] : [['info', 'The dot in the turn pill is green when your partner is connected.']])] });
   if (kind === 'hud') return learn(id === 'back' ? { ic: 'back', title: 'Back', text: 'Leave this game and go home.', fx: [['info', 'Takes you to the home screen.']] } : { ic: 'sound', title: 'Sound', text: 'Turn game sounds on or off.', fx: [['info', 'Tap to switch.']] });
-  if (kind === 'pips') return learn({ ic: 'star', title: 'Actions left', text: 'Each Move, Remove, Explore or power uses one.', fx: [[st.acts ? 'good' : 'bad', st.acts ? `${st.acts} left this turn.` : 'None left: tap End.']] });
+  if (kind === 'pips') return learn({ ic: 'star', title: 'Actions left', text: 'Each Move, Remove, Explore or power uses one.', fx: [[st.acts ? 'good' : 'bad', st.acts ? `${st.acts} left this turn.` : 'None left: tap End.'], ['info', ACTS_LINE]] });
   if (kind === 'zoom') return learn({ ic: id === 'out' ? 'zoomout' : 'zoomin', title: id === 'out' ? 'Zoom out' : 'Zoom in', text: id === 'out' ? 'Step back toward the whole map.' : 'Step in for a closer look.', fx: [['good', 'You can also pinch or use the mouse wheel.']] });
   if (kind === 'hero') return heroLearn(id);
   if (kind === 'bug') return bugLearn(id, +(key.split(':')[2] || 0));

@@ -230,7 +230,8 @@ export function createBoard(canvas, { onTap, onHold }) {
     camera.position.copy(rig.pos); trauma = Math.max(0, trauma - real * 1.6);
     if (trauma > 0) { const s = trauma * trauma * 0.25; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; }
     for (const pl of plants) pl.visible = pl.position.distanceToSquared(camera.position) > 81; // never let a leaf fill the lens when zoomed in
-    camera.lookAt(rig.look); fx.update(dt); dust.update(dt); renderer.render(scene, camera);
+    camera.lookAt(rig.look); camera.updateMatrixWorld(); applyFit(); declutter();
+    fx.update(dt); dust.update(dt); renderer.render(scene, camera);
   });
 
   // ---------- board objects ----------
@@ -261,25 +262,25 @@ export function createBoard(canvas, { onTap, onHold }) {
     if (d.crystal) prop = t.exp ? (d.crystal === 'lit' ? makeCrystal(mats.lit) : makeBroken()) : makeCrystal(mats.hidden);
     else if (t.exp || d.landing) prop = makeProp(kind);
     if (prop) { prop.position.set(-0.24, 0, -0.22); o.content.add(prop); o.prop = prop; o.propKind = t.exp ? kind : 'hidden'; }
-    if (d.landing) { if (o.siteTag) o.content.remove(o.siteTag); const tag = pillSprite('Crash Site', '#ffe9a8', 0.42); tag.position.set(0, 0.14, 0.46); o.content.add(tag); o.siteTag = tag; }
+    if (d.landing) { if (o.siteTag) o.content.remove(o.siteTag); const tag = pillSprite('Crash Site', '#ffe9a8', 0.42); tag.position.set(0, 0.10, 0.78); tag.userData.base = tag.position.clone(); tag.userData.kind = 'site'; o.content.add(tag); o.siteTag = tag; }
   }
   // creature/pawn layout inside a tile: one big figure per kind (+ up to 2 behind it) and a number badge when there are more
   const SLOTS = { adults: [[0.2, -0.2], [0.35, -0.04], [0.02, -0.32]], hatch: [[0.27, 0.2], [0.1, 0.3], [0.4, 0.36]], eggs: [[-0.02, 0.3], [-0.16, 0.39], [0.12, 0.4]] };
   const BADGE_Y = { adults: 0.7, hatch: 0.5, eggs: 0.46 }, BADGE_COL = { adults: '#ffd0d0', hatch: '#b8fff2', eggs: '#ffd9b8' };
-  const PAWN_SLOTS = [[-0.38, 0.2], [0.04, -0.04]];
+  const PAWN_SLOTS = [[-0.26, 0.3], [0.26, 0.3]]; // two heroes on one tile stand side by side
   const makers = { adults: makeAdult, hatch: makeHatch, eggs: makeEgg };
   function layoutPieces(o, t) {
     for (const k of ['adults', 'hatch', 'eggs']) {
       const P = o.piece[k] || (o.piece[k] = { meshes: [], label: null, n: 0 });
       const want = Math.min(t[k], 3);
-      while (P.meshes.length < want) { const i = P.meshes.length; const m = makers[k](); const [x, z] = SLOTS[k][i]; m.position.set(x, 0, z); m.rotation.y = Math.random() * 6; m.scale.setScalar(0.01); if (m.userData.hit) { m.userData.hit.userData.n = t.n; m.userData.hit.userData.bug = k; } o.content.add(m); P.meshes.push(m); const sc = SC[k] * (i ? 0.82 : 1); tween(0.4, (e) => m.scale.setScalar(Math.max(0.01, e * sc)), { ease: ease.back, delay: i * 0.05 }); }
+      while (P.meshes.length < want) { const i = P.meshes.length; const m = makers[k](); const [x, z] = SLOTS[k][i]; m.position.set(x, 0, z); m.rotation.y = Math.random() * 6; m.scale.setScalar(0.01); m.userData.slot = [x, z]; m.userData.bugKind = k; if (m.userData.hit) { m.userData.hit.userData.n = t.n; m.userData.hit.userData.bug = k; } o.content.add(m); P.meshes.push(m); const sc = SC[k] * (i ? 0.82 : 1); tween(0.4, (e) => m.scale.setScalar(Math.max(0.01, e * sc)), { ease: ease.back, delay: i * 0.05 }); }
       while (P.meshes.length > want) o.content.remove(P.meshes.pop());
       if (t[k] !== P.n) { // count changed: tiny pop on the lead figure
         if (P.meshes[0] && P.n) { const m = P.meshes[0], b = SC[k]; tween(0.3, (e, raw) => m.scale.setScalar(b * (1 + 0.25 * Math.sin(raw * Math.PI)))); }
         P.n = t[k];
       }
       if (P.label) { o.content.remove(P.label); P.label = null; }
-      if (t[k] > 1) { const [x, z] = SLOTS[k][0]; P.label = labelSprite(String(t[k]), BADGE_COL[k], 0.34); P.label.position.set(x + 0.1, BADGE_Y[k], z); o.content.add(P.label); }
+      if (t[k] > 1) { const [x, z] = SLOTS[k][0]; P.label = labelSprite(String(t[k]), BADGE_COL[k], 0.2); P.label.position.set(x, 0.16, z); P.label.userData.base = P.label.position.clone(); P.label.userData.kind = 'bug'; o.content.add(P.label); }
     }
   }
   // a web is a round sheet that always faces the player (a flat wall between side-by-side tiles would be seen edge-on), with a red danger ring and a "Web" tag
@@ -289,7 +290,7 @@ export function createBoard(canvas, { onTap, onHold }) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.016, 8, 40), new THREE.MeshBasicMaterial({ color: COL.danger, transparent: true, opacity: 0.95, depthWrite: false })); ring.renderOrder = 5; face.add(ring);
     const glow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ color: COL.danger, transparent: true, opacity: 0.16, depthWrite: false })); glow.position.z = -0.01; glow.renderOrder = 3; face.add(glow);
     const hit = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.web = k; face.add(hit);
-    const tag = pillSprite('Web', '#ff7a7a', 0.20); tag.position.set(0, 0.40, 0); face.add(tag); // tucked on the top edge of the ring
+    const tag = pillSprite('Web', '#ff7a7a', 0.20); tag.position.set(0, 0.40, 0); tag.userData.base = tag.position.clone(); tag.userData.kind = 'web'; face.add(tag); // tucked on the top edge of the ring
     scene.add(g); return { g, face, m, ring, glow, hit, tag, label: null, k: 0, key: k, ph: Math.random() * 6 };
   }
   const webImage = () => { try { return webTex.image.toDataURL('image/png'); } catch (e) { return null; } };
@@ -338,6 +339,7 @@ export function createBoard(canvas, { onTap, onHold }) {
       }
       pw.userData.ring.visible = st.turn === p && !st.over;
     });
+    fanBugs(st);
     // webs
     const live = new Set();
     for (const [k, v] of Object.entries(st.webs)) {
@@ -345,11 +347,65 @@ export function createBoard(canvas, { onTap, onHold }) {
       let w = webs[k]; const isNew = !w; if (!w) w = webs[k] = webMesh(k);
       w.g.position.set((wx(ta.x) + wx(tb.x)) / 2, 0, (wz(ta.y) + wz(tb.y)) / 2);
       const s = 1; if (isNew) { w.g.scale.setScalar(0.01); tween(0.5, (e) => w.g.scale.setScalar(Math.max(0.01, e * s)), { ease: ease.back }); } else w.g.scale.setScalar(s);
-      if (w.k !== v) { if (w.label) w.face.remove(w.label); w.label = null; if (v > 1) { w.label = labelSprite(String(v), '#ffffff', 0.16); w.label.position.set(0.22, 0.22, 0); w.face.add(w.label); } w.k = v; }
+      if (w.k !== v) { // one badge per web: the count goes inside the "Web" pill
+        if (w.label) { w.face.remove(w.label); w.label = null; }
+        if (w.tag) { w.face.remove(w.tag); w.tag.material.map.dispose(); w.tag.material.dispose(); }
+        w.tag = pillSprite(v > 1 ? 'Web ' + v : 'Web', '#ff7a7a', 0.20); w.tag.position.set(0, 0.40, 0); w.tag.userData.base = w.tag.position.clone(); w.tag.userData.kind = 'web'; w.face.add(w.tag);
+        w.k = v; }
     }
     for (const k of Object.keys(webs)) if (!live.has(k)) { const w = webs[k]; delete webs[k]; tween(0.3, (e) => w.g.scale.setScalar(Math.max(0.01, (1 - e) * w.g.scale.x))).then(() => scene.remove(w.g)); puffAt(w.g.position, [0.9, 0.95, 1], 10); }
     fit();
   }
+  const RING_R = { adults: 0.17, hatch: 0.11, eggs: 0.085 };
+  // fixed slots for objects sharing a tile: pawns front-left/front-right, bugs along the back and sides, kept off any web edge
+  const BUG_SPOTS = [[-0.34, -0.24], [0.34, -0.24], [-0.42, 0.34], [0.42, 0.34], [-0.12, -0.26], [0.12, -0.26], [0, -0.26]];
+  function webSides(st, n) {
+    const t = st.tiles[n]; const out = [];
+    for (const k of Object.keys(st.webs || {})) {
+      const [a, b] = k.split('~').map(Number); if (a !== n && b !== n) continue;
+      const o = st.tiles[a === n ? b : a]; if (!o) continue;
+      out.push([Math.sign(o.x - t.x), Math.sign(o.y - t.y)]);
+    }
+    return out;
+  }
+  function fanBugs(st) {
+    for (const pw of Object.values(pawns)) pw.userData.fit = 1;
+    for (const t of Object.values(st.tiles)) {
+      const o = tiles[t.n]; if (!o) continue;
+      const bugs = [];
+      for (const k of ['adults', 'hatch', 'eggs']) for (const [i, m] of (o.piece[k]?.meshes || []).entries()) bugs.push({ m, k, i, base: SC[k] * (i ? 0.82 : 1) });
+      if (!bugs.length) continue;
+      const pawnsHere = Object.values(st.heroes).filter((h) => h.at === t.n).length;
+      const crowd = bugs.length + pawnsHere;
+      const fit = crowd > 3 ? (crowd >= 6 ? 0.55 : 0.65) : 1;
+      const pfit = crowd > 3 ? (crowd >= 6 ? 0.72 : 0.82) : 1;
+      for (const [p, pw] of Object.entries(pawns)) if (cur?.heroes[p]?.at === t.n) pw.userData.fit = pfit;
+      for (const b of bugs) b.m.userData.fit = fit;
+      if (crowd < 2) { for (const b of bugs) { const [x, z] = b.m.userData.slot; b.m.position.x = x; b.m.position.z = z; } continue; }
+      const sides = webSides(st, t.n);
+      const pawnSpots = (pawnsHere > 1 ? PAWN_SLOTS : [[-0.2, 0.12]]).map(([x, z]) => [x, z - 0.3]); // pawn heads lean back on screen, so compare against the head, not the feet
+      // stable slot order (back-left, back-right, left, right, ...); only skip a slot that sits on a web edge of this tile
+      const onWeb = (s) => sides.some(([dx, dz]) => Math.hypot(s[0] - dx * 0.56, s[1] - dz * 0.56) < 0.36);
+      const spots = BUG_SPOTS.filter((s) => !onWeb(s)).concat(BUG_SPOTS.filter(onWeb));
+      bugs.forEach((b, n) => { const [x, z] = spots[n % spots.length]; b.m.position.x = x; b.m.position.z = z; });
+      for (const k of ['adults', 'hatch', 'eggs']) { const P = o.piece[k]; if (P?.label && P.meshes[0]) { P.label.position.x = P.meshes[0].position.x; P.label.position.z = P.meshes[0].position.z; P.label.userData.base = P.label.position.clone(); } }
+    }
+  }
+  function applyFit() {
+    for (const pw of Object.values(pawns)) {
+      const want = PAWN * (pw.userData.fit || 1);
+      if (!pw.userData.dropping && pw.scale.x > PAWN * 0.5 && Math.abs(pw.scale.x - want) > 0.005) pw.scale.setScalar(want);
+      // the name tag is a child of the pawn: undo the pawn's crowd shrink so the tag keeps its size and its spot beside the pawn
+      const tg = pw.userData.tag;
+      if (tg && tg.userData.base) { const f = pw.scale.x / PAWN || 1; const nat = tg.userData.natTag || (tg.userData.natTag = tg.scale.clone()); tg.scale.set(nat.x / f, nat.y / f, 1); tg.userData.base.copy(tg.userData.base0 || (tg.userData.base0 = tg.userData.base.clone())).multiplyScalar(1 / f); }
+    }
+    for (const o of Object.values(tiles)) for (const k of ['adults', 'hatch', 'eggs']) for (const [i, m] of (o.piece[k]?.meshes || []).entries()) {
+      if (m.userData.fit === undefined || m.scale.x < 0.05) continue;
+      const want = SC[k] * (i ? 0.82 : 1) * m.userData.fit;
+      if (Math.abs(m.scale.x - want) > 0.005 && m.scale.x > SC[k] * 0.5) m.scale.setScalar(want);
+    }
+  }
+
   function dropTile(n, why) {
     const o = tiles[n]; delete tiles[n]; if (!o) return;
     const p = o.g.position.clone();
@@ -381,7 +437,7 @@ export function createBoard(canvas, { onTap, onHold }) {
       const tg = pillSprite(label, col, together ? 0.26 : 0.3);
       // keep tags low and a little toward the camera so a shallow landscape view doesn't throw them onto the back of the map
       tg.position.set(together ? (p === 'p1' ? -0.22 : 0.22) : 0, 0.34, 0.18);
-      pw.add(tg); pw.userData.tag = tg; pw.userData.tagText = key;
+      tg.userData.base = tg.position.clone(); tg.userData.kind = 'hero'; pw.add(tg); pw.userData.tag = tg; pw.userData.tagText = key;
     }
   }
   function setHeroColors(map) { Object.assign(heroCol, map); if (cur) for (const [p, h] of Object.entries(cur.heroes)) paintPawn(p, E.ROLES[h.role].label); }
@@ -627,6 +683,136 @@ export function createBoard(canvas, { onTap, onHold }) {
   // soft fireflies drifting over the jungle
   frames.push((dt, now) => { const p = 0.85 + 0.15 * Math.sin(now * 4.2); for (const o of Object.values(tiles)) for (const k of ['adults', 'hatch', 'eggs']) for (const m of (o.piece[k]?.meshes || [])) if (m.userData.ring) m.userData.ring.scale.setScalar(p); });
   let fly = 0; frames.push((dt) => { fly -= dt; if (fly > 0 || !cur) return; fly = 0.18; const a = Math.random() * 6.28, r = 1 + Math.random() * 5; fx.spawn(Math.cos(a) * r, 0.3 + Math.random() * 1.2, Math.sin(a) * r, (Math.random() - 0.5) * 0.25, 0.1 + Math.random() * 0.2, (Math.random() - 0.5) * 0.25, 3.2, 0.07, 0.03, 0.8, 1, 0.45, 0.75, 0.3, 0); });
+
+  // ---------- declutter: screen-space pass that nudges labels apart ----------
+  // Movable labels: hero name tags, the Web pill, the web count badge, the Crash Site tag, bug count badges.
+  // Fixed obstacles: pawn bodies, web discs, bug bodies. If a label is pushed far from its home, a thin leader line shows where it belongs.
+  const leaders = new Map(); // sprite → THREE.Line
+  const _v = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();
+  function camAxes() { camera.updateMatrixWorld(); _r.setFromMatrixColumn(camera.matrixWorld, 0).normalize(); _u.setFromMatrixColumn(camera.matrixWorld, 1).normalize(); }
+  function toScreen(world) { _v.copy(world).project(camera); return { x: (_v.x + 1) / 2 * innerWidth, y: (1 - _v.y) / 2 * innerHeight }; }
+  function pxPerWorld(world) {
+    const a = toScreen(world); const b = toScreen(world.clone().add(_r)); return Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+  }
+  function spriteRect(sp) {
+    const w = new THREE.Vector3(); sp.getWorldPosition(w);
+    const c = toScreen(w); const k = pxPerWorld(w);
+    const hw = Math.abs(sp.scale.x) * k / 2, hh = Math.abs(sp.scale.y) * k / 2;
+    return { l: c.x - hw, r: c.x + hw, t: c.y - hh, b: c.y + hh, cx: c.x, cy: c.y };
+  }
+  function bodyRect(obj, lift, radius) {
+    const w = new THREE.Vector3(); obj.getWorldPosition(w); w.y += lift;
+    const c = toScreen(w); const k = pxPerWorld(w); const rr = radius * k;
+    return { l: c.x - rr, r: c.x + rr, t: c.y - rr * 1.15, b: c.y + rr * 0.9, cx: c.x, cy: c.y };
+  }
+  function overlap(a, b, pad = 3) {
+    const ox = Math.min(a.r, b.r) - Math.max(a.l, b.l) + pad;
+    const oy = Math.min(a.b, b.b) - Math.max(a.t, b.t) + pad;
+    return ox > 0 && oy > 0 ? { ox, oy } : null;
+  }
+  function leaderFor(sp) {
+    let ln = leaders.get(sp);
+    if (!ln) {
+      const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+      ln = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xf4f8ff, transparent: true, opacity: 0.75, depthTest: false }));
+      ln.renderOrder = 8; ln.frustumCulled = false; scene.add(ln); leaders.set(sp, ln);
+    }
+    return ln;
+  }
+  function declutter() {
+    if (!cur) return;
+    camAxes();
+    const mov = [];
+    const addMov = (sp, anchor, minPx) => { if (!sp || !sp.userData.base) return; sp.position.copy(sp.userData.base); mov.push({ sp, anchor, minPx: minPx || 0, dx: 0, dy: 0 }); };
+    const tileOf = new Map();
+    for (const [p, pw] of Object.entries(pawns)) { addMov(pw.userData.tag, pw, 0); const o = cur && tiles[cur.heroes[p]?.at]; if (o) tileOf.set(pw.userData.tag, [o]); }
+    for (const [k, w] of Object.entries(webs)) { addMov(w.tag, w.face, 24); if (w.label) addMov(w.label, w.face, 20); const own = k.split('~').map(Number).map((n) => tiles[n]).filter(Boolean); tileOf.set(w.tag, own); }
+    for (const o of Object.values(tiles)) {
+      if (o.siteTag) { addMov(o.siteTag, o.g, 0); tileOf.set(o.siteTag, [o]); }
+      for (const k of ['adults', 'hatch', 'eggs']) if (o.piece[k]?.label) { addMov(o.piece[k].label, o.piece[k].meshes[0] || o.g, 0); tileOf.set(o.piece[k].label, [o]); }
+    }
+    scene.updateMatrixWorld(true);
+    // readable Web text at whole-map zoom: grow the pill until it is at least minPx tall on screen (never shrink below its natural size)
+    for (const it of mov) {
+      if (!it.minPx) continue;
+      const nat = it.sp.userData.nat || (it.sp.userData.nat = it.sp.scale.clone());
+      it.sp.scale.copy(nat);
+      const w = new THREE.Vector3(); it.sp.getWorldPosition(w);
+      const hpx = Math.abs(nat.y) * pxPerWorld(w);
+      if (hpx > 0.1 && hpx < it.minPx) it.sp.scale.multiplyScalar(Math.min(it.minPx / hpx, 4));
+    }
+    const fixed = [];
+    for (const pw of Object.values(pawns)) fixed.push(bodyRect(pw, 0.28, 0.2));
+    for (const w of Object.values(webs)) fixed.push(bodyRect(w.face, 0, 0.32));
+    for (const o of Object.values(tiles)) for (const k of ['adults', 'hatch', 'eggs']) for (const m of (o.piece[k]?.meshes || [])) fixed.push({ ...bodyRect(m, 0.12, RING_R[k] * Math.max(m.scale.x, 0.4)), obj: m });
+
+    const rects = mov.map((it) => spriteRect(it.sp));
+    // Place each label at the nearest spot (spiral of candidate offsets) that touches no pawn, web, bug or already-placed label.
+    const placed = [];
+    // a label may only sit over its own tile (plus the gap), never over a neighbouring tile; a web tag may sit over its edge and its two tiles
+    // screen-space tiles: a label's centre may only land inside its own tile's outline (grown a little into the gap),
+    // or, for a web tag, inside the outline of its edge band and its two tiles. Screen space is what the player sees.
+    const tileQuad = (o, grow) => { const c = o.g.position, h = 0.5 + grow; return [[-h, -h], [h, -h], [h, h], [-h, h]].map(([x, z]) => toScreen(new THREE.Vector3(c.x + x, 0.02, c.z + z))); };
+    const edgeQuad = (A, B) => { // band around the shared edge of two tiles
+      const a = A.g.position, b = B.g.position; const dx = Math.sign(b.x - a.x), dz = Math.sign(b.z - a.z);
+      const ex = (a.x + b.x) / 2, ez = (a.z + b.z) / 2; const px = dz ? 0.56 : 0.1, pz = dx ? 0.56 : 0.1;
+      return [[-px, -pz], [px, -pz], [px, pz], [-px, pz]].map(([x, z]) => toScreen(new THREE.Vector3(ex + x, 0.02, ez + z)));
+    };
+    const inPoly = (pt, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x) c = !c; } return c; };
+    const inHome = (it, dx, dy) => {
+      const own = tileOf.get(it.sp); if (!own || !own.length) return true;
+      const r0 = it.r0; const pt = { x: r0.cx + dx, y: r0.cy + dy };
+      if (own.some((o) => inPoly(pt, tileQuad(o, 0.06)))) return true;
+      if (own.length === 2 && inPoly(pt, edgeQuad(own[0], own[1]))) return true;
+      // the label's own base spot is always allowed (a hero tag beside its pawn sits in the gap); and a spot outside every tile (the gap) is allowed
+      if (dx === 0 && dy === 0) return true;
+      const all = Object.values(tiles);
+      if (!all.some((o) => inPoly(pt, tileQuad(o, -0.02)))) return true;
+      return false;
+    };
+    const hits = (r, it) => {
+      for (const f of fixed) { if (it && f.obj && f.obj === it.anchor) continue; if (overlap(r, f)) return true; } // a count badge may sit on its own bug
+      for (const q of placed) if (overlap(r, q)) return true;
+      return false;
+    };
+    const cands = [[0, 0]];
+    for (let rad = 6; rad <= 150; rad += 6) {
+      const n = Math.max(8, Math.round(rad * 0.5));
+      for (let k = 0; k < n; k++) { const a = -Math.PI / 2 + (k / n) * Math.PI * 2; cands.push([Math.cos(a) * rad, Math.sin(a) * rad]); }
+    }
+    const W = innerWidth, H = innerHeight;
+    for (let i = 0; i < mov.length; i++) {
+      const r0 = rects[i]; mov[i].r0 = r0; let best = null;
+      for (const [dx, dy] of cands) {
+        const r = { l: r0.l + dx, r: r0.r + dx, t: r0.t + dy, b: r0.b + dy, cx: r0.cx + dx, cy: r0.cy + dy };
+        if (r.l < 2 || r.r > W - 2) continue;
+        if (!inHome(mov[i], dx, dy)) continue;
+        if (!hits(r, mov[i])) { best = { dx, dy, r }; break; }
+        if (!best) best = { dx: 0, dy: 0, r: r0 };
+      }
+      if (!best) best = { dx: 0, dy: 0, r: mov[i].r0 };
+      mov[i].dx = best.dx; mov[i].dy = best.dy; placed.push(best.r);
+    }
+    // apply screen nudges as world offsets along the camera plane
+    for (let i = 0; i < mov.length; i++) {
+      const it = mov[i];
+      const home = new THREE.Vector3(); // base world position: temporarily restore already done
+      it.sp.getWorldPosition(home);
+      const k = pxPerWorld(home);
+      const world = home.clone().addScaledVector(_r, it.dx / k).addScaledVector(_u, -it.dy / k);
+      it.sp.parent.worldToLocal(world);
+      it.sp.position.copy(world);
+      const far = Math.hypot(it.dx, it.dy) > 22;
+      const ln = leaderFor(it.sp);
+      ln.visible = far;
+      if (far) {
+        const a = new THREE.Vector3(); it.anchor.getWorldPosition(a); a.y += 0.25;
+        const b = new THREE.Vector3(); it.sp.getWorldPosition(b);
+        const pos = ln.geometry.attributes.position; pos.setXYZ(0, a.x, a.y, a.z); pos.setXYZ(1, b.x, b.y, b.z); pos.needsUpdate = true;
+      }
+    }
+    for (const [sp, ln] of leaders) if (!sp.parent) { ln.visible = false; }
+  }
 
   return {
     webImage, setZoom, setZoomK, bumpZoom, get zoomed() { return zoomK > 1.04; }, get zoomK() { return zoomK; }, onZoomChange(fn) { onZoomCb = fn || (() => {}); }, setFocus, setHeroColors, tileImage, setAudioHook(f) { audioHook = f; },
