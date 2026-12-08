@@ -131,7 +131,7 @@ function learn({ ic, pic, title, text, fx = [], tone = '', extra = '', buttons =
 function setLearnMode(on) {
   learnMode = on; $('#sLearn').classList.toggle('on', on); closeLearn();
   if (on) { setMode(null); const p = $('#prompt'); p.classList.remove('hide'); $('span', p).innerHTML = `${icon('info', 18)} Tap anything to learn`; }
-  else $('#prompt').classList.add('hide');
+  else { $('#prompt').classList.add('hide'); if (!mode) idleMarkers(); }
 }
 function paintZoom() {
   const on = board.zoomed;
@@ -351,9 +351,15 @@ function refresh() {
 }
 
 // ---------- modes ----------
+// tilefree3: with no action picked, on your turn show where the active hero can move (blue Move markers) and ring the hero's own clearing
+function idleMarkers() {
+  if (!st || st.over || learnMode || !myTurn() || st.phase !== 'act') { board.setHere(null); board.setHighlights([]); return; }
+  const who = actor(); const tg = st.acts > 0 ? E.moveTargets(st, who) : [];
+  board.setHere(st.heroes[who].at); board.setHighlights(tg, 0x4aa3ff, 'Move', 'boot');
+}
 function setMode(m, text) {
   mode = m; const p = $('#prompt');
-  if (!m) { p.classList.add('hide'); board.setHighlights([]); board.setGhosts([]); return; }
+  if (!m) { p.classList.add('hide'); board.setGhosts([]); idleMarkers(); return; }
   p.classList.remove('hide'); $('span', p).innerHTML = text; closeLearn();
 }
 function onAction(a) {
@@ -365,7 +371,7 @@ function onAction(a) {
   if (st.acts < 1 && a !== 'power') { ui.toast('No actions left — tap End'); return; }
   if (a === 'move') {
     const tg = E.moveTargets(st, who); if (!tg.length) { ui.toast('No way out — webs or gaps'); return; }
-    setMode({ kind: 'move', targets: tg }, `${icon('boot', 18)} Tap a glowing tile`); board.setHighlights(tg);
+    setMode({ kind: 'move', targets: tg }, `${icon('boot', 18)} Tap a glowing tile`); board.setHighlights(tg, 0x4aa3ff, 'Move', 'boot');
   }
   if (a === 'remove') {
     const opts = [];
@@ -380,9 +386,9 @@ function onAction(a) {
     const m = E.machineOf(st, h.at);
     if (!m) { ui.toast('No machine on your tile'); return; }
     if (m === 'portal') { const miss = E.portalMissing(st, h.at); if (miss.length) { info('portal', 'Skygate not ready', miss.join('<br>')); return; } doAct(who, { a: 'portal' }); return; }
-    if (m === 'config') { const list = Object.values(st.tiles).filter((x) => E.slideOptions(st, x.n).length).map((x) => x.n); setMode({ kind: 'config1' }, `${icon('slide', 18)} Tap the tile to slide`); board.setHighlights(list); }
-    if (m === 'compel') { const list = Object.values(st.tiles).filter((x) => x.adults || x.hatch).map((x) => x.n); if (!list.length) { ui.toast('No aliens to push'); return; } setMode({ kind: 'compel1' }, `${icon('magnet', 18)} Tap the aliens to push`); board.setHighlights(list); }
-    if (m === 'destruct') { const list = Object.values(st.tiles).filter((x) => !E.heroesOn(st, x.n).length).map((x) => x.n); setMode({ kind: 'destruct' }, `${icon('bomb', 18)} Tap a tile to blow up`); board.setHighlights(list, 0xff5040); }
+    if (m === 'config') { const list = Object.values(st.tiles).filter((x) => E.slideOptions(st, x.n).length).map((x) => x.n); setMode({ kind: 'config1' }, `${icon('slide', 18)} Tap the tile to slide`); board.setHighlights(list, 0x4aa3ff, 'Slide', 'slide'); }
+    if (m === 'compel') { const list = Object.values(st.tiles).filter((x) => x.adults || x.hatch).map((x) => x.n); if (!list.length) { ui.toast('No aliens to push'); return; } setMode({ kind: 'compel1' }, `${icon('magnet', 18)} Tap the aliens to push`); board.setHighlights(list, 0xc08aff, 'Push', 'magnet'); }
+    if (m === 'destruct') { const list = Object.values(st.tiles).filter((x) => !E.heroesOn(st, x.n).length).map((x) => x.n); setMode({ kind: 'destruct' }, `${icon('bomb', 18)} Tap a tile to blow up`); board.setHighlights(list, 0xff5040, 'Blow', 'bomb'); }
   }
   if (a === 'power') {
     const r = h.role;
@@ -391,7 +397,7 @@ function onAction(a) {
     if (r === 'biologist') doAct(who, { a: 'clearbugs' });
     if (r === 'chemist') doAct(who, { a: 'clearwebs' });
     if (r === 'healer') { const opts = E.heroesOn(st, h.at).filter((p) => E.maxHp(st.heroes[p])).map((p) => ({ ic: 'heart', label: heroName(p) + ' ' + st.heroes[p].hp + '/' + E.maxHp(st.heroes[p]), fn: () => doAct(who, { a: 'heal', target: p }) })); sheet(`<div class="shead">${icon('pulse', 30)}<b>Heal who?</b></div><p>Only someone on your tile.</p>`, opts); }
-    if (r === 'navigator') { const o = E.other(who); const tg = st.heroes[o]; const list = E.reach(st, o, tg.at, tg.role === 'explorer' ? 4 : 2, true); if (!list.length) { ui.toast(heroName(o) + ' is stuck'); return; } setMode({ kind: 'nav', target: o }, `${icon('compass', 18)} Tap where ${heroName(o)} goes`); board.setHighlights(list, 0x7fd0ff); }
+    if (r === 'navigator') { const o = E.other(who); const tg = st.heroes[o]; const list = E.reach(st, o, tg.at, tg.role === 'explorer' ? 4 : 2, true); if (!list.length) { ui.toast(heroName(o) + ' is stuck'); return; } setMode({ kind: 'nav', target: o }, `${icon('compass', 18)} Tap where ${heroName(o)} goes`); board.setHighlights(list, 0x4aa3ff, 'Send', 'compass'); }
   }
 }
 function equipSheet(p, card) {
@@ -400,8 +406,8 @@ function equipSheet(p, card) {
   const partner = E.other(p);
   if (mine && st.phase === 'act') {
     if (k === 'throttle') btns.push({ ic: 'clock', label: 'Use', primary: true, fn: () => doAct(p, { a: 'throttle', card }) });
-    if (k === 'jet') btns.push({ ic: 'rocket', label: 'Use', primary: true, fn: () => { setMode({ kind: 'jet', card, p }, `${icon('rocket', 18)} Tap where to fly`); board.setHighlights(Object.keys(st.tiles).map(Number).filter((n) => n !== holder.at)); } });
-    if (k === 'boom') btns.push({ ic: 'bomb', label: 'Use', primary: true, fn: () => { const l = E.neighbors(st, holder.at).filter((t) => !E.heroesOn(st, t.n).length).map((t) => t.n); if (!l.length) { ui.toast('Nothing next to you to blow up'); return; } setMode({ kind: 'boom', card, p }, `${icon('bomb', 18)} Tap a tile next to you`); board.setHighlights(l, 0xff5040); } });
+    if (k === 'jet') btns.push({ ic: 'rocket', label: 'Use', primary: true, fn: () => { setMode({ kind: 'jet', card, p }, `${icon('rocket', 18)} Tap where to fly`); board.setHighlights(Object.keys(st.tiles).map(Number).filter((n) => n !== holder.at), 0x4aa3ff, 'Fly', 'rocket'); } });
+    if (k === 'boom') btns.push({ ic: 'bomb', label: 'Use', primary: true, fn: () => { const l = E.neighbors(st, holder.at).filter((t) => !E.heroesOn(st, t.n).length).map((t) => t.n); if (!l.length) { ui.toast('Nothing next to you to blow up'); return; } setMode({ kind: 'boom', card, p }, `${icon('bomb', 18)} Tap a tile next to you`); board.setHighlights(l, 0xff5040, 'Blow', 'bomb'); } });
   }
   if (mine && st.heroes[partner].at === holder.at && !st.over) btns.push({ ic: 'share', label: 'Give to ' + heroName(partner), fn: () => doAct(p, { a: 'pass', card, to: partner }) });
   learn({ ic, title: name, text, tone: 'goal', fx: [['good', k === 'throttle' ? 'Gives 3 extra actions on your turn.' : k === 'jet' ? 'Lets you fly anywhere, even out of a sinkhole.' : 'Clears a tile next to you.'], mine ? (st.heroes[partner].at === holder.at ? ['info', 'Your partner is here: you can give it.'] : ['info', 'Stand on the same tile to give it.']) : ['info', 'Held by ' + heroName(p) + '.']], buttons: btns, cat: 'gear' });
@@ -411,11 +417,16 @@ function askBring(ic, title, yes, no, go) {
 }
 function onTap(hit) {
   if (!st) return;
-  if (hit.hero) { audio.click(); showLearn('hero:' + hit.hero); return; }
-  if (hit.bug) { audio.click(); bugLearn(hit.bug, hit.n); return; }
+  const wantsMove = !learnMode && (!mode || mode.kind === 'move') && myTurn() && st.phase === 'act' && st.acts > 0;
+  const onMoveSpot = (n) => wantsMove && n !== undefined && E.moveTargets(st, actor()).includes(n);
+  if (hit.hero && !onMoveSpot(hit.n)) { audio.click(); showLearn('hero:' + hit.hero); return; }
+  if (hit.bug && !onMoveSpot(hit.n)) { audio.click(); bugLearn(hit.bug, hit.n); return; }
   if (hit.web && (!mode || learnMode)) { audio.click(); webLearn(hit.web); return; }
   if (hit.ghost) { if (mode?.kind === 'config2') { doAct(actor(), { a: 'config', tile: mode.tile, dir: hit.ghost.dir, dist: hit.ghost.dist }); setMode(null); } return; }
   const n = hit.n; const who = actor(); if (n === undefined) return;
+  if (!learnMode && !mode && myTurn() && st.phase === 'act' && st.acts > 0 && E.moveTargets(st, who).includes(n)) { // tilefree3: tapping a marked Move clearing moves the hero straight away
+    mode = { kind: 'move', targets: E.moveTargets(st, who) };
+  }
   if (learnMode || !mode) { audio.click(); tileLearn(n); sendPing(n); return; }
   const m = mode;
   if (m.kind === 'move') {
@@ -429,9 +440,9 @@ function onTap(hit) {
     if (tg.role === 'healer' && st.heroes[who].at === tg.at) { setMode(null); askBring('compass', `Ride along with the ${E.ROLES.healer.label}?`, 'Ride along', 'Send alone', (b) => doAct(who, { a: 'nav', target: m.target, to: n, bring: b ? who : undefined })); return; }
     setMode(null); doAct(who, { a: 'nav', target: m.target, to: n }); return;
   }
-  if (m.kind === 'config1') { const opts = E.slideOptions(st, n); if (!opts.length) { ui.toast('That tile can\'t slide'); return; } setMode({ kind: 'config2', tile: n }, `${icon('slide', 18)} Tap where it slides`); board.setHighlights([n]); board.setGhosts(opts); return; }
+  if (m.kind === 'config1') { const opts = E.slideOptions(st, n); if (!opts.length) { ui.toast('That tile can\'t slide'); return; } setMode({ kind: 'config2', tile: n }, `${icon('slide', 18)} Tap where it slides`); board.setHighlights([n], 0xffd23f, '', ''); board.setGhosts(opts); return; }
   if (m.kind === 'config2') { if (n === m.tile) return; setMode(null); onAction('machine'); return; }
-  if (m.kind === 'compel1') { const t = st.tiles[n]; if (!t.adults && !t.hatch) { ui.toast('No aliens there'); return; } const list = E.neighbors(st, n).map((x) => x.n); if (t.exp && E.DEF[n].tunnel) list.push(...E.tunnelTiles(st).filter((x) => x !== n)); setMode({ kind: 'compel2', from: n }, `${icon('magnet', 18)} Tap where they go`); board.setHighlights([...new Set(list)], 0xc08aff); return; }
+  if (m.kind === 'compel1') { const t = st.tiles[n]; if (!t.adults && !t.hatch) { ui.toast('No aliens there'); return; } const list = E.neighbors(st, n).map((x) => x.n); if (t.exp && E.DEF[n].tunnel) list.push(...E.tunnelTiles(st).filter((x) => x !== n)); setMode({ kind: 'compel2', from: n }, `${icon('magnet', 18)} Tap where they go`); board.setHighlights([...new Set(list)], 0xc08aff, 'Push', 'magnet'); return; }
   if (m.kind === 'compel2') { setMode(null); doAct(who, { a: 'compel', from: m.from, to: n }); return; }
   if (m.kind === 'destruct') { setMode(null); const d = st.tiles[n]; sheet(`<div class="shead">${icon('bomb', 30)}<b>Blow up this tile?</b></div><p>${d.exp ? '#' + n + ' ' + KIND_TEXT[tileKind(E.DEF[n])][0] : 'Unexplored tile'} and everything on it. If it hides a glow gem, you lose.</p>`, [{ ic: 'bomb', label: 'Blast', primary: true, fn: () => doAct(who, { a: 'destruct', tile: n }) }]); return; }
   if (m.kind === 'jet') { const p = m.p; const partner = E.other(p); setMode(null); if (st.heroes[partner].at === st.heroes[p].at) { askBring('rocket', `Bring ${heroName(partner)}?`, 'Bring', 'Fly alone', (b) => doAct(p, { a: 'jet', card: m.card, to: n, bring: b ? partner : undefined })); return; } doAct(p, { a: 'jet', card: m.card, to: n }); return; }
@@ -537,8 +548,8 @@ function pendingUi() {
   const pd = st.pending; const p = pd.who[0];
   if (!(solo || pd.who.includes(me))) { ui.toast(heroName(p) + ' is picking where to jump'); return; }
   const mover = solo ? p : me;
-  if (pd.opts.length) { setMode({ kind: 'flee', p: mover }, `${icon('arrowup', 18)} ${heroName(mover)}: jump to a glowing tile!`); board.setHighlights(pd.opts, 0xff8040); }
-  else { const holder = pd.who.find((q) => st.heroes[q].eq.some((c) => c.startsWith('jet'))); const card = st.heroes[holder].eq.find((c) => c.startsWith('jet')); setMode({ kind: 'fleejet', p: holder, card }, `${icon('rocket', 18)} Nothing next to you — Jet to any tile`); board.setHighlights(Object.keys(st.tiles).map(Number).filter((n) => n !== pd.tile), 0xff8040); }
+  if (pd.opts.length) { setMode({ kind: 'flee', p: mover }, `${icon('arrowup', 18)} ${heroName(mover)}: jump to a glowing tile!`); board.setHighlights(pd.opts, 0xff9a3c, 'Jump', 'arrowup'); }
+  else { const holder = pd.who.find((q) => st.heroes[q].eq.some((c) => c.startsWith('jet'))); const card = st.heroes[holder].eq.find((c) => c.startsWith('jet')); setMode({ kind: 'fleejet', p: holder, card }, `${icon('rocket', 18)} Nothing next to you — Jet to any tile`); board.setHighlights(Object.keys(st.tiles).map(Number).filter((n) => n !== pd.tile), 0xff9a3c, 'Fly', 'rocket'); }
 }
 // The turn player's phone draws threat cards one at a time.
 function drive() {

@@ -566,17 +566,68 @@ export function createBoard(canvas, { onTap, onHold }) {
   function screenOfHero(p) { const pw = pawns[p]; return pw ? screenXY(pw, 0.3) : null; }
 
   // ---------- highlights / ghosts / ping ----------
-  function setHighlights(list, color = COL.me) {
-    for (const o of Object.values(tiles)) o.glow.material.opacity = 0;
-    highlight.length = 0;
-    for (const n of list) { const o = tiles[n]; if (!o) continue; o.glow.material.color.set(color); highlight.push(o); }
+  // ---------- target markers (tilefree3): glowing ring on the ground + floating badge with a short label, gently pulsing ----------
+  const MK = { geo: { ring: new THREE.RingGeometry(0.40, 0.52, 56), halo: new THREE.RingGeometry(0.30, 0.62, 56), disc: new THREE.CircleGeometry(0.40, 40) }, badges: {}, pool: [] };
+  function badgeTex(label, color, icon) {
+    const key = label + color + icon; if (MK.badges[key]) return MK.badges[key];
+    const W = 256, H = 300, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    // round badge with the icon
+    g.fillStyle = 'rgba(4,16,34,.88)'; g.beginPath(); g.arc(128, 92, 80, 0, 7); g.fill();
+    g.lineWidth = 12; g.strokeStyle = color; g.beginPath(); g.arc(128, 92, 80, 0, 7); g.stroke();
+    // downward arrow (points at the spot) under the badge
+    g.fillStyle = color; g.beginPath(); g.moveTo(96, 176); g.lineTo(160, 176); g.lineTo(128, 222); g.closePath(); g.fill();
+    g.lineWidth = 7; g.strokeStyle = 'rgba(4,16,34,.9)'; g.stroke();
+    // short label pill
+    g.font = '900 62px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const tw = Math.max(150, g.measureText(label).width + 44);
+    g.fillStyle = 'rgba(4,16,34,.9)'; g.beginPath(); g.roundRect(128 - tw / 2, 228, tw, 68, 30); g.fill();
+    g.lineWidth = 6; g.strokeStyle = color; g.stroke();
+    g.fillStyle = '#ffffff'; g.fillText(label, 128, 264);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const rec = { tex, aspect: W / H, icon };
+    MK.badges[key] = rec;
+    if (icon) iconImg(icon, '#ffffff').then((im) => { if (!im) return; g.drawImage(im, 128 - 50, 92 - 50, 100, 100); tex.needsUpdate = true; });
+    return rec;
   }
-  frames.push((dt, now) => { const a = 0.55 + 0.4 * Math.sin(now * 6); for (const o of highlight) o.glow.material.opacity = a; });
-  function setGhosts(list) {
+  function makeMarker() {
+    const grp = new THREE.Group();
+    const mk = (geo, op, add) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x4aa3ff, transparent: true, opacity: op, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 20; grp.add(m); return m; };
+    const halo = mk(MK.geo.halo, 0.35, true), ring = mk(MK.geo.ring, 1, false), disc = mk(MK.geo.disc, 0.16, true);
+    const badge = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); badge.renderOrder = 30; badge.center.set(0.5, 0.0); grp.add(badge);
+    scene.add(grp); return { grp, halo, ring, disc, badge, ph: 0, kind: 'target' };
+  }
+  function placeMarker(m, x, z, color, label, icon, kind) {
+    m.kind = kind; m.grp.visible = true; m.grp.position.set(x, 0.035, z);
+    for (const q of [m.halo, m.ring, m.disc]) q.material.color.set(color);
+    const here = kind === 'here';
+    m.badge.visible = !here && !!label;
+    if (m.badge.visible) { const b = badgeTex(label, color, icon); m.badge.material.map = b.tex; m.badge.material.needsUpdate = true; const hgt = 0.56; m.badge.scale.set(hgt * b.aspect, hgt, 1); m.badge.position.set(0, 0.16, 0); }
+    if (here) { m.disc.visible = false; m.halo.material.opacity = 0.3; } else m.disc.visible = true;
+  }
+  let mkUsed = 0; const markers = [];
+  function takeMarker() { if (mkUsed >= MK.pool.length) MK.pool.push(makeMarker()); return MK.pool[mkUsed++]; }
+  function setHighlights(list, color = COL.me, label = 'Move', icon = 'boot') {
+    for (const m of MK.pool) m.grp.visible = false; mkUsed = 0; highlight.length = 0;
+    for (const n of list) { const o = tiles[n]; if (!o) continue; const m = takeMarker(); placeMarker(m, o.g.position.x, o.g.position.z, new THREE.Color(color).getStyle(), label, icon, 'target'); m.n = n; highlight.push(m); }
+    if (hereN != null && tiles[hereN]) { const o = tiles[hereN]; const m = takeMarker(); placeMarker(m, o.g.position.x, o.g.position.z, '#4aa3ff', '', '', 'here'); }
+  }
+  let hereN = null;
+  function setHere(n) { hereN = n; }
+  frames.push((dt, now) => {
+    for (const m of MK.pool) { if (!m.grp.visible) continue; const t = Math.sin(now * 3.2 + (m.n || 0) * 0.7);
+      if (m.kind === 'here') { m.ring.material.opacity = 0.85 + 0.15 * t; m.ring.scale.setScalar(1 + 0.02 * t); continue; }
+      m.ring.material.opacity = 0.8 + 0.2 * t; m.halo.material.opacity = 0.28 + 0.2 * t; m.disc.material.opacity = 0.12 + 0.08 * t;
+      m.ring.scale.setScalar(1 + 0.05 * t); m.halo.scale.setScalar(1 + 0.08 * t);
+      m.badge.position.y = 0.16 + 0.04 * t;
+    }
+  });
+  function setGhosts(list) { // slide destinations (empty cells): same bright marker, labelled Slide; the invisible pick plane sits just above the ground
     for (const g of ghosts) scene.remove(g); ghosts.length = 0;
-    for (const gh of list) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.05, 0.96), new THREE.MeshBasicMaterial({ color: COL.me, transparent: true, opacity: 0.35 })); m.position.set(wx(gh.x), -0.05, wz(gh.y)); m.userData.ghost = gh; scene.add(m); ghosts.push(m); }
+    for (const gh of list) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.96), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(wx(gh.x), 0.05, wz(gh.y)); m.userData.ghost = gh; scene.add(m); ghosts.push(m);
+      const k = takeMarker(); placeMarker(k, wx(gh.x), wz(gh.y), '#4aa3ff', 'Slide', 'slide', 'target'); k.n = 0;
+    }
   }
-  frames.push((dt, now) => { for (const g of ghosts) g.material.opacity = 0.25 + 0.2 * Math.sin(now * 5); });
   function setPing(n, color) {
     if (ping) { scene.remove(ping); ping = null; } if (n == null || !tiles[n]) return;
     ping = new THREE.Group(); const c = part(G.cone, new THREE.MeshBasicMaterial({ color }), 0.1, 0.22, 0.1, 0, 0, 0); c.rotation.x = Math.PI; ping.add(c);
@@ -661,7 +712,7 @@ export function createBoard(canvas, { onTap, onHold }) {
   return {
     turnBy(step) { yawTarget += step; }, resetView() { yawTarget = Math.round(yaw / (Math.PI * 2)) * Math.PI * 2; pan.x = pan.z = 0; fit(); }, get yaw() { return yaw; },
     webImage, setZoom, setZoomK, bumpZoom, get zoomed() { return zoomK > 1.04; }, get zoomK() { return zoomK; }, onZoomChange(fn) { onZoomCb = fn || (() => {}); }, setFocus, setHeroColors, tileImage, setAudioHook(f) { audioHook = f; },
-    sync, setHighlights, setGhosts, setPing, screenOf, screenOfHero, tilePos, fit, setInsets(t, b, r = 0) { insets = { top: t, bottom: b, right: r }; fit(); },
+    sync, setHighlights, setHere, setGhosts, setPing, screenOf, screenOfHero, tilePos, fit, setInsets(t, b, r = 0) { insets = { top: t, bottom: b, right: r }; fit(); },
     fx: { sting, webSpin, crawl, zap, portalWin, flip, explode, puffAt, floatText, shake, flash, crystalPop, gemToPortal, hitStop }, wait, resize,
     get pawns() { return pawns; },
   };
