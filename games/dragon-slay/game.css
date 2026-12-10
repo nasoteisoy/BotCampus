@@ -541,3 +541,6 @@ body.many.xshort #hand { height: 106px; }
 body.hitstop * { animation-play-state: paused !important; }
 body.reduce #fx .spark, body.reduce .monshake { display: none; animation: none; }
 @media (orientation: landscape) and (max-height: 500px) { #fx .banner { top: 44px; font-size: 15px; padding: 5px 14px; } #fx .stamp { font-size: 26px; } #fx .ctitle { font-size: 36px; } #fx .clash { top: 50%; padding: 8px 10px 22px; } #fx .clash .tot { font-size: 26px; } }
+
+/* r6.1: hide the "X plays..." banner while the roll popup or the clash box is open */
+body:has(#stage .rollbox) #fx .banner, body:has(#fx .clash) #fx .banner { visibility: hidden; }

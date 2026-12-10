@@ -176,6 +176,8 @@ async function pump() {
     while (batches.length) {
       const b = batches.shift();
       closeSheet();
+      document.querySelectorAll('.chpanel.prompt').forEach((x) => x.remove()); // r6.1: the old "choose who to..." prompt must not stay up over the steal/destroy show
+      unparkHeld(false);
       for (const e of b.evs) { curEv = e; await animate(e); skipEv = false; }
       curEv = null;
       S = b.ns; holdRender = false; render(); holdRender = batches.length > 0;
@@ -184,6 +186,7 @@ async function pump() {
   S = L; holdRender = false;
   busy = false; pumping = false; clearFx();
   render(); saveSolo();
+  parkHeld();
   schedule();
 }
 function schedule() {
@@ -240,7 +243,11 @@ function handSpot(p) {
   if (p === ME) { const c = document.querySelector('#hand .cd'); return rectOf(c) || rectOf($('#hand')); }
   return rectOf(document.querySelector('#foes .backs[data-player="' + p + '"]')) || rectOf(playerRow(p));
 }
-function partySpot(p) { const row = playerRow(p); return rectOf(row && (row.querySelector('.party') || row)); }
+function partySpot(p) {
+  const row = playerRow(p); const party = row && row.querySelector('.party');
+  if (party) { const cards = party.querySelectorAll('.cd'); if (cards.length) return rectOf(cards[cards.length - 1]); }
+  return rectOf(row && (party || row));
+}
 function cardSpot(uid) { return rectOf(document.querySelector('#app [data-uid="' + CSS.escape(uid) + '"]')); }
 function stageCenter() {
   const m = rectOf($('#mid')) || { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
@@ -326,6 +333,30 @@ async function heldTo(destRect, opts = {}) {
   n.remove(); held = null;
 }
 function dropHeld() { if (held) { held.node.remove(); held = null; } }
+// r6.1: while a decision panel is up (Challenge?, pick a target, discard...), shrink the held played card
+// and park it on the panel's thumbnail so the hand and the buttons stay visible and tappable.
+let parked = null; // { dx, dy, s }
+function parkHeld() {
+  if (!held) { parked = null; return; }
+  const n = held.node;
+  const thumb = document.querySelector('.chpanel .chcard') || document.querySelector('.chpanel');
+  if (!thumb) { unparkHeld(false); return; }
+  const tr = thumb.getBoundingClientRect(); if (!tr.width) return;
+  n.getAnimations().forEach((a) => a.cancel());
+  const base = n.getBoundingClientRect(); // undo current parked transform to get base center
+  let cx = base.left + base.width / 2, cy = base.top + base.height / 2;
+  if (parked) { cx -= parked.dx; cy -= parked.dy; }
+  const t = centerOf(tr), s = Math.max(0.2, tr.width / bigW());
+  parked = { dx: t.x - cx, dy: t.y - cy, s };
+  n.style.transform = tf(parked.dx, parked.dy, s, 0);
+  n.style.opacity = '0';
+}
+function unparkHeld(animateBack = true) {
+  if (!held || !parked) { parked = null; return; }
+  const n = held.node, p = parked; parked = null;
+  n.style.opacity = '';
+  n.style.transform = tf(0, 0, 1, 0);
+}
 
 // Dice: tumble ~0.8 s, settle, show modifiers, stamp SUCCESS / FAIL.
 function rollLine(r) {
@@ -425,7 +456,14 @@ async function moveShow(e) {
   if (e.t === 'destroy') {
     sfx.burn && sfx.burn(); flash('#ff3b3b', false);
     n.classList.add('burn');
-    await anim(n, [{ transform: tf(0, 0, 1, 0), filter: 'brightness(1)' }, { transform: tf(0, -6, 1.05, -3), filter: 'brightness(1.6) sepia(1) hue-rotate(-30deg)', offset: .35 }, { transform: tf(0, 30, .7, 6), filter: 'brightness(.2) sepia(1)', opacity: 0 }], 900);
+    // r6.1: lift the destroyed card to the middle and grow it so the burn reads on a phone.
+    const ctr = stageCenter(); const grow = Math.max(1, Math.min(2.6, (bigW() * 0.8) / from.width));
+    const lx = ctr.x - c0.x, ly = ctr.y - c0.y;
+    await anim(n, [{ transform: tf(0, 0, 1, 0) }, { transform: tf(lx, ly, grow, -4) }], 320, { easing: 'cubic-bezier(.2,.8,.3,1)' });
+    n.getAnimations().forEach((a) => a.cancel());
+    place(n, ctr.x, ctr.y, grow, -4);
+    burst(ctr.x, ctr.y, '#ff5a3c', 16, 90);
+    await anim(n, [{ transform: tf(0, 0, grow, -4), filter: 'brightness(1)' }, { transform: tf(0, -6, grow * 1.05, -7), filter: 'brightness(1.6) sepia(1) hue-rotate(-30deg)', offset: .35 }, { transform: tf(0, 30, grow * .7, 6), filter: 'brightness(.2) sepia(1)', opacity: 0 }], 900);
     n.remove(); await W(200); return;
   }
   let dest = null, color = '#f2c230';
@@ -434,8 +472,12 @@ async function moveShow(e) {
   else if (e.t === 'dig') dest = handSpot(e.p);
   else dest = rectOf($('#discardPile'));
   const to = dest ? centerOf(dest) : { x: c0.x, y: c0.y - 120 };
+  const steal = e.t === 'steal'; const mc = steal ? stageCenter() : null;
+  const mx = steal ? mc.x - c0.x : (to.x - c0.x) * .5, my = steal ? mc.y - c0.y : (to.y - c0.y) * .5 - 40;
   trail(c0, to, color); sfx.card();
-  await anim(n, [{ transform: tf(0, 0, 1, 0) }, { transform: tf((to.x - c0.x) * .5, (to.y - c0.y) * .5 - 40, 1.25, -6), offset: .5 }, { transform: tf(to.x - c0.x, to.y - c0.y, dest ? Math.max(.3, dest.width / from.width) : .5, 0), opacity: .3 }], 800, { easing: 'cubic-bezier(.3,.6,.3,1)' });
+  await anim(n, [{ transform: tf(0, 0, 1, 0) }, { transform: tf(mx, my, steal ? Math.max(1.25, (bigW() * 0.62) / from.width) : 1.25, -6), offset: .5 }, { transform: tf(to.x - c0.x, to.y - c0.y, dest ? Math.max(.3, dest.width / from.width) : .5, 0), opacity: 1 }], 800, { easing: 'cubic-bezier(.3,.6,.3,1)' });
+  n.getAnimations().forEach((a) => a.cancel());
+  await anim(n, [{ opacity: 1 }, { opacity: 0 }], 160, { easing: 'cubic-bezier(.3,.6,.3,1)' });
   n.remove(); await W(150);
 }
 async function captionShow(e) {
