@@ -1,9 +1,11 @@
 // main.js: Wyrm & Wing screens, table, tap cards, solo computer players and online sync.
 import { icon } from '../shared/icons.js';
 import { createLobby } from '../lobby-kit/lobby.js';
-import { newGame, apply, def, cardText, CLASS_INFO, CLASSES, classesOf, playable, canRoll, canAttack, targetsFor, needText, COST, heroBonus, findSlot, p2d6, rewards, WIN_SLAIN, REWARD_TEXT } from './rules.js';
+import { newGame, apply, def, cardText, CLASS_INFO, CLASSES, classesOf, playable, canRoll, canAttack, targetsFor, fxText, needText, COST, heroBonus, findSlot, p2d6, rewards, WIN_SLAIN, REWARD_TEXT } from './rules.js';
 import { decide } from './ai.js';
 import { createSfx } from './sfx.js';
+import { cornerMarks, badge, kindOf, TYPE_WORD } from './symbols.js';
+import { openHowTo, openCardList } from './learn.js';
 
 const DB = 'https://chummy-games-default-rtdb.firebaseio.com/dragonSlay';
 const BOT_NAMES = ['Ember', 'Moss', 'Frost'];
@@ -34,24 +36,32 @@ function flash(color, shake = false) {
   const f = $('#flash'); f.style.background = color; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
   if (shake && !calm) { const a = $('#app'); a.classList.remove('shake'); void a.offsetWidth; a.classList.add('shake'); }
 }
+
+// Tap-card chips: the same corner symbols with their words (kind, and dragon type for heroes and leaders).
+function chipsFor(c) {
+  const d = def(c); let s = '<span class="chip2">' + badge(d.type) + esc(kindOf(d)) + '</span>';
+  if (d.cls && (d.type === 'hero' || d.type === 'leader')) s += '<span class="chip2">' + badge(d.cls) + esc(TYPE_WORD[d.cls]) + ' type</span>';
+  return s;
+}
 function closeSheet() { document.querySelectorAll('.ov').forEach((o) => o.remove()); }
 // The tap card: picture, one plain sentence, for you / against you, read-aloud button, and the action buttons.
-function sheet({ art, ic, title, kind = '', line = '', good = '', bad = '', goal = '', acts = [], body = null }) {
+function sheet({ art, ic, marksHtml = '', chips = '', title, kind = '', line = '', good = '', bad = '', goal = '', acts = [], body = null }) {
   closeSheet(); sfx.click();
   const ov = el('<div class="ov"></div>');
   const sh = el('<div class="sheet" role="dialog"></div>');
-  sh.append(art ? el('<div class="pic" style="--art:url(' + art + ')"></div>') : el('<div class="pic icon">' + icon(ic || 'info', 54) + '</div>'));
+  const pic = el(art ? '<div class="pic" style="--art:url(' + art + ')">' + marksHtml + '</div>' : '<div class="pic icon">' + icon(ic || 'info', 54) + '</div>'); sh.append(pic);
   const h = el('<h3><span>' + esc(title) + '</span><button class="speak" aria-label="Read aloud">' + icon('sound', 22) + '</button></h3>');
   sh.append(h);
   if (kind) sh.append(el('<div class="kind">' + esc(kind) + '</div>'));
+  if (chips) sh.append(el('<div class="chips">' + chips + '</div>'));
   if (line) sh.append(el('<p>' + esc(line) + '</p>'));
   if (goal) sh.append(el('<p class="goal"><b>Goal:</b> ' + esc(goal) + '</p>'));
   if (good) sh.append(el('<p class="for"><b>For you:</b> ' + esc(good) + '</p>'));
   if (bad) sh.append(el('<p class="against"><b>Against you:</b> ' + esc(bad) + '</p>'));
-  if (body) sh.append(body);
+  if (body) sh.append(typeof body === 'string' ? el(body) : body);
   const row = el('<div class="acts"></div>');
   for (const a of acts) {
-    const b = el('<button class="btn ' + (a.cls || '') + '">' + icon(a.ic || 'check', 20) + esc(a.label) + '</button>');
+    const b = el('<button class="btn ' + (a.cls || '') + '">' + icon(a.ic || 'check', 20) + esc(a.label) + (a.pv || '') + '</button>');
     b.onclick = () => { closeSheet(); a.go(); }; row.append(b);
   }
   const close = el('<button class="btn">' + icon('x', 20) + 'Close</button>'); close.onclick = closeSheet; row.append(close);
@@ -59,6 +69,23 @@ function sheet({ art, ic, title, kind = '', line = '', good = '', bad = '', goal
   h.querySelector('.speak').onclick = () => speak([title, kind, line, goal && 'Goal: ' + goal, good && 'For you: ' + good, bad && 'Against you: ' + bad].filter(Boolean).join('. '));
   ov.onclick = (e) => { if (e.target === ov) closeSheet(); };
 }
+
+
+// Tap card for the Card list: picture with symbols, kind and type words, one plain sentence, for / against, read-aloud.
+function catalogCard(key) {
+  const d = def(key), t = cardText(d);
+  sheet({ art: artOf(key), marksHtml: cornerMarks(d), chips: chipsFor(key), title: d.name, line: t.line, good: t.good, bad: t.bad });
+}
+// Start screen: add How to play and Card list under the play buttons (the lobby kit rebuilds its screen, so watch for it).
+function addLearnButtons() {
+  const col = document.querySelector('.screen .lk-sec:not(#lkMine)');
+  if (!col || col.querySelector('#lkHow') || !col.querySelector('#lkPub')) return;
+  const row = el('<div class="lk-learn"><button class="btn" id="lkHow">' + icon('help', 20) + 'How to play</button><button class="btn" id="lkList">' + icon('cards', 20) + 'Card list</button></div>');
+  col.append(row);
+  row.querySelector('#lkHow').onclick = () => { sfx.click(); openHowTo(); };
+  row.querySelector('#lkList').onclick = () => { sfx.click(); openCardList(catalogCard); };
+}
+new MutationObserver(addLearnButtons).observe(document.body, { childList: true, subtree: true });
 
 // ---------- start ----------
 async function boot() {
@@ -148,7 +175,7 @@ const who = (p) => (p === ME ? 'You' : S.players[p].name);
 
 // ---------- event animations (readable turns with short pauses) ----------
 function stage(html, cls = '') { const st = $('#stage'); st.innerHTML = ''; if (html) st.append(el('<div class="' + cls + '" style="display:flex;flex-direction:column;align-items:center;gap:10px">' + html + '</div>')); return st.firstElementChild; }
-const bigCard = (c, extra = '') => '<div class="cd lg fly-in ' + extra + '" style="--art:url(' + artOf(c) + ')"><i class="nm">' + esc(def(c).name) + '</i></div>';
+const bigCard = (c, extra = '') => '<div class="cd lg fly-in ' + extra + '" style="--art:url(' + artOf(c) + ')">' + cornerMarks(def(c)) + '<i class="nm">' + esc(def(c).name) + '</i></div>';
 const caption = (p, t) => '<div class="who ' + (p === ME ? 'mine' : '') + '">' + esc(t) + '</div>';
 async function animate(e) {
   const mine = e.p === ME, slow = mine ? 0.6 : 1;
@@ -156,9 +183,10 @@ async function animate(e) {
     case 'turn': render(); if (mine) sfx.turn(); await wait(350); break;
     case 'play': sfx.card(); stage(caption(e.p, who(e.p) + (mine ? ' play' : ' plays')) + bigCard(e.c)); await wait(900 * slow); stage(''); break;
     case 'challenge': {
-      sfx.dice(); const box = stage(caption(e.p, who(e.p) + ' challenge' + (mine ? '' : 's') + '!') + bigCard(e.c) + '<div class="who">' + e.a + ' vs ' + e.b + '</div>');
+      sfx.dice(); const ef = rollEffect({ kind: 'challenge', p: e.p, from: e.vs, c: e.c });
+      const box = stage(caption(e.p, who(e.p) + ' challenge' + (mine ? '' : 's') + '!') + bigCard(e.c) + '<div class="who">' + e.a + ' vs ' + e.b + '</div><div class="fxline ' + ef.tone + '">' + esc(ef.txt) + '</div>');
       await wait(700); if (e.won) { box.querySelector('.cd').classList.add('smash'); sfx.bad(); flash('#ff3b3b', true); } else sfx.good();
-      await wait(700); stage(''); break;
+      await wait(900); stage(''); break;
     }
     case 'roll': rollView = { kind: e.c.startsWith('m_') ? 'attack' : 'hero', p: e.p, c: e.c, d: e.d, bonus: e.bonus, need: e.need, mods: [] }; sfx.dice(); await drawRoll(true); await wait(350 * slow); break;
     case 'mod': if (rollView) { rollView.mods.push({ p: e.p, v: e.v }); sfx.click(); await drawRoll(false); } await wait(500); break;
@@ -183,9 +211,66 @@ const dieHtml = (v, cls) => '<div class="die ' + cls + '">' + Array.from({ lengt
 function rollHtml(r, state = '') {
   const modsSum = r.mods.reduce((a, m) => a + m.v, 0), total = r.total ?? r.d[0] + r.d[1] + r.bonus + modsSum;
   const needTxt = r.kind === 'attack' ? 'Slay ' + r.need + '+' : 'Need ' + r.need + '+';
-  return '<div class="rollbox ' + state + '"><div class="who ' + (r.p === ME ? 'mine' : '') + '">' + esc(who(r.p) + (r.kind === 'attack' ? ' vs ' : ' · ') + def(r.c).name) + '</div><div class="row1"><div class="cd card" style="--art:url(' + artOf(r.c) + ')"></div><div class="dice">' + dieHtml(r.d[0], 'land') + dieHtml(r.d[1], 'land') + '</div></div>' +
+  return '<div class="rollbox ' + state + '"><div class="who ' + (r.p === ME ? 'mine' : '') + '">' + esc(who(r.p) + (r.kind === 'attack' ? ' vs ' : ' · ') + def(r.c).name) + '</div><div class="row1"><div class="cd card" style="--art:url(' + artOf(r.c) + ')">' + cornerMarks(def(r.c)) + '</div><div class="dice">' + dieHtml(r.d[0], 'land') + dieHtml(r.d[1], 'land') + '</div></div>' +
     '<div class="sum">' + (r.bonus ? '<span>Bonus +' + r.bonus + '</span>' : '') + '<span>Total <b>' + total + '</b></span><span class="need">' + needTxt + '</span></div>' +
+    (() => { const e = rollEffect(r); return '<div class="fxline ' + e.tone + '">' + esc(e.txt) + '</div>'; })() +
+    '<button class="speak rspeak" aria-label="Read aloud">' + icon('sound', 18) + '</button>' +
     (r.mods.length ? '<div class="mods">' + r.mods.map((m) => '<span class="' + (m.v > 0 ? 'plus' : 'minus') + '">' + esc(who(m.p)) + ' ' + (m.v > 0 ? '+' : '') + m.v + '</span>').join('') + '</div>' : '') + '</div>';
+}
+// Dice-card preview: what the total becomes and whether the roll then works.
+function rollNow(r) { return r.d[0] + r.d[1] + r.bonus + r.mods.reduce((a, m) => a + m.v, 0); }
+function rollSay(r) {
+  const modsSum = r.mods.reduce((a, m) => a + m.v, 0), total = r.total ?? r.d[0] + r.d[1] + r.bonus + modsSum;
+  return who(r.p) + ' rolls ' + r.d[0] + ' and ' + r.d[1] + '. Total ' + total + '. Needs ' + r.need + '. ' + rollEffect(r).txt;
+}
+function modPreview(v) {
+  const r = S.roll; if (!r || r.kind === 'challenge') return null;
+  const t = rollNow(r) + v, ok = t >= r.need;
+  let txt = 'Total ' + rollNow(r) + ' → ' + t + ' · ' + (r.kind === 'attack' ? (ok ? 'slays it' : (t <= r.lose ? 'hurt' : 'no slay')) : (ok ? 'works' : 'fails'));
+  return { tone: ok ? 'ok' : 'no', txt };
+}
+// One plain line under the roll: what happens if the roll works, and who it hits. Red = hurts you, green = helps you.
+function rollEffect(r) {
+  const P = (k) => S.players[k].name, roller = r.p, mineR = roller === ME;
+  if (r.kind === 'challenge') {
+    const d = def(r.c), owner = r.from;
+    const what = d.type === 'hero' ? P(owner) + "'s dragon joins their party" : P(owner) + "'s " + d.name + ' happens';
+    if (owner === ME) return { tone: 'good', txt: 'If ' + P(r.p) + ' wins: stops YOUR ' + d.name + ' card. A tie stops it too.' };
+    if (r.p === ME) return { tone: 'good', txt: 'If you win: you stop ' + what + '. A tie stops it too.' };
+    return { tone: 'mid', txt: 'If ' + P(r.p) + ' wins: stops ' + what + '. A tie stops it too.' };
+  }
+  if (r.kind === 'attack') {
+    const md = def(r.c), you = mineR ? 'you' : P(roller), You = mineR ? 'You' : P(roller);
+    const pen = md.pen === 'discard2' ? 'throws away 2 cards' : md.pen === 'sacrifice' ? 'loses a dragon' : 'is hurt';
+    return { tone: mineR ? 'good' : 'mid', txt: 'Slay ' + md.win + '+: ' + You + ' get' + (mineR ? '' : 's') + ' a trophy. ' + md.lose + ' or less: ' + you + ' ' + pen + '.' };
+  }
+  const fx = def(r.uid || r.c).fx, subj = mineR ? 'you' : P(roller), Subj = mineR ? 'You' : P(roller), s = mineR ? '' : 's';
+  const rivals = S.players.map((_, k) => k).filter((k) => k !== roller);
+  const meIsTarget = !mineR;
+  const yourHand = S.players[ME] && S.players[ME].hand.length;
+  switch (fx.k) {
+    case 'draw': return { tone: mineR ? 'good' : 'mid', txt: 'If it works: ' + Subj + ' draw' + s + ' ' + fx.n + ' cards.' };
+    case 'ap': return { tone: mineR ? 'good' : 'mid', txt: 'If it works: ' + Subj + ' get' + s + ' ' + fx.n + ' more actions.' };
+    case 'dig': case 'revive': return { tone: mineR ? 'good' : 'mid', txt: 'If it works: ' + Subj + ' take' + s + ' a card back from the discard pile.' };
+    case 'stealHand': {
+      const n = fx.n === 1 ? 'a random card' : fx.n + ' random cards';
+      if (mineR) return { tone: 'good', txt: 'If it works: you take ' + n + ' from another player.' };
+      if (yourHand) return { tone: 'bad', txt: 'If it works: ' + P(roller) + ' takes ' + n + ' from a player, maybe YOUR hand.' };
+      return { tone: 'mid', txt: 'If it works: ' + P(roller) + ' takes ' + n + ' from another player.' };
+    }
+    case 'destroy': case 'stealHero': {
+      const verb = fx.k === 'destroy' ? 'destroys' : 'steals';
+      if (mineR) return { tone: 'good', txt: 'If it works: you ' + (fx.k === 'destroy' ? 'destroy' : 'steal') + ' a dragon in another party.' };
+      if (S.players[ME].party.length) return { tone: 'bad', txt: 'If it works: ' + P(roller) + ' ' + verb + ' a dragon in another party, maybe YOURS.' };
+      return { tone: 'mid', txt: 'If it works: ' + P(roller) + ' ' + verb + ' a dragon in another party.' };
+    }
+    case 'othersDiscard': {
+      const n = fx.n === 1 ? 'a random card' : fx.n + ' random cards';
+      if (meIsTarget) return { tone: 'bad', txt: 'If it works: YOU and every other player discard ' + n + '.' };
+      return { tone: 'good', txt: 'If it works: every other player discards ' + n + '.' };
+    }
+  }
+  return { tone: 'mid', txt: 'If it works: ' + fxText(fx) };
 }
 async function drawRoll(tumble, state = '') {
   const r = rollView;
@@ -194,6 +279,7 @@ async function drawRoll(tumble, state = '') {
     for (let i = 0; i < 6; i++) { await wait(90); $('#stage').querySelectorAll('.die').forEach((d) => { const v = 1 + Math.floor(Math.random() * 6); d.querySelectorAll('i').forEach((p, k) => { p.style.visibility = pips[v].includes(k) ? 'visible' : 'hidden'; }); }); }
   }
   stage(rollHtml(r, state));
+  const sp = $('#stage .rspeak'); if (sp) sp.onclick = (e) => { e.stopPropagation(); speak(rollSay(r)); };
   const box = $('#stage .rollbox'); if (box) box.onclick = () => sheet({ ic: 'dice', title: 'Roll', line: 'Two dice plus bonuses and dice cards.', good: 'Reach the number to win the roll.', bad: 'Others can play dice cards to change it.' });
 }
 
@@ -215,7 +301,7 @@ function buildTable() {
 const cardEl = (c, size, cls = '', label = true) => {
   const d = def(c); let nm = '';
   if (label && size !== 'sm') nm = '<i class="nm">' + esc(d.name) + (size === 'hand' ? '<small>' + esc(subLine(d)) + '</small>' : '') + '</i>';
-  return el('<div class="cd ' + size + ' ' + cls + '" style="--art:url(' + artOf(c) + ')">' + nm + '</div>');
+  return el('<div class="cd ' + size + ' ' + cls + '" style="--art:url(' + artOf(c) + ')">' + cornerMarks(d) + nm + '</div>');
 };
 function subLine(d) {
   if (d.type === 'hero') return CLASS_INFO[d.cls].name + ' ' + d.roll + '+';
@@ -239,8 +325,14 @@ function marks() {
 }
 function heroEl(h, p, size, mk) {
   const e = cardEl(h.c, size, (mk.hero[h.c] || '') + (h.used === S.turnNo && S.turn === p ? ' used' : ''));
-  if (h.items?.length) { const g = el('<span class="gear"></span>'); g.style.setProperty('--art2', 'url(' + artOf(h.items[h.items.length - 1]) + ')'); e.append(g); }
-  e.onclick = () => heroCard(h.c); return e;
+  if (h.items?.length) {
+    const gi = h.items[h.items.length - 1];
+    const g = el('<button class="gear" aria-label="Gear: ' + esc(def(gi).name) + '"></button>'); g.style.setProperty('--art2', 'url(' + artOf(gi) + ')');
+    if (h.items.length > 1) g.append(el('<b class="gmore">' + h.items.length + '</b>'));
+    g.onclick = (ev) => { ev.stopPropagation(); if (equip && p === ME && S.need.k === 'main' && S.need.p === ME) { const c = equip; equip = null; commit({ p: ME, t: 'play', c, on: h.c }); return; } gearCard(gi, h.c); };
+    e.append(g);
+  }
+  e.onclick = () => { if (equip && p === ME && S.need.k === 'main' && S.need.p === ME) { const c = equip; equip = null; commit({ p: ME, t: 'play', c, on: h.c }); return; } heroCard(h.c); }; return e;
 }
 function render() {
   if (!S || !$('#app')) return;
@@ -257,29 +349,62 @@ function render() {
     const row = el('<div class="foe ' + (S.turn === k ? 'act' : '') + '"></div>');
     const ld = cardEl(p.leader, 'md', mk.leader[k] || '', false); ld.onclick = () => playerCard(k); row.append(ld);
     const party = el('<div class="party"></div>'); p.party.forEach((h) => party.append(heroEl(h, k, 'sm', mk)));
-    p.slain.forEach((c) => { const s2 = cardEl(c, 'sm', 'slain', false); s2.onclick = () => slainCard(c, k); party.append(s2); });
     row.append(party);
-    const backs = el('<div class="backs"></div>'); for (let i = 0; i < Math.min(p.hand.length, 7); i++) backs.append(el('<div class="cd back"></div>'));
-    backs.onclick = () => playerCard(k); row.append(backs); foes.append(row);
+    const side = el('<div class="fside"></div>');
+    const backs = el('<div class="backs" aria-label="' + esc(p.name) + ' hand: ' + p.hand.length + '"></div>'); for (let i = 0; i < p.hand.length; i++) backs.append(el('<div class="cd back"></div>'));
+    side.append(backs, trophyRack(p, k));
+    backs.onclick = () => playerCard(k); row.append(side); foes.append(row);
   }
   // monsters + piles
   const mons = $('#mid .mons'); mons.innerHTML = '';
   S.monsters.forEach((c, i) => { const e = cardEl(c, 'lg', mk.mon[i] || ''); e.onclick = () => monsterCard(i); mons.append(e); });
   const piles = $('#mid .piles'); piles.innerHTML = '';
-  const dk = el('<div class="cd md back"><i class="nm">Draw</i></div>'); dk.onclick = deckCard; piles.append(dk);
+  const dk = el('<div class="cd md back"><i class="nm">Draw ' + S.deck.length + '</i></div>'); dk.onclick = deckCard; piles.append(dk);
   const top = S.discard[S.discard.length - 1];
-  const ds = top ? cardEl(top, 'md', '', false) : el('<div class="cd md" style="opacity:.35"></div>'); ds.append(el('<i class="nm">Discard</i>')); ds.onclick = discardCard; piles.append(ds);
+  const ds = top ? cardEl(top, 'md', '', false) : el('<div class="cd md empty"></div>'); ds.append(el('<i class="nm">Discard ' + S.discard.length + '</i>')); ds.onclick = discardPileView; piles.append(ds);
   // my party
   const meP = S.players[ME], mine = $('#mine'); mine.classList.toggle('act', myTurn && !S.over);
   const party = mine.querySelector('.party'); party.innerHTML = '';
   const myLd = cardEl(meP.leader, 'md', mk.leader[ME] || 'you'); myLd.onclick = () => playerCard(ME); party.append(myLd);
   meP.party.forEach((h) => party.append(heroEl(h, ME, 'md', mk)));
-  meP.slain.forEach((c) => { const s2 = cardEl(c, 'md', 'slain'); s2.onclick = () => slainCard(c, ME); party.append(s2); });
+  mine.querySelectorAll('.trophies').forEach((t) => t.remove()); mine.append(trophyRack(meP, ME));
   document.querySelectorAll('#foes .party, #mine .party').forEach(squeeze);
   layoutHand(mk); renderBar();
   if (S.roll && n.k === 'mod') { rollView = { ...S.roll, c: S.roll.uid || S.roll.m, mods: S.roll.mods.slice() }; stage(rollHtml(rollView)); }
 }
 // Crowded rows overlap their cards instead of scrolling, so every card (and its ring) stays on screen.
+
+// Trophy rack: 3 slots per player, one per slain monster. Filled = sideways monster card in a gold frame; empty = faint outline.
+function trophyRack(p, k) {
+  const rack = el('<div class="trophies" aria-label="Slain monsters ' + p.slain.length + ' of ' + WIN_SLAIN + '"></div>');
+  for (let i = 0; i < WIN_SLAIN; i++) {
+    const c = p.slain[i];
+    if (!c) { rack.append(el('<div class="tslot empty"></div>')); continue; }
+    const t = el('<button class="tslot full" style="--art:url(' + artOf(c) + ')" aria-label="Slain: ' + esc(def(c).name) + '">' + badge('monster', 'gold') + '</button>');
+    t.onclick = (e) => { e.stopPropagation(); slainCard(c, k); };
+    rack.append(t);
+  }
+  return rack;
+}
+// Discard pile view: every discarded card, newest first. Works any time, also on other players' and computer turns.
+function discardPileView() {
+  closeSheet(); sfx.click();
+  const ov = el('<div class="ov"></div>');
+  const sh = el('<div class="sheet pileview" role="dialog"><h3><span>Discard pile</span><button class="speak" aria-label="Read aloud">' + icon('sound', 22) + '</button></h3>' +
+    '<div class="kind">' + S.discard.length + ' card' + (S.discard.length === 1 ? '' : 's') + ' · newest first</div><div class="pv-grid"></div><div class="acts"><button class="btn">' + icon('x', 20) + 'Close</button></div></div>');
+  const grid = sh.querySelector('.pv-grid');
+  const list = S.discard.slice().reverse();
+  if (!list.length) grid.append(el('<div class="pv-empty">Nothing here yet.</div>'));
+  for (const c of list) {
+    const cell = el('<button class="cl-cell"><div class="cd lg" style="--art:url(' + artOf(c) + ')">' + cornerMarks(def(c)) + '</div><b>' + esc(def(c).name) + '</b></button>');
+    cell.onclick = () => { catalogCard(c); const top = document.querySelector('.ov'); if (top) document.body.insertBefore(ov, top); else document.body.append(ov); };
+    grid.append(cell);
+  }
+  sh.querySelector('.acts .btn').onclick = closeSheet;
+  sh.querySelector('.speak').onclick = () => speak('Discard pile. ' + S.discard.length + ' cards, newest first. ' + list.slice(0, 8).map((c) => def(c).name).join(', '));
+  ov.append(sh); document.body.append(ov);
+  ov.onclick = (e) => { if (e.target === ov) closeSheet(); };
+}
 function squeeze(row) {
   const kids = [...row.children]; kids.forEach((k) => { k.style.marginLeft = ''; });
   if (kids.length < 2 || row.scrollWidth <= row.clientWidth) return;
@@ -290,22 +415,26 @@ function pillText() {
   const n = S.need; if (S.over) return 'Game over';
   if (equip) return 'Pick a dragon for the gear';
   if (n.p !== ME) return n.k === 'main' ? S.players[n.p].name + "'s turn" : 'Waiting for ' + S.players[n.p].name;
-  return { main: 'Your turn', challenge: 'Challenge?', mod: 'Use a dice card?', target: 'Pick a target', discard: 'Discard ' + n.n, sacrifice: 'Lose a dragon' }[n.k] || 'Your turn';
+  return { main: 'Your turn', challenge: 'Challenge?', mod: 'Use a dice card?', free: 'Free roll?', target: 'Pick a target', discard: 'Discard ' + n.n, sacrifice: 'Lose a dragon' }[n.k] || 'Your turn';
 }
 function layoutHand(mk = marks()) {
   const hand = $('#hand'); hand.innerHTML = ''; const cards = S.players[ME].hand; if (!cards.length) return;
   const W = hand.clientWidth || 360, probe = cardEl(cards[0], 'hand'); hand.append(probe); const cw = probe.offsetWidth || 86; probe.remove();
-  const step = cards.length > 1 ? Math.min(cw + 4, (W - cw - 8) / (cards.length - 1)) : 0, total = cw + step * (cards.length - 1), x0 = (W - total) / 2;
+  // Leave room for the fan tilt: a rotated card sticks out past its box by about half its height times sin(angle).
+  const maxRot = ((cards.length - 1) / 2) * (cards.length > 6 ? 2 : 3) * Math.PI / 180, ch = cw * 4 / 3;
+  const inset = 4 + Math.ceil((cw / 2) * (1 - Math.cos(maxRot)) + (ch / 2) * Math.sin(maxRot));
+  const step = cards.length > 1 ? Math.min(cw + 4, (W - cw - 2 * inset) / (cards.length - 1)) : 0, total = cw + step * (cards.length - 1), x0 = (W - total) / 2;
   cards.forEach((c, i) => {
     const r = mk.hand[c] || ''; const e = cardEl(c, 'hand', r);
     const mid = (cards.length - 1) / 2, rot = (i - mid) * (cards.length > 6 ? 2 : 3), lift = Math.abs(i - mid) * 2 + (r === 'ok' ? -12 : 0);
     e.style.left = x0 + i * step + 'px'; e.style.transform = 'translateY(' + lift + 'px) rotate(' + rot + 'deg)'; e.style.zIndex = i;
+    if (S.need.k === 'mod' && S.need.p === ME && def(c).type === 'mod') e.classList.add('pvdice');
     e.onclick = () => handCard(c); hand.append(e);
   });
 }
 function renderBar() {
   const bar = $('#bar'); bar.innerHTML = ''; const n = S.need; if (S.over || n.p !== ME || busy) return;
-  const btn = (label, ic, go, cls = '') => { const b = el('<button class="btn ' + cls + '">' + icon(ic, 20) + esc(label) + '</button>'); b.onclick = () => { sfx.click(); go(); }; bar.append(b); };
+  const btn = (label, ic, go, cls = '') => { const b = el('<button class="btn ' + cls + '">' + icon(ic, 20) + '<span>' + esc(label) + '</span></button>'); b.onclick = () => { sfx.click(); go(); }; bar.append(b); };
   if (equip) return btn('Cancel', 'x', () => { equip = null; render(); });
   if (n.k === 'main') {
     btn('Draw', 'cards', deckCard); btn('New hand', 'shuffle', redrawCard);
@@ -313,6 +442,9 @@ function renderBar() {
   } else if (n.k === 'challenge') {
     btn('Challenge', 'zap', () => commit({ p: ME, t: 'challenge' }), 'primary'); btn('Let it go', 'check', () => commit({ p: ME, t: 'pass' }));
   } else if (n.k === 'mod') btn('Done', 'check', () => commit({ p: ME, t: 'pass' }), 'primary');
+  else if (n.k === 'free') {
+    btn('Roll now (free)', 'dice', () => commit({ p: ME, t: 'roll' }), 'primary'); btn('Skip', 'x', () => commit({ p: ME, t: 'skip' }));
+  }
 }
 
 // ---------- tap cards ----------
@@ -326,33 +458,42 @@ function handCard(c) {
     } else acts.push({ label: 'Play · 1 action', ic: 'check', cls: 'primary', go: () => commit({ p: ME, t: 'play', c }) });
   }
   if (n.p === ME && n.k === 'mod' && d.type === 'mod') {
-    acts.push({ label: '+' + d.plus + ' Add', ic: 'plus', cls: 'primary', go: () => commit({ p: ME, t: 'mod', c, v: d.plus }) });
-    acts.push({ label: '-' + d.minus + ' Take away', ic: 'zoomout', cls: 'danger', go: () => commit({ p: ME, t: 'mod', c, v: -d.minus }) });
+    const pv = (v) => { const x = modPreview(v); return x ? '<small class="pv ' + x.tone + '">' + esc(x.txt) + '</small>' : ''; };
+    acts.push({ label: '+' + d.plus + ' Add', pv: pv(d.plus), ic: 'plus', cls: 'primary', go: () => commit({ p: ME, t: 'mod', c, v: d.plus }) });
+    acts.push({ label: '-' + d.minus + ' Take away', pv: pv(-d.minus), ic: 'zoomout', cls: 'danger', go: () => commit({ p: ME, t: 'mod', c, v: -d.minus }) });
   }
   if (n.p === ME && n.k === 'challenge' && d.type === 'challenge') acts.push({ label: 'Challenge', ic: 'x', cls: 'primary', go: () => commit({ p: ME, t: 'challenge' }) });
   if (n.p === ME && n.k === 'discard') acts.push({ label: 'Discard', ic: 'x', cls: 'danger', go: () => commit({ p: ME, t: 'discard', c }) });
   let kind = { hero: CLASS_INFO[d.cls]?.name + ' dragon', item: 'Gear', magic: 'Magic', mod: 'Dice card', challenge: 'Challenge card' }[d.type];
-    sheet({ art: artOf(c), title: d.name, kind, line: t.line, good: t.good, bad: t.bad, acts });
+    sheet({ art: artOf(c), marksHtml: cornerMarks(d), chips: chipsFor(c), title: d.name, kind, line: t.line, good: t.good, bad: t.bad, acts });
 }
 function heroCard(uid) {
   const f = findSlot(S, uid); if (!f) return; const d = def(uid), t = cardText(d), n = S.need, acts = []; const own = f.pi === ME;
   let line = t.line;
-  if (f.slot.items.length) line += ' Gear: ' + f.slot.items.map((c) => def(c).name).join(', ') + '.';
   const bonus = heroBonus(S, f.pi, f.slot);
   if (own && canRoll(S, ME, uid)) acts.push({ label: 'Roll · 1 action', ic: 'dice', cls: 'primary', go: () => commit({ p: ME, t: 'roll', uid }) });
+  if (own && n.p === ME && n.k === 'free' && n.uid === uid) { acts.push({ label: 'Roll now (free)', ic: 'dice', cls: 'primary', go: () => commit({ p: ME, t: 'roll' }) }); acts.push({ label: 'Skip', ic: 'x', go: () => commit({ p: ME, t: 'skip' }) }); }
   if (own && equip) acts.push({ label: 'Put gear here', ic: 'check', cls: 'primary', go: () => commit({ p: ME, t: 'play', c: equip, on: uid }) });
   if (own && n.p === ME && n.k === 'sacrifice') acts.push({ label: 'Lose this one', ic: 'x', cls: 'danger', go: () => commit({ p: ME, t: 'sacrifice', uid }) });
   if (!own && n.p === ME && n.k === 'target' && targetsFor(S, ME, n.fx).some((x) => x.uid === uid)) acts.push({ label: n.fx.k === 'destroy' ? 'Destroy' : 'Steal', ic: 'zap', cls: 'danger', go: () => commit({ p: ME, t: 'target', to: f.pi, uid }) });
+  const gearHtml = f.slot.items.length ? '<div class="gearlist"><em>Gear on this dragon</em>' + f.slot.items.map((g) => '<button class="gearlink" data-g="' + g + '"><span class="cd sm" style="--art:url(' + artOf(g) + ')">' + cornerMarks(def(g)) + '</span><span>' + esc(def(g).name) + '</span></button>').join('') + '</div>' : null;
   const chance = 'Roll ' + d.roll + '+' + (bonus ? ' (bonus +' + bonus + ')' : '') + ' · chance ' + pct(p2d6(d.roll - bonus)) + '.';
-  sheet({ art: artOf(uid), title: d.name, kind: CLASS_INFO[d.cls].name + ' · ' + (own ? 'your party' : S.players[f.pi].name + "'s party") + (f.slot.used === S.turnNo && S.turn === f.pi ? ' · used this turn' : ''),
-    line, good: own ? fxText2(d) + ' ' + chance : 'Watch out: ' + fxText2(d), bad: own ? t.bad : 'Destroy or steal it to slow ' + S.players[f.pi].name + ' down.', acts });
+  sheet({ art: artOf(uid), marksHtml: cornerMarks(d), chips: chipsFor(uid), title: d.name, kind: CLASS_INFO[d.cls].name + ' · ' + (own ? 'your party' : S.players[f.pi].name + "'s party") + (f.slot.used === S.turnNo && S.turn === f.pi ? ' · used this turn' : ''),
+    line, good: own ? fxText2(d) + ' ' + chance : 'Watch out: ' + fxText2(d), bad: own ? t.bad : 'Destroy or steal it to slow ' + S.players[f.pi].name + ' down.', acts, body: gearHtml });
+  document.querySelectorAll('.gearlink').forEach((b) => { b.onclick = () => gearCard(b.dataset.g, uid); });
+}
+// Tap card for a gear card attached to a dragon, with a link back to that dragon.
+function gearCard(g, host) {
+  const d = def(g), t = cardText(d), f = findSlot(S, host);
+  sheet({ art: artOf(g), marksHtml: cornerMarks(d), chips: chipsFor(g), title: d.name, kind: 'Gear · on ' + def(host).name + (f && f.pi !== ME ? ' (' + S.players[f.pi].name + ')' : ''), line: t.line, good: t.good, bad: t.bad,
+    acts: [{ label: 'See ' + def(host).name, ic: 'back', go: () => heroCard(host) }] });
 }
 const fxText2 = (d) => cardText(d).good.replace(/^Roll \d+\+ to use it: /, '');
 function playerCard(k) {
   const p = S.players[k], ld = def(p.leader), n = S.need, acts = []; const types = classesOf(p);
   if (k !== ME && n.p === ME && n.k === 'target' && targetsFor(S, ME, n.fx).some((x) => x.p === k && !x.uid)) acts.push({ label: 'Take a card', ic: 'hand', cls: 'danger', go: () => commit({ p: ME, t: 'target', to: k }) });
   const prog = p.slain.length + ' of ' + WIN_SLAIN + ' monsters · ' + types.size + ' of ' + CLASSES.length + ' dragon types · ' + p.hand.length + ' cards in hand.';
-  sheet({ art: artOf(p.leader), title: k === ME ? 'You: ' + ld.name : p.name + ': ' + ld.name, kind: 'Party leader · ' + CLASS_INFO[ld.cls].name, line: cardText(ld).line, goal: prog,
+  sheet({ art: artOf(p.leader), marksHtml: cornerMarks(ld), chips: chipsFor(p.leader), title: k === ME ? 'You: ' + ld.name : p.name + ': ' + ld.name, kind: 'Party leader · ' + CLASS_INFO[ld.cls].name, line: cardText(ld).line, goal: prog,
     good: k === ME ? cardText(ld).good : 'Their leader bonus: ' + cardText(ld).good.replace('Your', 'their'), bad: k === ME ? cardText(ld).bad : 'They win if they reach 3 monsters or all 7 types first.', acts });
 }
 function monsterCard(i) {
@@ -360,14 +501,14 @@ function monsterCard(i) {
   const ok = canAttack(meP, c);
   if (myMain() && ok && S.ap >= COST.attack) acts.push({ label: 'Attack · 2 actions', ic: 'sword', cls: 'primary', go: () => commit({ p: ME, t: 'attack', m: i }) });
   const kind = 'Monster · needs ' + needText(d.need) + (ok ? ' · you have it' : ' · you do not have it yet');
-  sheet({ art: artOf(c), title: d.name, kind, line: t.line + (ok ? ' Chance to slay: ' + pct(p2d6(d.win - ab)) + '.' : ''), goal: 'Slay 3 monsters to win.', good: t.good, bad: t.bad, acts });
+  sheet({ art: artOf(c), marksHtml: cornerMarks(d), chips: chipsFor(c), title: d.name, kind, line: t.line + (ok ? ' Chance to slay: ' + pct(p2d6(d.win - ab)) + '.' : ''), goal: 'Slay 3 monsters to win.', good: t.good, bad: t.bad, acts });
 }
-function slainCard(c, k) { const d = def(c); sheet({ art: artOf(c), title: d.name, kind: 'Slain by ' + who(k), line: 'This monster was slain. Its reward stays with ' + (k === ME ? 'you' : S.players[k].name) + '.', good: k === ME ? REWARD_TEXT[d.reward] : '', bad: k === ME ? '' : 'They keep this reward: ' + REWARD_TEXT[d.reward] }); }
+function slainCard(c, k) { const d = def(c); sheet({ art: artOf(c), marksHtml: cornerMarks(d), chips: chipsFor(c), title: d.name, kind: 'Slain by ' + who(k), line: 'This monster was slain. Its reward stays with ' + (k === ME ? 'you' : S.players[k].name) + '.', good: k === ME ? REWARD_TEXT[d.reward] : '', bad: k === ME ? '' : 'They keep this reward: ' + REWARD_TEXT[d.reward] }); }
 function deckCard() { sheet({ art: 'art/back.webp', title: 'Draw pile', kind: S.deck.length + ' cards left', line: 'Take the top card into your hand.', good: 'More cards, more choices.', bad: 'It costs 1 of your 3 actions.', acts: myMain() && S.ap >= COST.draw ? [{ label: 'Draw · 1 action', ic: 'cards', cls: 'primary', go: () => commit({ p: ME, t: 'draw' }) }] : [] }); }
-function discardCard() { const top = S.discard[S.discard.length - 1]; sheet({ art: top ? artOf(top) : null, ic: 'layers', title: 'Discard pile', kind: S.discard.length + ' cards', line: 'Used and lost cards go here.', good: 'Drakes, Coatls and the Egg of Return can bring cards back.', bad: 'Your destroyed dragons end up here.' }); }
+function discardCard() { const top = S.discard[S.discard.length - 1]; sheet({ art: top ? artOf(top) : null, marksHtml: top ? cornerMarks(def(top)) : '', ic: 'layers', title: 'Discard pile', kind: S.discard.length + ' cards', line: 'Used and lost cards go here.', good: 'Drakes, Coatls and the Egg of Return can bring cards back.', bad: 'Your destroyed dragons end up here.' }); }
 function redrawCard() { sheet({ ic: 'shuffle', title: 'New hand', line: 'Throw away your whole hand and draw 5 new cards.', good: 'Fresh cards when your hand is bad.', bad: 'It costs all 3 actions.', acts: myMain() && S.ap >= COST.redraw ? [{ label: 'New hand · 3 actions', ic: 'shuffle', cls: 'primary', go: () => commit({ p: ME, t: 'redraw' }) }] : [] }); }
 function endCard() { sheet({ ic: 'check', title: 'End turn', line: 'Stop now and let the next player go.', good: 'Saves nothing: unused actions are lost.', bad: S.ap ? 'You still have ' + S.ap + ' action' + (S.ap > 1 ? 's' : '') + ' left.' : '', acts: myMain() ? [{ label: 'End turn', ic: 'check', cls: 'primary', go: () => commit({ p: ME, t: 'end' }) }] : [] }); }
-function turnCard() { const n = S.need; sheet({ ic: 'clock', title: pillText(), line: S.turn === ME ? 'You have ' + S.ap + ' action' + (S.ap === 1 ? '' : 's') + ' left this turn.' : S.players[S.turn].name + ' is playing.', good: 'Draw 1 · Play a card 1 · Roll a dragon 1 · Attack 2 · New hand 3.', bad: n.k === 'mod' || n.k === 'challenge' ? 'Others can answer with dice and challenge cards.' : '' }); }
+function turnCard() { const n = S.need; sheet({ ic: 'clock', title: pillText(), line: S.turn === ME ? 'You have ' + S.ap + ' action' + (S.ap === 1 ? '' : 's') + ' left this turn.' : S.players[S.turn].name + ' is playing.', good: 'Draw 1 · Play a card 1 (a dragon gets a free roll) · Roll a dragon 1 · Attack 2 · New hand 3.', bad: n.k === 'mod' || n.k === 'challenge' ? 'Others can answer with dice and challenge cards.' : '' }); }
 function goalCard() {
   const meP = S.players[ME], have = classesOf(meP), missing = CLASSES.filter((c) => !have.has(c)).map((c) => CLASS_INFO[c].name);
   const rivals = S.players.map((p, k) => ({ p, k })).filter((x) => x.k !== ME).sort((a, b) => b.p.slain.length * 3 + classesOf(b.p).size - (a.p.slain.length * 3 + classesOf(a.p).size))[0];
@@ -383,7 +524,8 @@ function menuCard() {
   sheet({ ic: 'menu', title: 'Menu', line: net ? 'Your online game saves by itself. Come back with Continue.' : 'Your game saves after every move.',
     acts: [
       { label: 'Save and exit', ic: 'save', go: () => { saveSolo(); location.reload(); } },
-      { label: 'How to play', ic: 'help', go: rulesCard },
+      { label: 'How to play', ic: 'help', go: () => openHowTo() },
+      { label: 'Card list', ic: 'cards', go: () => openCardList(catalogCard) },
       { label: sfx.muted ? 'Sound on' : 'Sound off', ic: sfx.muted ? 'sound' : 'mute', go: () => { sfx.toggle(); } },
       { label: calm ? 'Motion on' : 'Calm motion', ic: 'eye', go: () => { calm = !calm; localStorage.setItem('dragonSlay:calm', calm ? '1' : '0'); document.body.classList.toggle('reduce', calm); } },
     ] });

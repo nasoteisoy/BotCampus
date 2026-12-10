@@ -19,6 +19,7 @@ function cardValue(s, i, c) { // higher = keep
 export function decide(s, i) {
   const n = s.need, me = s.players[i];
   if (n.k === 'main') return mainMove(s, i);
+  if (n.k === 'free') return { p: i, t: fxUseful(s, i, def(n.uid).fx) ? 'roll' : 'skip' };
   if (n.k === 'challenge') {
     const from = s.stack.from, d = def(s.stack.c);
     let want = 0.3;

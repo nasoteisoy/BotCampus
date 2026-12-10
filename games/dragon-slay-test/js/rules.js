@@ -107,7 +107,7 @@ const FX_TEXT = {
 export const fxText = (f) => FX_TEXT[f.k](f);
 export function cardText(d) {
   switch (d.type) {
-    case 'hero': return { line: 'A ' + CLASS_INFO[d.cls].name + ' dragon. ' + CLASS_INFO[d.cls].body, good: 'Roll ' + d.roll + '+ to use it: ' + fxText(d.fx), bad: 'Others can destroy or steal it.' };
+    case 'hero': return { line: 'A ' + CLASS_INFO[d.cls].name + ' dragon. ' + CLASS_INFO[d.cls].body, good: 'When you play it, you get a free roll. Roll ' + d.roll + '+ to use it: ' + fxText(d.fx), bad: 'Others can destroy or steal it.' };
     case 'leader': return { line: 'Your party leader. It counts as a ' + CLASS_INFO[d.cls].name + '.', good: 'Your ' + CLASS_INFO[d.cls].name + ' dragons get +1 on rolls.', bad: 'It can not fill an "any dragon" spot on a monster.' };
     case 'item': return { line: 'Gear you put on one of your dragons.', good: 'That dragon gets +' + d.plus + ' on its rolls.', bad: 'Lost if that dragon is destroyed.' };
     case 'magic': return { line: 'A one-time spell.', good: fxText(d.fx), bad: 'Can be challenged.' };
@@ -252,6 +252,15 @@ export function apply(state, a) {
         return openMods(s);
       }
       return fail('bad action');
+    case 'free': {
+      const f = findSlot(s, n.uid);
+      if (a.t !== 'skip' && a.t !== 'roll') fail('bad action');
+      if (a.t === 'skip' || !f || f.pi !== a.p) { s.need = null; return after(s); }
+      f.slot.used = s.turnNo;
+      s.roll = { kind: 'hero', p: a.p, uid: n.uid, free: true, d: [die(s), die(s)], bonus: heroBonus(s, a.p, f.slot), mods: [], need: def(n.uid).roll };
+      event(s, { t: 'roll', p: a.p, c: n.uid, d: s.roll.d, bonus: s.roll.bonus, need: s.roll.need, txt: me.name + ' rolls for ' + def(n.uid).name + ' (free)' });
+      return openMods(s);
+    }
     case 'challenge': {
       if (a.t === 'pass') { if (n.q.length) { s.need = { k: 'challenge', p: n.q[0], q: n.q.slice(1) }; return s; } return resolvePlay(s); }
       if (a.t !== 'challenge') fail('bad action');
@@ -300,7 +309,13 @@ function openMods(s) {
 }
 function resolvePlay(s) {
   const { c, from, on } = s.stack; s.stack = null; s.need = null; const d = def(c), p = s.players[from];
-  if (d.type === 'hero') { p.party.push({ c, items: [], used: 0 }); event(s, { t: 'join', p: from, c, txt: d.name + ' joins ' + p.name + "'s party" }); }
+  if (d.type === 'hero') {
+    p.party.push({ c, items: [], used: s.turnNo }); // placed this turn: its free roll is the one roll it gets this turn
+    event(s, { t: 'join', p: from, c, txt: d.name + ' joins ' + p.name + "'s party" });
+    if (winner(s)) { s.need = null; return after(s); } // the new dragon already won the game: no free roll
+    s.need = { k: 'free', p: from, uid: c };
+    return s;
+  }
   else if (d.type === 'item') { const f = findSlot(s, on); if (f && f.pi === from) f.slot.items.push(c); else s.discard.push(c); event(s, { t: 'equip', p: from, c, txt: d.name + ' goes on ' + (f ? def(f.slot.c).name : 'nothing') }); }
   else if (d.type === 'magic') { s.discard.push(c); startFx(s, from, d.fx); }
   return s.need ? s : after(s);

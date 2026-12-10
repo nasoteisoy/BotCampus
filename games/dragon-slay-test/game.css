@@ -18,7 +18,7 @@ body::before { content: ""; position: fixed; inset: 0; background: radial-gradie
 #foes { flex-direction: column; align-items: stretch; gap: 4px; }
 .foe { display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 12px; border: 2px solid transparent; transition: border-color .3s, background .3s; min-height: 58px; }
 .foe.act { border-color: rgba(255, 255, 255, .55); background: rgba(255, 255, 255, .06); }
-.foe .party, #mine .party { display: flex; gap: 3px; overflow: hidden; flex: 1; min-width: 0; padding: 4px 2px; }
+.foe .party, #mine .party { display: flex; gap: 3px; overflow: visible; flex: 1; min-width: 0; padding: 4px 2px; }
 .foe .party::-webkit-scrollbar, #mine .party::-webkit-scrollbar { display: none; }
 .backs { display: flex; padding-right: 4px; }
 .backs .cd { --w: 22px; margin-left: -15px; border-radius: 3px; box-shadow: -1px 0 3px rgba(0,0,0,.6); }
@@ -150,8 +150,7 @@ body::before { content: ""; position: fixed; inset: 0; background: radial-gradie
   :root { --cw: 84px; }
   .cd.lg { --w: 84px; } .cd.hand { --w: 64px; } .cd.md { --w: 48px; } .cd.sm { --w: 30px; }
   .cd.md .nm { font-size: 9px; }
-  /* event popup: right column, over my party, so the monsters stay visible */
-  #stage { left: 6px; right: auto; top: auto; bottom: 6px; width: 150px; justify-content: flex-end; }
+
   #stage > div { background: rgba(6, 12, 16, .82); border-radius: 16px; padding: 6px; }
   #stage > div:has(.rollbox) { background: none; padding: 0; }
   #stage .rollbox { min-width: 0; width: 146px; padding: 6px; gap: 4px; pointer-events: none; }
@@ -186,4 +185,178 @@ body::before { content: ""; position: fixed; inset: 0; background: radial-gradie
   .cd.md { --w: 58px; }
   .cd.hand { --w: 88px; }
   #hand { height: 136px; }
+}
+
+/* Corner symbols: top-left = card kind, top-right = dragon type. Dark round badge, gold rim, on the card itself. */
+.sym { position: absolute; z-index: 2; display: grid; place-items: center; width: 26%; max-width: 24px; aspect-ratio: 1; border-radius: 50%; background: #14100a; box-shadow: 0 0 0 1.5px #d6af5a, 0 1px 3px rgba(0, 0, 0, .7); pointer-events: none; }
+.sym svg { width: 76%; height: 76%; fill: #f3e6c4; display: block; }
+.sym.gold svg { fill: #ffd23f; }
+.sym .hole { fill: #14100a; }
+.sym.k { left: 3%; top: 2.5%; }
+.sym.t { right: 3%; top: 2.5%; }
+.cd.sm .sym, .cd.md .sym { width: 34%; max-width: 18px; box-shadow: 0 0 0 1px #d6af5a, 0 1px 2px rgba(0, 0, 0, .7); }
+.sheet .pic .sym { width: 30px; max-width: 30px; left: 6px; top: 6px; }
+.sheet .pic .sym.t { left: auto; right: 6px; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip2 { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 34px; border-radius: 999px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(214, 175, 90, .5); font-size: 13px; color: #f3e6c4; min-height: 28px; }
+.chip2 .sym { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); width: 24px; max-width: 24px; }
+
+/* Event popup ("<name> plays"): in the open felt above the monsters on the right, never over the monsters. */
+#stage { inset: auto; top: max(54px, calc(env(safe-area-inset-top) + 50px)); right: 4px; bottom: auto; left: 44%; align-items: center; justify-content: flex-start; }
+#stage .cd { --w: 84px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  /* landscape: popup in the open felt above the monsters (middle column), off the rival strip */
+  /* small horizontal strip: card left, "<name> plays" beside it, tucked under the top bar so it stays above the monster row */
+  #stage { left: 158px; right: 236px; top: 46px; bottom: auto; width: auto; align-items: center; justify-content: flex-start; }
+  #stage > div:not(:has(.rollbox)) { flex-direction: row !important; gap: 6px !important; padding: 3px 6px; }
+  #stage .cd { --w: 36px; }
+  #stage .who { order: 2; font-size: 12px; padding: 3px 8px; }
+}
+
+/* Start-screen learning buttons */
+.lk-learn { display: flex; gap: 8px; width: 100%; }
+.lk-learn .btn { flex: 1; min-height: 46px !important; font-size: 15px !important; justify-content: center !important; padding-left: 8px !important; flex-direction: row; gap: 6px; }
+/* Learning screens */
+.learn { position: fixed; inset: 0; z-index: 28; display: flex; flex-direction: column; background: #0a1418 url(art/table.webp) center / cover no-repeat; }
+.learn::before { content: ""; position: absolute; inset: 0; background: rgba(4, 10, 14, .78); }
+.learn > * { position: relative; }
+.learn-top { display: flex; align-items: center; gap: 10px; padding: max(8px, env(safe-area-inset-top)) 10px 8px; }
+.learn-top .btn { min-width: 48px; min-height: 44px; }
+.learn-top h2 { margin: 0; font-size: 24px; color: var(--gold); }
+.learn-body { flex: 1; overflow-y: auto; touch-action: pan-y; padding: 4px 10px max(16px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; -webkit-overflow-scrolling: touch; }
+.lp-sec, .cl-group { border-radius: 16px; background: rgba(12, 22, 28, .92); border: 1.5px solid rgba(214, 175, 90, .45); padding: 10px 12px; }
+.lp-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lp-sec h3, .cl-group h3 { margin: 0 0 6px; font-size: 19px; color: #fff; }
+.cl-group h3 small { font-size: 13px; color: var(--dim); }
+.lp-h .speak { min-width: 42px; min-height: 42px; }
+.lp-pics { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 4px 0 6px; }
+.lp-pics .cd { --w: 64px; }
+.lp-sec p { margin: 4px 0; font-size: 15px; color: #e6ecf5; }
+.lp-sec p.goal { color: var(--gold); } .lp-sec p.good { color: var(--good); } .lp-sec p.bad { color: var(--bad); }
+.lp-dice { display: flex; gap: 6px; } .lp-dice .die { width: 38px; height: 38px; }
+.lp-gems { display: flex; gap: 8px; padding: 8px; } .lp-gems .gem { width: 22px; height: 22px; }
+.lp-types { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.lp-type { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.lp-type .cd { --w: 58px; }
+.lp-type b { font-size: 13px; color: #fff; } .lp-type span { font-size: 11px; color: #cfd8ee; line-height: 1.2; }
+.lg-sub { font-size: 13px; color: var(--gold); font-weight: 800; margin: 6px 0 4px; }
+.lg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.lg-row { position: relative; display: grid; grid-template-columns: 1fr; padding-left: 36px; min-height: 30px; align-content: center; }
+.lg-row .sym { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 28px; max-width: 28px; }
+.lg-row b { font-size: 14px; color: #fff; } .lg-row span { font-size: 12px; color: #cfd8ee; }
+.cl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 8px; }
+.cl-cell { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; padding: 0; }
+.cl-cell .cd { --w: 92px; }
+.cl-cell b { font-size: 13px; color: #fff; } .cl-cell span { font-size: 11px; color: #cfd8ee; line-height: 1.2; }
+@media (min-width: 700px) { .cl-grid { grid-template-columns: repeat(6, 1fr); } .learn-body { max-width: 900px; width: 100%; margin: 0 auto; box-sizing: border-box; } .lp-types { grid-template-columns: repeat(7, 1fr); } }
+
+/* Rival hand backs: a readable fan, one back per card */
+.fside { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+.backs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 0; padding-right: 0; max-width: 96px; }
+.backs .cd { --w: 17px; margin-left: 2px; box-shadow: -1px 0 0 rgba(255, 220, 140, .55), -1px 0 3px rgba(0,0,0,.6); }
+.backs .cd:first-child { margin-left: 0; box-shadow: 0 1px 3px rgba(0,0,0,.6); }
+
+/* Trophy racks: slain monsters, apart from the party */
+.trophies { display: flex; gap: 3px; padding-left: 7px; margin-left: 4px; border-left: 1px dashed rgba(214, 175, 90, .55); align-items: center; flex: none; }
+.tslot { --tw: 34px; width: var(--tw); height: calc(var(--tw) * 1.4); border-radius: 5px; padding: 0; position: relative; flex: none; background: none; }
+.tslot.empty { border: 1.5px dashed rgba(214, 175, 90, .35); background: rgba(214, 175, 90, .04); }
+.tslot.full { width: calc(var(--tw) * 1.4); height: var(--tw); border: 2px solid #ffd23f; box-shadow: 0 0 6px rgba(255, 210, 63, .45); overflow: hidden; background: none; }
+.tslot.full::before { content: ''; position: absolute; inset: 0; background: var(--art) center/cover no-repeat; transform: rotate(-90deg) scale(1.42); filter: saturate(.85) brightness(.9); }
+.tslot .sym { position: absolute; left: 1px; top: 1px; width: 13px; max-width: 13px; z-index: 2; }
+.foe .fside .trophies { border-left: 0; padding-left: 0; margin-left: 0; }
+.foe .fside .tslot { --tw: 22px; }
+.foe .fside .tslot .sym { width: 9px; max-width: 9px; }
+#mine { display: flex; align-items: center; }
+
+/* Discard pile view */
+.pileview { width: min(420px, 94vw); }
+.pv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; overflow-y: auto; max-height: 62vh; width: 100%; padding: 2px; }
+.pileview .cl-cell { display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; color: #f3e6c4; font-size: 11px; padding: 0; }
+.pileview .cl-cell b { font-weight: 700; text-align: center; }
+.pileview .cd.lg { --w: 84px; }
+.pv-empty { grid-column: 1 / -1; text-align: center; opacity: .7; padding: 20px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .pv-grid { grid-template-columns: repeat(5, 1fr); max-height: 56vh; }
+  .pileview .cd.lg { --w: 60px; }
+  .backs { max-width: 70px; }
+  .backs .cd { --w: 14px; margin-left: 1px; }
+}
+
+/* Roll popup: what happens if it works */
+.rollbox { position: relative; }
+.fxline { font-size: 13px; font-weight: 700; line-height: 1.25; text-align: center; padding: 5px 8px; border-radius: 9px; max-width: 300px; background: rgba(255,255,255,.06); color: #e6e9f2; border: 1px solid rgba(255,255,255,.15); }
+.fxline.bad { color: #ffb3b3; background: rgba(220, 40, 40, .18); border-color: rgba(255, 80, 80, .6); }
+.fxline.good { color: #b6f5c0; background: rgba(40, 170, 80, .18); border-color: rgba(80, 220, 120, .6); }
+.rollbox .rspeak { position: absolute; top: -6px; right: -6px; min-width: 34px; min-height: 34px; width: 34px; height: 34px; pointer-events: auto; z-index: 3; }
+#stage .rollbox { pointer-events: auto; }
+.sheet .acts .btn small.pv { display: block; font-size: 11px; font-weight: 700; margin-top: 2px; }
+small.pv.ok { color: #8ff0a4; } small.pv.no { color: #ff9a9a; }
+#hand .cd.pvdice { box-shadow: 0 0 0 3px #ffd23f, 0 0 12px rgba(255, 210, 63, .6); }
+#hand .cd.pvok::after, #hand .cd.pvno::after { content: attr(data-pv); position: absolute; left: 2px; right: 2px; bottom: 2px; font-size: 10px; font-weight: 800; text-align: center; padding: 2px 0; border-radius: 6px; background: rgba(0,0,0,.78); z-index: 4; }
+#hand .cd.pvok::after { color: #8ff0a4; box-shadow: 0 0 0 2px #3fbf62; }
+#hand .cd.pvno::after { color: #ff9a9a; box-shadow: 0 0 0 2px #d64545; }
+.piles .cd.back .nm, .piles .cd[style*="opacity"] .nm { opacity: 1; }
+.piles .cd.empty { border: 1.5px dashed rgba(214,175,90,.4); background: rgba(0,0,0,.15); }
+
+/* Landscape: the roll box becomes one low strip under the top bar, above the monster row */
+@media (orientation: landscape) and (max-height: 500px) {
+  #stage .rollbox { flex-direction: row; flex-wrap: nowrap; width: auto; max-width: 100%; gap: 6px; padding: 4px 30px 4px 6px; }
+  #stage .rollbox .row1 { gap: 4px; }
+  #stage .rollbox .who { font-size: 11px; padding: 2px 6px; max-width: 80px; }
+  #stage .rollbox .card { --w: 30px; }
+  #stage .rollbox .die { width: 26px; height: 26px; }
+  #stage .rollbox .sum { flex-direction: column; font-size: 11px; gap: 0; }
+  #stage .rollbox .fxline { font-size: 10px; padding: 3px 5px; max-width: 150px; }
+  #stage .rollbox .mods { font-size: 10px; }
+  #stage .rollbox .rspeak { top: 50%; right: 2px; transform: translateY(-50%); min-width: 26px; min-height: 26px; width: 26px; height: 26px; }
+}
+
+.piles .cd .nm { opacity: 1; color: #f3e6c4; background: rgba(0,0,0,.7); }
+
+/* Gear on a dragon: small picture, but a hit area of at least ~32px (expands inward over the dragon's lower-right corner) */
+.cd .gear { right: 0; bottom: 0; width: 18px; padding: 0; border: 0; cursor: pointer; z-index: 3; }
+.cd .gear::before { content: ''; position: absolute; right: -3px; bottom: -3px; width: 34px; height: 34px; }
+.cd.sm .gear { width: 15px; }
+.cd .gear .gmore { position: absolute; left: -6px; top: -6px; font-size: 9px; background: #1a2228; color: #f3e6c4; border-radius: 6px; padding: 0 3px; }
+.gearlist { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; }
+.gearlist em { font-style: normal; font-weight: 800; color: #f3e6c4; width: 100%; font-size: 13px; }
+.gearlink { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 4px; border-radius: 10px; border: 1px solid rgba(214,175,90,.6); background: rgba(255,255,255,.05); color: #f3e6c4; font-weight: 700; }
+.gearlink .cd.sm { --w: 32px; }
+
+/* Landscape tap cards: keep the action buttons on screen */
+@media (orientation: landscape) and (max-height: 500px) {
+  .sheet .pic { width: 64px; }
+  .sheet p { font-size: 12px; margin: 0; }
+  .sheet h3 { font-size: 16px; }
+  .sheet .acts .btn { min-height: 44px; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  #stage .rollbox .who { order: 5; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  #stage:has(.rollbox) { left: 202px; right: 282px; }
+  #stage .rollbox { max-width: 360px; gap: 4px; padding: 3px 26px 3px 4px; }
+  #stage .rollbox .fxline { max-width: 124px; font-size: 9.5px; }
+  #stage .rollbox .who { max-width: 64px; font-size: 10px; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  #stage .rollbox .sum { flex-direction: row; white-space: nowrap; gap: 4px; }
+  #stage .rollbox .sum b { font-size: 16px; }
+  #stage .rollbox .who { white-space: nowrap; max-width: none; }
+  #stage .rollbox .fxline { max-width: 170px; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  #stage:has(.rollbox) { left: 206px; right: 240px; top: 44px; }
+  #stage .rollbox { flex-wrap: wrap; max-width: 398px; justify-content: center; row-gap: 3px; }
+  #stage .rollbox .fxline { flex: 1 0 100%; max-width: none; order: 6; font-size: 11px; padding: 2px 6px; }
+  #stage .rollbox .mods { order: 7; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  #stage > div:not(:has(.rollbox)) .cd .nm { display: none; }
+  #stage > div:not(:has(.rollbox)) .cd { --w: 44px; }
 }
