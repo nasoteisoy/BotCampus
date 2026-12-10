@@ -360,3 +360,21 @@ small.pv.ok { color: #8ff0a4; } small.pv.no { color: #ff9a9a; }
   #stage > div:not(:has(.rollbox)) .cd .nm { display: none; }
   #stage > div:not(:has(.rollbox)) .cd { --w: 44px; }
 }
+
+/* r4: card-kind corner symbol colors (same shapes). Each kind: badge background + ring + icon tint, with varied lightness for color-blind players.
+   monster red (danger) · dragon hero purple · leader gold (goal) · gear slate · magic cyan · dice orange · challenge pink */
+.sym[data-sym="monster"] { background: #c62828; box-shadow: 0 0 0 1.5px #ffb3b3, 0 1px 3px rgba(0,0,0,.7); --hole: #c62828; }
+.sym[data-sym="monster"] svg { fill: #ffffff; }
+.sym[data-sym="hero"] { background: #5b2a9e; box-shadow: 0 0 0 1.5px #d3b3ff, 0 1px 3px rgba(0,0,0,.7); --hole: #5b2a9e; }
+.sym[data-sym="hero"] svg { fill: #f3e8ff; }
+.sym[data-sym="leader"] { background: #f2c230; box-shadow: 0 0 0 1.5px #fff1b0, 0 1px 3px rgba(0,0,0,.7); --hole: #f2c230; }
+.sym[data-sym="leader"] svg { fill: #2a1d00; }
+.sym[data-sym="item"] { background: #cfd6de; box-shadow: 0 0 0 1.5px #ffffff, 0 1px 3px rgba(0,0,0,.7); --hole: #cfd6de; }
+.sym[data-sym="item"] svg { fill: #1b2430; }
+.sym[data-sym="magic"] { background: #1fb6d6; box-shadow: 0 0 0 1.5px #bdf0fb, 0 1px 3px rgba(0,0,0,.7); --hole: #1fb6d6; }
+.sym[data-sym="magic"] svg { fill: #052a33; }
+.sym[data-sym="mod"] { background: #f28c1e; box-shadow: 0 0 0 1.5px #ffd7a3, 0 1px 3px rgba(0,0,0,.7); --hole: #f28c1e; }
+.sym[data-sym="mod"] svg { fill: #2a1400; }
+.sym[data-sym="challenge"] { background: #f06aa8; box-shadow: 0 0 0 1.5px #ffd0e6, 0 1px 3px rgba(0,0,0,.7); --hole: #f06aa8; }
+.sym[data-sym="challenge"] svg { fill: #2e0620; }
+.sym .hole { fill: var(--hole, #14100a); }
