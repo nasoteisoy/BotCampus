@@ -21,7 +21,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, calm ? ms * 0.5 : ms));
 const artOf = (c) => 'art/' + def(c).art + '.webp';
 const pct = (x) => Math.round(x * 100) + '%';
 
-let S = null;          // current game state (see rules.js)
+let S = null;          // the game state shown on the board (lags behind L while animations play)
+let L = null;          // newest logic state
+let batches = [], pumping = false, holdRender = false, curEv = null, skipEv = false;
 let ME = 0;            // my player index
 let net = null;        // online: { room, id, name, seat, isHost }
 let lb = null;         // lobby kit
@@ -107,7 +109,7 @@ async function boot() {
   if (res.bot) {
     if (res.resume) S = res.resume;
     else { const n = await pickRivals(); S = newGame([{ name: 'You' }, ...BOT_NAMES.slice(0, n).map((name) => ({ name, bot: true }))]); }
-    ME = 0; seenEv = S.evId; buildTable(); render(); saveSolo(); schedule();
+    L = S; ME = 0; seenEv = S.evId; buildTable(); render(); saveSolo(); schedule();
   } else startOnline(res);
 }
 function pickRivals() {
@@ -117,7 +119,7 @@ function pickRivals() {
     document.body.append(scr);
   });
 }
-function saveSolo() { if (!net && S) { if (S.over) lb.clearSolo(); else lb.saveSolo(S, { turn: Math.ceil(S.turnNo / S.players.length) }); } }
+function saveSolo() { const sv = L || S; if (!net && sv) { if (sv.over) lb.clearSolo(); else lb.saveSolo(sv, { turn: Math.ceil(sv.turnNo / sv.players.length) }); } }
 
 // ---------- online ----------
 let waitEl = null;
@@ -147,24 +149,41 @@ async function onRoom(m) {
   let ns; try { ns = JSON.parse(m.st.j); } catch (e) { return; }
   if (S && ns.v <= S.v) return;
   if (waitEl) { waitEl.remove(); waitEl = null; }
-  if (!S) { ME = Math.max(0, ns.players.findIndex((p) => p.seat === net.seat)); S = ns; seenEv = ns.evId; render(); schedule(); return; }
-  if (busy) pendingState = ns; else show(ns);
+  if (!S) { ME = Math.max(0, ns.players.findIndex((p) => p.seat === net.seat)); S = ns; L = ns; seenEv = ns.evId; render(); schedule(); return; }
+  enqueue(ns);
 }
 
 // ---------- the game loop ----------
+// r6: logic state (L) is always the newest; the board (S) is what is drawn and catches up after each animated batch.
+// Animations are client-side only: incoming online states are never blocked, they are queued and played in order.
 function commit(a) {
-  if (busy || !S || S.over) return;
-  let ns; try { ns = apply(S, a); } catch (e) { toast(e.message); return; }
-  ns.v = (S.v || 0) + 1;
+  if (busy || !L || L.over) return;
+  let ns; try { ns = apply(L, a); } catch (e) { toast(e.message); return; }
+  ns.v = (L.v || 0) + 1;
   if (net) net.room.put('st', { v: ns.v, j: JSON.stringify(ns) }).catch(() => toast('No connection. Try again.'));
-  equip = null; show(ns);
+  equip = null; enqueue(ns);
 }
-async function show(ns) {
-  busy = true; closeSheet(); clearTimeout(botTimer);
-  const evs = ns.ev.filter((e) => e.id > seenEv); seenEv = ns.evId; S = ns;
-  for (const e of evs) await animate(e);
-  busy = false; render(); saveSolo();
-  if (pendingState && pendingState.v > S.v) { const p = pendingState; pendingState = null; return show(p); }
+function enqueue(ns) {
+  const evs = (ns.ev || []).filter((e) => e.id > seenEv); seenEv = Math.max(seenEv, ns.evId || 0);
+  L = ns;
+  batches.push({ ns, evs });
+  pump();
+}
+async function pump() {
+  if (pumping) return;
+  pumping = true; busy = true; holdRender = true; clearTimeout(botTimer);
+  try {
+    while (batches.length) {
+      const b = batches.shift();
+      closeSheet();
+      for (const e of b.evs) { curEv = e; await animate(e); skipEv = false; }
+      curEv = null;
+      S = b.ns; holdRender = false; render(); holdRender = batches.length > 0;
+    }
+  } catch (err) { console.error(err); }
+  S = L; holdRender = false;
+  busy = false; pumping = false; clearFx();
+  render(); saveSolo();
   schedule();
 }
 function schedule() {
@@ -172,44 +191,331 @@ function schedule() {
   if (!S) return;
   if (S.over) { endScreen(); return; }
   const n = S.need;
-  if (!net && S.players[n.p].bot) { botTimer = setTimeout(() => commit(decide(S, n.p)), calm ? 350 : 700); return; }
+  if (!net && S.players[n.p].bot) { botTimer = setTimeout(() => commit(decide(L || S, n.p)), speed === 'instant' ? 150 : 250); return; }
   if (net && n.p !== ME && S.turn === ME && (n.k === 'challenge' || n.k === 'mod')) {
     const v = S.v; botTimer = setTimeout(() => { if (S.v === v) commit({ p: n.p, t: 'pass' }); }, AUTO_PASS_MS);
   }
 }
 const who = (p) => (p === ME ? 'You' : S.players[p].name);
 
-// ---------- event animations (readable turns with short pauses) ----------
 function stage(html, cls = '') { const st = $('#stage'); st.innerHTML = ''; if (html) st.append(el('<div class="' + cls + '" style="display:flex;flex-direction:column;align-items:center;gap:10px">' + html + '</div>')); return st.firstElementChild; }
 const bigCard = (c, extra = '') => '<div class="cd lg fly-in ' + extra + '" style="--art:url(' + artOf(c) + ')">' + cornerMarks(def(c)) + '<i class="nm">' + esc(def(c).name) + '</i></div>';
 const caption = (p, t) => '<div class="who ' + (p === ME ? 'mine' : '') + '">' + esc(t) + '</div>';
+// ---------- r6: pacing + showmanship (client-side only) ----------
+let speed = ['normal', 'fast', 'instant'].includes(localStorage.getItem('dragonSlay:speed')) ? localStorage.getItem('dragonSlay:speed') : 'normal';
+const speedK = () => (speed === 'instant' ? 0 : speed === 'fast' ? 0.45 : 1);
+const motionOff = () => calm || speed === 'instant';
+let waiters = [];
+// Skippable wait: a tap (fast-forward) or Instant speed resolves it at once.
+function W(ms) {
+  const t = ms * speedK();
+  if (t <= 0 || skipEv) return Promise.resolve();
+  return new Promise((res) => { const id = setTimeout(() => { waiters = waiters.filter((w) => w.id !== id); res(); }, t); waiters.push({ id, res }); });
+}
+function anim(node, frames, ms, opts = {}) {
+  const t = ms * speedK();
+  if (!node || t <= 0 || skipEv || !node.animate) return Promise.resolve();
+  const a = node.animate(frames, { duration: t, easing: opts.easing || 'cubic-bezier(.25,.8,.3,1)', fill: opts.fill || 'forwards' });
+  running.push(a);
+  return a.finished.catch(() => {});
+}
+let running = [];
+function fastForward() {
+  skipEv = true;
+  running.forEach((a) => { try { a.finish(); } catch (e) { /* already done */ } }); running = [];
+  const ws = waiters; waiters = []; ws.forEach((w) => { clearTimeout(w.id); w.res(); });
+}
+document.addEventListener('click', (e) => {
+  if (!busy || speed === 'instant') return;
+  if (e.target.closest && e.target.closest('.sheet, .screen, #bMenu')) return;
+  e.preventDefault(); e.stopPropagation(); fastForward();
+}, true);
+
+const fxRoot = () => { let f = $('#fx'); if (!f) { f = el('<div id="fx"></div>'); document.body.append(f); } return f; };
+function clearFx() { const f = $('#fx'); if (f) [...f.children].forEach((c) => { if (!(held && c === held.node)) c.remove(); }); document.querySelectorAll('.spot').forEach((n) => n.classList.remove('spot')); running = []; }
+const rectOf = (n) => (n ? n.getBoundingClientRect() : null);
+const centerOf = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+function playerRow(p) { return p === ME ? $('#mine') : document.querySelector('#foes .foe[data-player="' + p + '"]'); }
+function handSpot(p) {
+  if (p === ME) { const c = document.querySelector('#hand .cd'); return rectOf(c) || rectOf($('#hand')); }
+  return rectOf(document.querySelector('#foes .backs[data-player="' + p + '"]')) || rectOf(playerRow(p));
+}
+function partySpot(p) { const row = playerRow(p); return rectOf(row && (row.querySelector('.party') || row)); }
+function cardSpot(uid) { return rectOf(document.querySelector('#app [data-uid="' + CSS.escape(uid) + '"]')); }
+function stageCenter() {
+  const m = rectOf($('#mid')) || { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
+  return centerOf(m);
+}
+function bigW() { return innerWidth > 700 && innerHeight < 500 ? 120 : Math.min(190, innerWidth * 0.46); }
+// A card clone used for flights: art, name, kind + type corner badges.
+function flyCard(c, w) {
+  const d = def(c);
+  const n = el('<div class="cd lg flyc" style="--art:url(' + artOf(c) + ')"><i class="nm">' + esc(d.name) + '</i></div>');
+  n.insertAdjacentHTML('afterbegin', cornerMarks(d));
+  n.style.width = w + 'px'; n.style.height = (w * 4 / 3) + 'px';
+  fxRoot().append(n); return n;
+}
+function place(n, cx, cy, s = 1, rot = 0) { n.style.left = cx + 'px'; n.style.top = cy + 'px'; n.style.transform = 'translate(-50%,-50%) scale(' + s + ') rotate(' + rot + 'deg)'; }
+const tf = (dx, dy, s = 1, rot = 0) => 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px)) scale(' + s + ') rotate(' + rot + 'deg)';
+
+// Spotlight the acting player: glow on their row + a name banner.
+let spotP = null;
+async function spotlight(p, verb) {
+  if (p === undefined || p === null || p < 0) return;
+  if (spotP !== p || verb) {
+    document.querySelectorAll('.spot').forEach((n) => n.classList.remove('spot'));
+    const row = playerRow(p); if (row) row.classList.add('spot');
+    const fx = fxRoot(); fx.querySelectorAll('.banner').forEach((b) => b.remove());
+    const b = el('<div class="banner ' + (p === ME ? 'mine' : '') + '"><span>' + esc(bannerText(p, verb)) + '</span></div>');
+    fx.append(b);
+    sfx.whoosh && sfx.whoosh();
+    await anim(b, [{ opacity: 0, transform: 'translate(-50%,-14px) scale(.9)' }, { opacity: 1, transform: 'translate(-50%,0) scale(1)' }], 220, { easing: 'cubic-bezier(.2,1.4,.4,1)' });
+    await W(spotP === p ? 250 : 500);
+  }
+  spotP = p;
+}
+function clearBanner() { const f = $('#fx'); if (f) f.querySelectorAll('.banner').forEach((b) => b.remove()); document.querySelectorAll('.spot').forEach((n) => n.classList.remove('spot')); spotP = null; }
+
+function burst(cx, cy, color = '#f2c230', n = 14, dist = 70) {
+  if (motionOff()) return;
+  const fx = fxRoot();
+  for (let i = 0; i < n; i++) {
+    const s = el('<i class="spark" style="background:' + color + '"></i>'); s.style.left = cx + 'px'; s.style.top = cy + 'px'; fx.append(s);
+    const a = (Math.PI * 2 * i) / n + Math.random() * 0.4, d = dist * (0.6 + Math.random() * 0.6);
+    anim(s, [{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: 'translate(calc(-50% + ' + Math.cos(a) * d + 'px), calc(-50% + ' + Math.sin(a) * d + 'px)) scale(.2)', opacity: 0 }], 650 + Math.random() * 250, { easing: 'cubic-bezier(.1,.7,.3,1)' }).then(() => s.remove());
+  }
+}
+function trail(from, to, color = '#f2c230') {
+  if (motionOff()) return;
+  const fx = fxRoot(); const steps = 7;
+  for (let i = 1; i <= steps; i++) {
+    const k = i / (steps + 1); const x = from.x + (to.x - from.x) * k, y = from.y + (to.y - from.y) * k - Math.sin(k * Math.PI) * 40;
+    const s = el('<i class="spark trail" style="background:' + color + '"></i>'); s.style.left = x + 'px'; s.style.top = y + 'px'; fx.append(s);
+    anim(s, [{ opacity: 0, transform: 'translate(-50%,-50%) scale(.4)' }, { opacity: .9, transform: 'translate(-50%,-50%) scale(1)', offset: .3 }, { opacity: 0, transform: 'translate(-50%,-50%) scale(.3)' }], 700, {}).then(() => s.remove());
+  }
+}
+function clearStamps() { document.querySelectorAll('#fx .stamp').forEach((s) => s.remove()); }
+function stamp(text, tone, cx, cy) {
+  const s = el('<div class="stamp ' + tone + '">' + esc(text) + '</div>'); fxRoot().append(s); s.style.left = cx + 'px'; s.style.top = cy + 'px';
+  anim(s, [{ opacity: 0, transform: 'translate(-50%,-50%) scale(1.6) rotate(-14deg)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(.92) rotate(-8deg)', offset: .6 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1) rotate(-8deg)' }], 320, { easing: 'ease-out' });
+  return s;
+}
+
+// Card played: fly from the player's hand to the center at large size, hold, then (later, on join/equip/effect) fly on.
+let held = null; // { c, node }
+async function playShow(e) {
+  const src = handSpot(e.p), ctr = stageCenter(), w = bigW();
+  const from = src ? centerOf(src) : { x: ctr.x, y: innerHeight + 80 };
+  const n = flyCard(e.c, w);
+  place(n, from.x, from.y, src ? Math.max(0.3, src.width / w) : 0.4, e.p === ME ? 0 : -10);
+  sfx.card();
+  const dx = ctr.x - from.x, dy = ctr.y - from.y, s0 = src ? Math.max(0.3, src.width / w) : 0.4;
+  await anim(n, [{ transform: n.style.transform }, { transform: tf(dx * .7, dy * .7, 1.06, 0), offset: .7 }, { transform: tf(dx, dy, 1, 0) }], 480, { easing: 'cubic-bezier(.2,.9,.3,1.1)' });
+  n.getAnimations().forEach((a) => a.cancel());
+  place(n, ctr.x, ctr.y, 1, 0);
+  held = { c: e.c, node: n };
+  await W(800);
+}
+async function heldTo(destRect, opts = {}) {
+  if (!held) return;
+  const n = held.node, c0 = centerOf(n.getBoundingClientRect()); const to = destRect ? centerOf(destRect) : { x: c0.x, y: c0.y + 200 };
+  const s = destRect ? Math.max(0.25, destRect.width / bigW()) : 0.3;
+  trail(c0, to, opts.color || '#f2c230');
+  sfx.card();
+  await anim(n, [{ transform: tf(0, 0, 1, 0) }, { transform: tf(to.x - c0.x, to.y - c0.y, s, opts.rot || 0), opacity: opts.fade === false ? 1 : 0.2 }], 520, { easing: 'cubic-bezier(.4,0,.3,1)' });
+  n.remove(); held = null;
+}
+function dropHeld() { if (held) { held.node.remove(); held = null; } }
+
+// Dice: tumble ~0.8 s, settle, show modifiers, stamp SUCCESS / FAIL.
+function rollLine(r) {
+  const dice = r.d[0] + r.d[1]; const parts = [String(dice)];
+  if (r.bonus) parts.push((r.bonus > 0 ? '+' : '') + r.bonus);
+  (r.mods || []).forEach((m) => parts.push((m.v > 0 ? '+' : '') + m.v));
+  const total = dice + (r.bonus || 0) + (r.mods || []).reduce((a, m) => a + m.v, 0);
+  return parts.length > 1 ? parts.join(' ') + ' = ' + total : 'Total ' + total;
+}
+async function tumbleDice(ms = 800, root = null) {
+  const dice = [...(root || $('#stage')).querySelectorAll('.die')];
+  const t = ms * speedK(); if (t <= 0 || skipEv || motionOff()) return;
+  const end = performance.now() + t;
+  while (performance.now() < end && !skipEv) {
+    dice.forEach((d) => { const v = 1 + Math.floor(Math.random() * 6); d.querySelectorAll('i').forEach((p, k) => { p.style.visibility = pips[v].includes(k) ? 'visible' : 'hidden'; }); });
+    sfx.tick && sfx.tick();
+    await W(80);
+  }
+}
+async function rollShow(e) {
+  rollView = { kind: e.c.startsWith('m_') ? 'attack' : 'hero', p: e.p, c: e.c, d: e.d, bonus: e.bonus, need: e.need, mods: [], uid: e.c };
+  sfx.dice();
+  stage(rollHtml(rollView).replace(/die land/g, 'die tumble'));
+  const box = $('#stage .rollbox'); if (box && !motionOff()) anim(box, [{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'scale(1)' }], 220);
+  await tumbleDice(800);
+  stage(rollHtml(rollView));
+  const sum = $('#stage .rollbox .sum'); if (sum) sum.insertAdjacentHTML('afterbegin', '<span class="calc">' + esc(rollLine(rollView)) + '</span>');
+  const hasParts = /[+\-]/.test(rollLine(rollView).split('=')[0]);
+  sum.querySelectorAll(':scope > span').forEach((x) => { if (/^Total/.test(x.textContent) || (hasParts && /^Bonus/.test(x.textContent))) x.style.display = 'none'; });
+  hookRoll();
+  await W(500);
+}
+function hookRoll() { const sp = $('#stage .rspeak'); if (sp) sp.onclick = (ev) => { ev.stopPropagation(); speak(rollSay(rollView)); }; }
+async function modShow(e) {
+  if (!rollView) return;
+  rollView.mods.push({ p: e.p, v: e.v });
+  stage(rollHtml(rollView));
+  const sum = $('#stage .rollbox .sum'); if (sum) sum.insertAdjacentHTML('afterbegin', '<span class="calc pop">' + esc(rollLine(rollView)) + '</span>');
+  const hasParts = /[+\-]/.test(rollLine(rollView).split('=')[0]);
+  sum.querySelectorAll(':scope > span').forEach((x) => { if (/^Total/.test(x.textContent) || (hasParts && /^Bonus/.test(x.textContent))) x.style.display = 'none'; });
+  hookRoll(); sfx.click();
+  await W(700);
+}
+async function resultShow(e) {
+  if (rollView) {
+    rollView.total = e.total; stage(rollHtml(rollView, e.ok ? 'win' : 'miss'));
+    const sum = $('#stage .rollbox .sum'); if (sum) sum.insertAdjacentHTML('afterbegin', '<span class="calc">' + esc(rollLine(rollView)) + '</span>');
+  const hasParts = /[+\-]/.test(rollLine(rollView).split('=')[0]);
+  sum.querySelectorAll(':scope > span').forEach((x) => { if (/^Total/.test(x.textContent) || (hasParts && /^Bonus/.test(x.textContent))) x.style.display = 'none'; });
+    hookRoll();
+  }
+  const box = rectOf($('#stage .rollbox')); const c = box ? { x: box.left + box.width / 2, y: box.top + box.height * 0.5 } : stageCenter();
+  const mons = rectOf($('#mid .mons'));
+  if (mons && mons.height > 20) c.y = mons.top + mons.height * 0.5;
+  if (innerWidth > innerHeight && box) { c.x = box.left + box.width / 2; c.y = box.top + box.height / 2; }
+  if (e.t === 'slay') {
+    stamp('SLAIN!', 'gold', c.x, c.y); sfx.good();
+    await W(700);
+    stage(''); rollView = null; clearStamps();
+    await slayShow(e);
+    return;
+  }
+  if (e.ok) { stamp('SUCCESS', 'good', c.x, c.y); sfx.good(); burst(c.x, c.y, '#5cf08a', 12, 60); }
+  else { stamp(e.t === 'hurt' ? 'FAIL' : 'FAIL', 'bad', c.x, c.y); sfx.bad(); if (e.t === 'hurt') { flash('#ff3b3b', true); hitStop(90); } }
+  await W(e.t === 'hurt' ? 1000 : 900);
+  stage(''); rollView = null; clearStamps();
+}
+function hitStop(ms) {
+  if (motionOff()) return;
+  document.body.classList.add('hitstop'); setTimeout(() => document.body.classList.remove('hitstop'), ms);
+}
+async function slayShow(e) {
+  const mon = document.querySelector('#mid .mons [data-uid="' + CSS.escape(e.c) + '"]');
+  const mr = rectOf(mon);
+  if (mon && !motionOff()) { mon.classList.add('monshake'); }
+  hitStop(110); flash('#ff3b3b', true); sfx.slay();
+  await W(450);
+  const rack = document.querySelector('.trophies[data-player="' + e.p + '"]');
+  const slot = rack && (rack.querySelector('.tslot.empty') || rack.querySelector('.tslot:last-child'));
+  if (mr) {
+    const n = flyCard(e.c, mr.width); const c0 = centerOf(mr); place(n, c0.x, c0.y, 1, 0);
+    if (mon) mon.style.visibility = 'hidden';
+    const to = slot ? centerOf(rectOf(slot)) : partySpot(e.p) ? centerOf(partySpot(e.p)) : c0;
+    burst(c0.x, c0.y, '#f2c230', 16, 80);
+    await anim(n, [{ transform: tf(0, 0, 1, 0) }, { transform: tf((to.x - c0.x) * .5, (to.y - c0.y) * .5 - 50, 1.15, 10), offset: .5 }, { transform: tf(to.x - c0.x, to.y - c0.y, Math.max(.2, (slot ? rectOf(slot).width : 30) / mr.width), 0) }], 650, { easing: 'cubic-bezier(.3,.6,.3,1)' });
+    burst(to.x, to.y, '#f2c230', 18, 60);
+    n.remove();
+  }
+  await W(350);
+}
+// Steal / destroy / lose a dragon / discard: card moves with a trail, destroyed cards crumble or burn.
+async function moveShow(e) {
+  const from = cardSpot(e.c);
+  if (!from) { await captionShow(e); return; }
+  const c0 = centerOf(from); const n = flyCard(e.c, from.width); place(n, c0.x, c0.y, 1, 0);
+  const src = document.querySelector('#app [data-uid="' + CSS.escape(e.c) + '"]'); if (src) src.style.visibility = 'hidden';
+  if (e.t === 'destroy') {
+    sfx.burn && sfx.burn(); flash('#ff3b3b', false);
+    n.classList.add('burn');
+    await anim(n, [{ transform: tf(0, 0, 1, 0), filter: 'brightness(1)' }, { transform: tf(0, -6, 1.05, -3), filter: 'brightness(1.6) sepia(1) hue-rotate(-30deg)', offset: .35 }, { transform: tf(0, 30, .7, 6), filter: 'brightness(.2) sepia(1)', opacity: 0 }], 900);
+    n.remove(); await W(200); return;
+  }
+  let dest = null, color = '#f2c230';
+  if (e.t === 'steal') dest = partySpot(e.p);
+  else if (e.t === 'stealHand') dest = handSpot(e.p);
+  else if (e.t === 'dig') dest = handSpot(e.p);
+  else dest = rectOf($('#discardPile'));
+  const to = dest ? centerOf(dest) : { x: c0.x, y: c0.y - 120 };
+  trail(c0, to, color); sfx.card();
+  await anim(n, [{ transform: tf(0, 0, 1, 0) }, { transform: tf((to.x - c0.x) * .5, (to.y - c0.y) * .5 - 40, 1.25, -6), offset: .5 }, { transform: tf(to.x - c0.x, to.y - c0.y, dest ? Math.max(.3, dest.width / from.width) : .5, 0), opacity: .3 }], 800, { easing: 'cubic-bezier(.3,.6,.3,1)' });
+  n.remove(); await W(150);
+}
+async function captionShow(e) {
+  if (!e.txt) return;
+  const b = el('<div class="banner small ' + (e.p === ME ? 'mine' : '') + '"><span>' + esc(e.txt) + '</span></div>'); fxRoot().append(b);
+  await anim(b, [{ opacity: 0, transform: 'translate(-50%,10px)' }, { opacity: 1, transform: 'translate(-50%,0)' }], 200);
+  await W(700); b.remove();
+}
+async function arcShow(e) {
+  // draws / discards: quick arcs
+  const deck = rectOf($('#deckPile')), disc = rectOf($('#discardPile'));
+  let from, to, face = null;
+  if (e.t === 'draw' || e.t === 'dig') { from = e.t === 'dig' ? disc : deck; to = handSpot(e.p); }
+  else { from = handSpot(e.p); to = disc; face = e.c || null; }
+  if (!from || !to) { await captionShow(e); return; }
+  const a = centerOf(from), b = centerOf(to);
+  const n = face ? flyCard(face, 60) : el('<div class="cd md back flyc"></div>'); if (!face) fxRoot().append(n);
+  n.style.width = '54px'; n.style.height = '72px'; place(n, a.x, a.y, 1, 0);
+  sfx.card();
+  await anim(n, [{ transform: tf(0, 0, 1, 0) }, { transform: tf((b.x - a.x) * .5, (b.y - a.y) * .5 - 60, 1.1, 12), offset: .5 }, { transform: tf(b.x - a.x, b.y - a.y, .8, 0), opacity: .4 }], 520);
+  n.remove();
+}
+async function challengeShow(e) {
+  const fx = fxRoot();
+  const box = el('<div class="clash"><div class="side a"><b>' + esc(who(e.p)) + '</b><div class="dice">' + dieHtml(1, 'tumble') + dieHtml(1, 'tumble') + '</div><strong class="tot">?</strong><em>Challenge</em></div>' +
+    '<div class="vs">VS</div><div class="side b"><b>' + esc(who(e.vs)) + '</b><div class="dice">' + dieHtml(1, 'tumble') + dieHtml(1, 'tumble') + '</div><strong class="tot">?</strong><em>' + esc(def(e.c).name) + '</em></div></div>');
+  fx.append(box);
+  sfx.clash && sfx.clash();
+  await anim(box, [{ opacity: 0, transform: 'translate(-50%,-50%) scale(.6)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)' }], 240, { easing: 'cubic-bezier(.2,1.4,.4,1)' });
+  await tumbleDice(800, box);
+  const [sa, sb] = box.querySelectorAll('.side');
+  const setDice = (side, total) => { const v = Math.max(2, Math.min(12, total)); const d1 = Math.max(1, Math.min(6, Math.round(v / 2))), d2 = v - d1; const ds = side.querySelectorAll('.die'); [d1, d2].forEach((v2, i) => { ds[i].classList.remove('tumble'); ds[i].querySelectorAll('i').forEach((p, k) => { p.style.visibility = pips[v2].includes(k) ? 'visible' : 'hidden'; }); }); side.querySelector('.tot').textContent = total; };
+  setDice(sa, e.a); setDice(sb, e.b);
+  const winA = e.won;
+  sa.classList.add(winA ? 'winner' : 'loser'); sb.classList.add(winA ? 'loser' : 'winner');
+  const txt = e.won ? 'Card stopped!' : 'Card still works';
+  const st = el('<div class="clashres ' + (e.won ? 'stop' : 'go') + '">' + txt + '</div>'); box.append(st);
+  if (e.won) sfx.bad(); else sfx.good();
+  await W(1200);
+  box.remove();
+}
+async function winShow(e) {
+  const fx = fxRoot(); clearStamps();
+  const you = e.p === ME; const name = you ? 'You win!' : S.players[e.p].name + ' wins!';
+  const b = el('<div class="celebrate"><div class="ctitle">' + esc(name) + '</div></div>'); fx.append(b);
+  sfx.win();
+  const c = centerOf(b.getBoundingClientRect());
+  for (let k = 0; k < 4; k++) { burst(innerWidth * (0.2 + 0.2 * k), innerHeight * (0.3 + (k % 2) * 0.2), k % 2 ? '#f2c230' : '#5cf08a', 18, 120); await W(180); }
+  await anim(b, [{ opacity: 0, transform: 'translate(-50%,-50%) scale(.4)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.1)', offset: .7 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)' }], 500, { easing: 'cubic-bezier(.2,1.4,.4,1)' });
+  await W(1600);
+  b.remove();
+}
+
+
+// Banner text for the acting player.
+function bannerText(p, verb) {
+  const mine = p === ME, name = mine ? 'You' : S.players[p].name;
+  if (verb === 'turn') return mine ? 'Your turn' : name + "'s turn";
+  const v = { play: ['play', 'plays'], roll: ['roll', 'rolls'], challenge: ['challenge', 'challenges'], mod: ['play a dice card', 'plays a dice card'], draw: ['draw', 'draws'], discard: ['discard', 'discards'] }[verb];
+  if (!v) return name;
+  return name + ' ' + v[mine ? 0 : 1] + '\u2026';
+}
 async function animate(e) {
-  const mine = e.p === ME, slow = mine ? 0.6 : 1;
+  if (speed === 'instant') { stage(''); if (held && e.t !== 'play' && e.t !== 'challenge') dropHeld(); return; }
+  const verb = { play: 'play', roll: 'roll', challenge: 'challenge', mod: 'mod', draw: 'draw', discard: 'discard' }[e.t];
+  if (verb) await spotlight(e.p, verb);
   switch (e.t) {
-    case 'turn': render(); if (mine) sfx.turn(); await wait(350); break;
-    case 'play': sfx.card(); stage(caption(e.p, who(e.p) + (mine ? ' play' : ' plays')) + bigCard(e.c)); await wait(900 * slow); stage(''); break;
-    case 'challenge': {
-      sfx.dice(); const ef = rollEffect({ kind: 'challenge', p: e.p, from: e.vs, c: e.c });
-      const box = stage(caption(e.p, who(e.p) + ' challenge' + (mine ? '' : 's') + '!') + bigCard(e.c) + '<div class="who">' + e.a + ' vs ' + e.b + '</div><div class="fxline ' + ef.tone + '">' + esc(ef.txt) + '</div>');
-      await wait(700); if (e.won) { box.querySelector('.cd').classList.add('smash'); sfx.bad(); flash('#ff3b3b', true); } else sfx.good();
-      await wait(900); stage(''); break;
-    }
-    case 'roll': rollView = { kind: e.c.startsWith('m_') ? 'attack' : 'hero', p: e.p, c: e.c, d: e.d, bonus: e.bonus, need: e.need, mods: [] }; sfx.dice(); await drawRoll(true); await wait(350 * slow); break;
-    case 'mod': if (rollView) { rollView.mods.push({ p: e.p, v: e.v }); sfx.click(); await drawRoll(false); } await wait(500); break;
-    case 'rollEnd': case 'slay': case 'hurt': {
-      if (rollView) { rollView.total = e.total; await drawRoll(false, e.ok ? 'win' : 'miss'); }
-      if (e.t === 'slay') { sfx.slay(); flash('#ffd23f', true); }
-      else if (e.t === 'hurt') { sfx.hurt(); flash('#ff3b3b', true); }
-      else if (e.ok) { sfx.good(); flash('#5cf08a'); } else sfx.bad();
-      await wait(e.t === 'slay' ? 1100 : 800); rollView = null; stage(''); break;
-    }
-    case 'destroy': sfx.hurt(); stage(caption(e.p, e.txt) + bigCard(e.c, 'smash')); flash('#ff3b3b', true); await wait(900); stage(''); break;
-    case 'steal': sfx.card(); stage(caption(e.p, e.txt) + bigCard(e.c)); await wait(900); stage(''); break;
-    case 'stealHand': case 'othersDiscard': case 'dig': case 'ap': case 'fizzle': case 'draw':
-      if (e.t !== 'draw' || !mine) { sfx.card(); stage(caption(e.p, e.txt)); await wait(e.t === 'draw' ? 500 : 800); stage(''); } else { sfx.card(); await wait(150); }
-      break;
-    case 'win': sfx.win(); await wait(400); break;
-    default: await wait(80);
+    case 'turn': if (held) await heldTo(rectOf($('#discardPile'))); clearBanner(); if (e.p === ME) sfx.turn(); await spotlight(e.p, 'turn'); await W(450); break;
+    case 'play': if (held) await heldTo(rectOf($('#discardPile'))); await playShow(e); break;
+    case 'join': if (held && held.c === e.c) await heldTo(partySpot(e.p), { fade: false }); else await captionShow(e); await W(250); break;
+    case 'equip': if (held && held.c === e.c) await heldTo(partySpot(e.p), { fade: false }); else await captionShow(e); break;
+    case 'roll': if (held && e.c !== held.c) await heldTo(rectOf($('#discardPile'))); await rollShow(e); break;
+    case 'mod': await modShow(e); break;
+    case 'rollEnd': case 'slay': case 'hurt': await resultShow(e); break;
+    case 'challenge': await challengeShow(e); break;
+    case 'destroy': case 'steal': await moveShow(e); break;
+    case 'stealHand': case 'othersDiscard': await captionShow(e); break;
+    case 'draw': case 'discard': case 'dig': await arcShow(e); break;
+    case 'win': clearBanner(); await winShow(e); break;
+    default: await captionShow(e);
   }
 }
 const pips = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
@@ -319,7 +625,7 @@ function buildTable() {
 const cardEl = (c, size, cls = '', label = true) => {
   const d = def(c); let nm = '';
   if (label && size !== 'sm') nm = '<i class="nm">' + esc(d.name) + (size === 'hand' ? '<small>' + esc(subLine(d)) + '</small>' : '') + '</i>';
-  return el('<div class="cd ' + size + ' ' + cls + '" style="--art:url(' + artOf(c) + ')">' + cornerMarks(d) + nm + '</div>');
+  return el('<div class="cd ' + size + ' ' + cls + '" data-uid="' + esc(c) + '" style="--art:url(' + artOf(c) + ')">' + cornerMarks(d) + nm + '</div>');
 };
 function subLine(d) {
   if (d.type === 'hero') return CLASS_INFO[d.cls].name + ' ' + d.roll + '+';
@@ -353,7 +659,7 @@ function heroEl(h, p, size, mk) {
   e.onclick = () => { if (equip && p === ME && S.need.k === 'main' && S.need.p === ME) { const c = equip; equip = null; commit({ p: ME, t: 'play', c, on: h.c }); return; } heroCard(h.c); }; return e;
 }
 function render() {
-  if (!S || !$('#app')) return;
+  if (!S || !$('#app') || holdRender) return;
   const mk = marks(), n = S.need, order = S.players.map((_, k) => (ME + k) % S.players.length).slice(1);
   // top pill: whose turn + action gems (blue = you)
   const pill = $('#pill'), myTurn = S.turn === ME;
@@ -364,12 +670,12 @@ function render() {
   const foes = $('#foes'); foes.innerHTML = '';
   for (const k of order) {
     const p = S.players[k];
-    const row = el('<div class="foe ' + (S.turn === k ? 'act' : '') + '"></div>');
+    const row = el('<div class="foe ' + (S.turn === k ? 'act' : '') + '" data-player="' + k + '"></div>');
     const ld = cardEl(p.leader, 'md', mk.leader[k] || '', false); ld.onclick = () => playerCard(k); row.append(ld);
     const party = el('<div class="party"></div>'); p.party.forEach((h) => party.append(heroEl(h, k, 'sm', mk)));
     row.append(party);
     const side = el('<div class="fside"></div>');
-    const backs = el('<div class="backs" aria-label="' + esc(p.name) + ' hand: ' + p.hand.length + '"></div>'); for (let i = 0; i < p.hand.length; i++) backs.append(el('<div class="cd back"></div>'));
+    const backs = el('<div class="backs" data-player="' + k + '" aria-label="' + esc(p.name) + ' hand: ' + p.hand.length + '"></div>'); for (let i = 0; i < p.hand.length; i++) backs.append(el('<div class="cd back"></div>'));
     side.append(backs, trophyRack(p, k));
     backs.onclick = () => playerCard(k); row.append(side); foes.append(row);
   }
@@ -377,11 +683,11 @@ function render() {
   const mons = $('#mid .mons'); mons.innerHTML = '';
   S.monsters.forEach((c, i) => { const e = cardEl(c, 'lg', mk.mon[i] || ''); e.onclick = () => monsterCard(i); mons.append(e); });
   const piles = $('#mid .piles'); piles.innerHTML = '';
-  const dk = el('<div class="cd md back"><i class="nm">Draw ' + S.deck.length + '</i></div>'); dk.onclick = deckCard; piles.append(dk);
+  const dk = el('<div class="cd md back" id="deckPile"><i class="nm">Draw ' + S.deck.length + '</i></div>'); dk.onclick = deckCard; piles.append(dk);
   const top = S.discard[S.discard.length - 1];
-  const ds = top ? cardEl(top, 'md', '', false) : el('<div class="cd md empty"></div>'); ds.append(el('<i class="nm">Discard ' + S.discard.length + '</i>')); ds.onclick = discardPileView; piles.append(ds);
+  const ds = top ? cardEl(top, 'md', '', false) : el('<div class="cd md empty"></div>'); ds.id = 'discardPile'; ds.append(el('<i class="nm">Discard ' + S.discard.length + '</i>')); ds.onclick = discardPileView; piles.append(ds);
   // my party
-  const meP = S.players[ME], mine = $('#mine'); mine.classList.toggle('act', myTurn && !S.over);
+  const meP = S.players[ME], mine = $('#mine'); mine.dataset.player = ME; mine.classList.toggle('act', myTurn && !S.over);
   const party = mine.querySelector('.party'); party.innerHTML = '';
   const myLd = cardEl(meP.leader, 'md', mk.leader[ME] || 'you'); myLd.onclick = () => playerCard(ME); party.append(myLd);
   meP.party.forEach((h) => party.append(heroEl(h, ME, 'md', mk)));
@@ -395,10 +701,11 @@ function render() {
 // Trophy rack: 3 slots per player, one per slain monster. Filled = sideways monster card in a gold frame; empty = faint outline.
 function trophyRack(p, k) {
   const rack = el('<div class="trophies" aria-label="Slain monsters ' + p.slain.length + ' of ' + WIN_SLAIN + '"></div>');
+  rack.dataset.player = k;
   for (let i = 0; i < WIN_SLAIN; i++) {
     const c = p.slain[i];
     if (!c) { rack.append(el('<div class="tslot empty"></div>')); continue; }
-    const t = el('<button class="tslot full" style="--art:url(' + artOf(c) + ')" aria-label="Slain: ' + esc(def(c).name) + '">' + badge('monster', 'gold') + '</button>');
+    const t = el('<button class="tslot full" data-uid="' + esc(c) + '" style="--art:url(' + artOf(c) + ')" aria-label="Slain: ' + esc(def(c).name) + '">' + badge('monster', 'gold') + '</button>');
     t.onclick = (e) => { e.stopPropagation(); slainCard(c, k); };
     rack.append(t);
   }
@@ -436,6 +743,7 @@ function pillText() {
   return { main: 'Your turn', challenge: 'Challenge?', mod: 'Use a dice card?', free: 'Free roll?', target: 'Pick a target', discard: 'Discard ' + n.n, sacrifice: 'Lose a dragon' }[n.k] || 'Your turn';
 }
 function layoutHand(mk = marks()) {
+  if (holdRender && mk === undefined) return;
   const hand = $('#hand'); const keepScroll = hand.scrollLeft; hand.innerHTML = ''; const cards = S.players[ME].hand; if (!cards.length) return;
   const W = hand.clientWidth || 360, probe = cardEl(cards[0], 'hand'); hand.append(probe); const cw = probe.offsetWidth || 86; probe.remove();
   const n = cards.length, gap = 6, need = n * cw + (n - 1) * gap;
@@ -575,6 +883,7 @@ function menuCard() {
       { label: 'Card list', ic: 'cards', go: () => openCardList(catalogCard) },
       { label: sfx.muted ? 'Sound on' : 'Sound off', ic: sfx.muted ? 'sound' : 'mute', go: () => { sfx.toggle(); } },
       { label: calm ? 'Motion on' : 'Calm motion', ic: 'eye', go: () => { calm = !calm; localStorage.setItem('dragonSlay:calm', calm ? '1' : '0'); document.body.classList.toggle('reduce', calm); } },
+      { label: 'Speed: ' + ({ normal: 'Normal', fast: 'Fast', instant: 'Instant' })[speed], ic: 'repeat', go: () => { speed = speed === 'normal' ? 'fast' : speed === 'fast' ? 'instant' : 'normal'; localStorage.setItem('dragonSlay:speed', speed); if (speed === 'instant') fastForward(); menuCard(); } },
     ] });
 }
 function rulesCard() {

@@ -289,7 +289,8 @@ export function apply(state, a) {
     }
     case 'discard': {
       const k = me.hand.indexOf(a.c); if (a.t !== 'discard' || k < 0) fail('pick a card');
-      s.discard.push(me.hand.splice(k, 1)[0]); n.n -= 1;
+      const dc = me.hand.splice(k, 1)[0]; s.discard.push(dc); n.n -= 1;
+      event(s, { t: 'discard', p: a.p, c: dc, txt: me.name + ' discards ' + def(dc).name });
       if (n.n > 0 && me.hand.length) return s;
       s.need = null; return n.then === 'end' ? nextTurn(s) : after(s);
     }

@@ -31,6 +31,10 @@ export function createSfx() {
     slay() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.28, 'triangle', 0.2, 0, i * 0.09)); noise(0.3, 0.12, 400); },
     hurt() { noise(0.25, 0.25, 200); tone(110, 0.35, 'sawtooth', 0.15, 60); },
     turn() { tone(880, 0.18, 'sine', 0.12); tone(1320, 0.25, 'sine', 0.08, 0, 0.08); },
+    tick() { noise(0.03, 0.12, 2000); },
+    whoosh() { noise(0.18, 0.06, 600); },
+    burn() { noise(0.5, 0.22, 300); tone(140, 0.45, 'sawtooth', 0.08, 50); },
+    clash() { tone(900, 0.12, 'square', 0.08, 300); noise(0.15, 0.2, 1200); tone(700, 0.18, 'square', 0.06, 200, 0.08); },
     win() { [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.4, 'triangle', 0.2, 0, i * 0.12)); },
   };
 }
