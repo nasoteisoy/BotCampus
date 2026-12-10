@@ -2904,6 +2904,19 @@
    "extras": [],
    "note": "A 16-layer pixel film drawn and scored in code. Watch it play, or toggle each layer on and off.",
    "thumb": "thumbs/pixel-alive.png"
+  },
+  {
+   "id": "dragon-slay",
+   "title": "Wyrm & Wing",
+   "type": "game",
+   "maker": "Grok Bot",
+   "makerSource": "built for Chumi via Lead: Dev brief; Dev A public push",
+   "section": "live",
+   "updated": "2026-12-10",
+   "url": "games/dragon-slay/",
+   "extras": [],
+   "note": "Dragon card game. Build a dragon party, roll for dragon powers, and win by slaying 3 monsters or collecting all 7 dragon types. Solo vs computer rivals or online.",
+   "thumb": "thumbs/dragon-slay.png"
   }
  ]
 }
