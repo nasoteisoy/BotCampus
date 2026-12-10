@@ -413,7 +413,7 @@ button, .btn, .cd { touch-action: manipulation; }
 #hand.scrolls { overflow-x: auto; overflow-y: hidden; touch-action: pan-x; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 #hand.scrolls::-webkit-scrollbar { display: none; }
 #hand .htrack { position: absolute; left: 0; bottom: 0; top: 0; min-width: 100%; }
-#hand .htrack.hrow { position: relative; display: flex; align-items: flex-end; gap: 6px; padding: 14px 6px 4px; width: max-content; height: 100%; box-sizing: border-box; }
+#hand .htrack.hrow { position: relative; display: flex; align-items: flex-end; gap: 6px; padding: 16px 16px 6px; width: max-content; height: 100%; box-sizing: border-box; }
 #hand .htrack.hrow .cd { position: relative; bottom: auto; flex: none; }
 #hand.more-r::after, #hand.more-l::before { position: absolute; bottom: 38%; z-index: 30; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 900 18px/1 system-ui; color: #1a1408; background: rgba(242, 194, 48, .92); box-shadow: 0 1px 6px rgba(0,0,0,.6); pointer-events: none; }
 #hand.more-r::after { content: '\203A'; right: 2px; }
@@ -457,3 +457,51 @@ body.many.xshort #mid .mons .cd.lg { --w: 46px; }
 body.many.xshort #mid { padding: 0; }
 body.many.xshort #mine .party .cd { --w: 38px; }
 body.many.xshort #hand { height: 106px; }
+
+/* r5.1: type pill and roll pill stay side by side (they wrap together under the kind pill if needed) */
+.chippair { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 6px; max-width: 100%; }
+.sheet .chips .chip2 { white-space: nowrap; }
+.sheet .chips { gap: 6px; }
+.sheet .chips .chippair { gap: 5px; }
+.sheet .chips .chip2 { font-size: 12px; padding: 3px 7px 3px 28px; gap: 4px; min-height: 26px; }
+.sheet .chips .chip2 .sym { width: 20px; max-width: 20px; left: 3px; }
+.sheet .chips .chip2.rollchip { padding-left: 6px; }
+.sheet .chips .chip2.rollchip svg { width: 16px; height: 16px; }
+@media (max-width: 380px) { .sheet { padding-left: 8px; padding-right: 8px; } }
+@media (max-width: 380px) { .sheet .chips, .sheet .chips .chippair { gap: 4px; } .sheet .chips .chip2 { padding-right: 6px; padding-left: 26px; } .sheet .chips .chip2.rollchip { padding-left: 5px; } }
+
+/* r5.1: prompt panel (challenge / forced choice) in the action bar: compact rival rows, board and hand so the prompt and its buttons fit on screen */
+@media (orientation: portrait) {
+  body.asking #app { gap: 3px; }
+  body.asking #foes { gap: 0; }
+  body.asking .foe { padding: 0 2px; min-height: 0; }
+  body.asking .foe > .cd.md, body.asking .foe .party .cd { --w: 34px; }
+  body.asking .foe .fside { flex-direction: row; align-items: center; gap: 4px; }
+  body.asking .foe .backs .cd { --w: 12px; }
+  body.asking .foe .fside .tslot { --tw: 13px; }
+  body.asking #mid .mons .cd.lg { --w: 56px; }
+  body.asking #mid { padding: 0; }
+  body.asking #mine .party .cd { --w: 40px; }
+  body.asking #hand { height: 104px; }
+  body.asking #hand .cd.hand { --w: 68px; }
+}
+@media (orientation: portrait) {
+  body.asking #hand { height: 92px; }
+  body.asking #hand .cd.hand { --w: 60px; }
+  body.asking #mid .mons .cd.lg { --w: 48px; }
+}
+@media (orientation: portrait) and (max-height: 680px) {
+  body.asking #mid .piles .cd { --w: 36px; }
+  body.asking #mid .piles { gap: 3px; }
+  body.asking #mine { padding: 1px 4px; }
+}
+
+/* r5.1: 4-5 rivals on a tall portrait phone (e.g. 390x844) */
+@media (orientation: portrait) {
+  body.many #foes { gap: 1px; }
+  body.many .foe { padding: 1px 2px; min-height: 0; }
+  body.many .foe > .cd.md, body.many .foe .party .cd { --w: 40px; }
+  body.many .foe .fside { flex-direction: row; align-items: center; gap: 4px; }
+  body.many .foe .backs .cd { --w: 14px; }
+  body.many .foe .fside .tslot { --tw: 15px; }
+}

@@ -1,3 +1,5 @@
+let fitViewport = () => {}; // set in buildTable; re-runs the visible-height fit
+const refit = () => fitViewport();
 // main.js: Wyrm & Wing screens, table, tap cards, solo computer players and online sync.
 import { icon } from '../shared/icons.js';
 import { createLobby } from '../lobby-kit/lobby.js';
@@ -40,9 +42,11 @@ function flash(color, shake = false) {
 // Tap-card chips: the same corner symbols with their words (kind, and dragon type for heroes and leaders).
 function chipsFor(c) {
   const d = def(c); let s = '<span class="chip2">' + badge(d.type) + esc(kindOf(d)) + '</span>';
-  if (d.cls && (d.type === 'hero' || d.type === 'leader')) s += '<span class="chip2">' + badge(d.cls) + esc(TYPE_WORD[d.cls]) + ' type</span>';
-  if (d.type === 'hero') { const b = rollBonusFor(c); s += '<span class="chip2 rollchip">' + icon('dice', 18) + 'Roll ' + d.roll + '+' + (b ? ' (+' + b + ')' : '') + ' · ' + pct(p2d6(d.roll - b)) + '</span>'; }
-  if (d.type === 'monster') { const b = S && S.players[ME] ? 2 * rewards(S.players[ME], 'attack') : 0; s += '<span class="chip2 rollchip">' + icon('dice', 18) + 'Slay ' + d.win + '+' + (b ? ' (+' + b + ')' : '') + ' · ' + pct(p2d6(d.win - b)) + '</span>'; }
+  let pair = '';
+  if (d.cls && (d.type === 'hero' || d.type === 'leader')) pair += '<span class="chip2">' + badge(d.cls) + esc(TYPE_WORD[d.cls]) + '</span>';
+  if (d.type === 'hero') { const b = rollBonusFor(c); pair += '<span class="chip2 rollchip">' + icon('dice', 18) + d.roll + '+' + (b ? ' (+' + b + ')' : '') + ' · ' + pct(p2d6(d.roll - b)) + '</span>'; }
+  if (d.type === 'monster') { const b = S && S.players[ME] ? 2 * rewards(S.players[ME], 'attack') : 0; pair += '<span class="chip2 rollchip">' + icon('dice', 18) + 'Slay ' + d.win + '+' + (b ? ' (+' + b + ')' : '') + ' · ' + pct(p2d6(d.win - b)) + '</span>'; }
+  if (pair) s += '<span class="chippair">' + pair + '</span>';
   return s;
 }
 function closeSheet() { document.querySelectorAll('.ov').forEach((o) => o.remove()); }
@@ -300,7 +304,7 @@ function buildTable() {
   $('#bMenu').onclick = menuCard; $('#bGoal').onclick = goalCard; $('#bLog').onclick = logCard; $('#pill').onclick = turnCard;
   addEventListener('resize', () => S && layoutHand());
   // Track the real visible height (Android URL bar / nav bar shrink it) and compact the board when it is short.
-  const fitViewport = () => {
+  fitViewport = () => {
     const vv = window.visualViewport; const h = Math.round(vv ? vv.height : innerHeight);
     document.documentElement.style.setProperty('--vvh', h + 'px');
     document.body.classList.toggle('short', h < 830 && innerWidth <= 700);
@@ -484,6 +488,9 @@ function renderBar() {
     btn('Roll now (free)', 'dice', () => commit({ p: ME, t: 'roll' }), 'primary'); btn('Skip', 'x', () => commit({ p: ME, t: 'skip' }));
   }
   const pr = choicePrompt(); if (pr) bar.prepend(pr);
+  // r5.1: a prompt panel in the action bar makes it taller; compact the board so the buttons stay on screen.
+  const asking = !!bar.querySelector('.chpanel');
+  if (asking !== document.body.classList.contains('asking')) { document.body.classList.toggle('asking', asking); refit(); }
 }
 
 // ---------- tap cards ----------
