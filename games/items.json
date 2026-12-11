@@ -2930,6 +2930,19 @@
    "extras": [],
    "note": "Circle gold islands, upgrade your jet and wingmen, and wreck the Red tower.",
    "thumb": "thumbs/sky-islands.png"
+  },
+  {
+   "id": "pirate-archipelago",
+   "title": "Pirate Archipelago",
+   "type": "game",
+   "maker": "Grok Bot",
+   "makerSource": "built for Chumi via Lead: Dev brief; Dev A public push",
+   "section": "live",
+   "updated": "2026-12-10",
+   "url": "games/pirate-archipelago/",
+   "extras": [],
+   "note": "Sail between islands, fire broadsides, take ports for gold, upgrade your fleet and take the Red home port.",
+   "thumb": "thumbs/pirate-archipelago.png"
   }
  ]
 }

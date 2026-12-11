@@ -1,0 +1,544 @@
+{
+ "palette": [
+  "#0f1020",
+  "#2a2c36",
+  "#464956",
+  "#7a7e8c",
+  "#f07a1e",
+  "#ffd23c",
+  "#163a7a",
+  "#1d4f9e",
+  "#2563bf",
+  "#2f7fd6",
+  "#4aa3e6",
+  "#84cdf0",
+  "#ffffff",
+  "#c8dcf0",
+  "#8fa8c8",
+  "#ead8a0",
+  "#bfa46c",
+  "#86cc4c",
+  "#55a83c",
+  "#2f7c36",
+  "#1d5730",
+  "#5cff7a",
+  "#b5683a",
+  "#b8e0f8"
+ ],
+ "names": [
+  "ink",
+  "dk",
+  "mid",
+  "lt",
+  "org",
+  "yel",
+  "dsh",
+  "deep",
+  "sea",
+  "seam",
+  "shal",
+  "shl",
+  "wht",
+  "cs",
+  "cd",
+  "sand",
+  "sdk",
+  "gl",
+  "gr",
+  "gd",
+  "for",
+  "hud",
+  "brn",
+  "sky"
+ ],
+ "team_colors_added_from_sky_islands": {
+  "rdk": "#6b1426",
+  "rmid": "#b3202a",
+  "rlt": "#e03c32",
+  "rhi": "#ff8a70"
+ },
+ "new_colors_added_pirate_archipelago": {
+  "wdk": "#6e3f26",
+  "wlt": "#d8a45e"
+ },
+ "total_colors": 30,
+ "ramps": {
+  "red": [
+   "#6b1426",
+   "#b3202a",
+   "#e03c32",
+   "#ff8a70"
+  ],
+  "blue": [
+   "#163a7a",
+   "#2563bf",
+   "#4aa3e6",
+   "#84cdf0"
+  ],
+  "neutral": [
+   "#464956",
+   "#7a7e8c",
+   "#c8dcf0",
+   "#ffffff"
+  ]
+ },
+ "heading_convention": "frame i = heading i*360/N degrees clockwise from up (same as Sky Islands jet_top_sheet)",
+ "edges": "hard 1-bit alpha, palette-exact, no anti-aliasing",
+ "assets": {
+  "ship_hull_sheet.png": {
+   "size": [
+    1536,
+    48
+   ],
+   "cell": 48,
+   "angles": 32,
+   "rows": [
+    "hull (no sail)"
+   ],
+   "pivot": [
+    24,
+    24
+   ],
+   "layout": "cols=heading(32)",
+   "source": "ref_sails2.jpg (hull layer = ref minus sail pixels, deck under sails filled)"
+  },
+  "ship_sail_blue_sheet.png": {
+   "size": [
+    1536,
+    144
+   ],
+   "cell": 48,
+   "angles": 32,
+   "flutter_frames": 3,
+   "rows": [
+    "flutter 0",
+    "flutter 1",
+    "flutter 2"
+   ],
+   "pivot": [
+    24,
+    24
+   ],
+   "layout": "cols=heading(32), rows=flutter frame(3); draw AFTER the hull, same pivot",
+   "source": "ref_sails2.jpg (sail layer; flutter = the 3 generated sail panels)"
+  },
+  "ship_sail_red_sheet.png": {
+   "size": [
+    1536,
+    144
+   ],
+   "cell": 48,
+   "angles": 32,
+   "flutter_frames": 3,
+   "rows": [
+    "flutter 0",
+    "flutter 1",
+    "flutter 2"
+   ],
+   "pivot": [
+    24,
+    24
+   ],
+   "layout": "cols=heading(32), rows=flutter frame(3); draw AFTER the hull, same pivot",
+   "source": "ref_sails2.jpg (sail layer; flutter = the 3 generated sail panels)"
+  },
+  "ship_blue_sheet.png": {
+   "size": [
+    1536,
+    144
+   ],
+   "cell": 48,
+   "angles": 32,
+   "flutter_frames": 3,
+   "rows": [
+    "flutter 0",
+    "flutter 1",
+    "flutter 2"
+   ],
+   "pivot": [
+    24,
+    24
+   ],
+   "layout": "cols=heading(32), rows=flutter frame(3); hull+sail composite",
+   "source": "ref_sails2.jpg"
+  },
+  "ship_red_sheet.png": {
+   "size": [
+    1536,
+    144
+   ],
+   "cell": 48,
+   "angles": 32,
+   "flutter_frames": 3,
+   "rows": [
+    "flutter 0",
+    "flutter 1",
+    "flutter 2"
+   ],
+   "pivot": [
+    24,
+    24
+   ],
+   "layout": "cols=heading(32), rows=flutter frame(3); hull+sail composite",
+   "source": "ref_sails2.jpg"
+  },
+  "sloop_hull_sheet.png": {
+   "size": [
+    1024,
+    32
+   ],
+   "cell": 32,
+   "angles": 32,
+   "rows": [
+    "hull (no sail)"
+   ],
+   "pivot": [
+    16,
+    16
+   ],
+   "layout": "cols=heading(32)",
+   "source": "ref_sloop2.jpg (hull layer = ref minus sail pixels, deck under sails filled)"
+  },
+  "sloop_sail_blue_sheet.png": {
+   "size": [
+    1024,
+    96
+   ],
+   "cell": 32,
+   "angles": 32,
+   "flutter_frames": 3,
+   "rows": [
+    "flutter 0",
+    "flutter 1",
+    "flutter 2"
+   ],
+   "pivot": [
+    16,
+    16
+   ],
+   "layout": "cols=heading(32), rows=flutter frame(3); draw AFTER the hull, same pivot",
+   "source": "ref_sloop2.jpg (sail layer; flutter = the 3 generated sail panels)"
+  },
+  "sloop_sail_red_sheet.png": {
+   "size": [
+    1024,
+    96
+   ],
+   "cell": 32,
+   "angles": 32,
+   "flutter_frames": 3,
+   "rows": [
+    "flutter 0",
+    "flutter 1",
+    "flutter 2"
+   ],
+   "pivot": [
+    16,
+    16
+   ],
+   "layout": "cols=heading(32), rows=flutter frame(3); draw AFTER the hull, same pivot",
+   "source": "ref_sloop2.jpg (sail layer; flutter = the 3 generated sail panels)"
+  },
+  "sloop_blue_sheet.png": {
+   "size": [
+    1024,
+    96
+   ],
+   "cell": 32,
+   "angles": 32,
+   "flutter_frames": 3,
+   "rows": [
+    "flutter 0",
+    "flutter 1",
+    "flutter 2"
+   ],
+   "pivot": [
+    16,
+    16
+   ],
+   "layout": "cols=heading(32), rows=flutter frame(3); hull+sail composite",
+   "source": "ref_sloop2.jpg"
+  },
+  "sloop_red_sheet.png": {
+   "size": [
+    1024,
+    96
+   ],
+   "cell": 32,
+   "angles": 32,
+   "flutter_frames": 3,
+   "rows": [
+    "flutter 0",
+    "flutter 1",
+    "flutter 2"
+   ],
+   "pivot": [
+    16,
+    16
+   ],
+   "layout": "cols=heading(32), rows=flutter frame(3); hull+sail composite",
+   "source": "ref_sloop2.jpg"
+  },
+  "cannonball_sheet.png": {
+   "size": [
+    10,
+    10
+   ],
+   "cell": 10,
+   "frames": 1,
+   "pivot": [
+    5,
+    5
+   ],
+   "note": "dark iron ball with a 1px light rim (cs) so it reads on deep water",
+   "source": "ref_ball.jpg (top-left, plain iron ball)"
+  },
+  "fireshot_sheet.png": {
+   "size": [
+    512,
+    16
+   ],
+   "cell": 16,
+   "angles": 32,
+   "pivot": [
+    8,
+    8
+   ],
+   "layout": "cols=heading(32): ball at the pivot, flame trailing behind (ref flame 225deg rotated per heading)",
+   "source": "ref_ball.jpg (bottom-left, flaming ball)"
+  },
+  "smoke_sheet.png": {
+   "size": [
+    96,
+    24
+   ],
+   "cell": 24,
+   "frames": 4,
+   "fps": 10,
+   "pivot": [
+    12,
+    12
+   ],
+   "note": "muzzle flash + smoke puff, frame 0 = flash",
+   "source": "ref_smoke.jpg"
+  },
+  "splash_sheet.png": {
+   "size": [
+    96,
+    24
+   ],
+   "cell": 24,
+   "frames": 4,
+   "fps": 10,
+   "pivot": [
+    12,
+    12
+   ],
+   "note": "cannonball water splash, no outline (foam)",
+   "source": "ref_splash.jpg"
+  },
+  "wake_sheet.png": {
+   "size": [
+    64,
+    16
+   ],
+   "cell": 16,
+   "frames": 4,
+   "pivot": [
+    8,
+    8
+   ],
+   "note": "V-shaped wake chevron, apex up (toward the ship); frame 0 fresh tight V, 1-3 older/wider/broken. Stamp behind the ship; for any heading use wake_heading_sheet.png",
+   "source": "ref_wake2.jpg (v1 bubble-ring ref kept as ref_wake.jpg)"
+  },
+  "wake_heading_sheet.png": {
+   "size": [
+    768,
+    96
+   ],
+   "cell": 24,
+   "angles": 32,
+   "frames": 4,
+   "pivot": [
+    12,
+    12
+   ],
+   "layout": "cols=ship heading(32), rows=age frame(4); the V points toward the ship, arms spread backward",
+   "source": "ref_wake2.jpg"
+  },
+  "explosion_sheet.png": {
+   "size": [
+    320,
+    40
+   ],
+   "cell": 40,
+   "frames": 8,
+   "fps": 14,
+   "pivot": [
+    20,
+    20
+   ],
+   "source": "ref_boom.jpg (8-frame sheet cut and quantized; same scale every frame)"
+  },
+  "ship_sink_blue_sheet.png": {
+   "size": [
+    384,
+    384
+   ],
+   "cell": 48,
+   "frames": 8,
+   "headings": 8,
+   "fps": 8,
+   "pivot": [
+    24,
+    24
+   ],
+   "layout": "cols=sink frame (0..7), rows=heading (8, every 45 deg clockwise from up)",
+   "source": "ref_sink.jpg (GenerateImage 8-frame sinking sheet: tilt, mast falls, goes under, planks; quantized, sails team-recoloured)"
+  },
+  "ship_sink_red_sheet.png": {
+   "size": [
+    384,
+    384
+   ],
+   "cell": 48,
+   "frames": 8,
+   "headings": 8,
+   "fps": 8,
+   "pivot": [
+    24,
+    24
+   ],
+   "layout": "cols=sink frame (0..7), rows=heading (8, every 45 deg clockwise from up)",
+   "source": "ref_sink.jpg (GenerateImage 8-frame sinking sheet: tilt, mast falls, goes under, planks; quantized, sails team-recoloured)"
+  },
+  "sloop_sink_blue_sheet.png": {
+   "size": [
+    256,
+    256
+   ],
+   "cell": 32,
+   "frames": 8,
+   "headings": 8,
+   "fps": 8,
+   "pivot": [
+    16,
+    16
+   ],
+   "layout": "cols=sink frame (0..7), rows=heading (8, every 45 deg clockwise from up)",
+   "source": "ref_sinksloop.jpg (GenerateImage 8-frame sinking sheet: tilt, mast falls, goes under, planks; quantized, sails team-recoloured)"
+  },
+  "sloop_sink_red_sheet.png": {
+   "size": [
+    256,
+    256
+   ],
+   "cell": 32,
+   "frames": 8,
+   "headings": 8,
+   "fps": 8,
+   "pivot": [
+    16,
+    16
+   ],
+   "layout": "cols=sink frame (0..7), rows=heading (8, every 45 deg clockwise from up)",
+   "source": "ref_sinksloop.jpg (GenerateImage 8-frame sinking sheet: tilt, mast falls, goes under, planks; quantized, sails team-recoloured)"
+  },
+  "port_sheet.png": {
+   "size": [
+    56,
+    168
+   ],
+   "cell": 56,
+   "cols": [
+    "port"
+   ],
+   "rows": [
+    "neutral",
+    "blue",
+    "red"
+   ],
+   "pivot": [
+    28,
+    34
+   ],
+   "note": "harbour town tile: grass edge, sand beach, foam shoreline, dock, houses. Flag AND roofs change colour: neutral = white flag + wood roofs, blue, red. Place so the beach/dock side faces the sea",
+   "source": "ref_port2.jpg (v1 sand-disc ref kept as ref_port.jpg)"
+  },
+  "fort_sheet.png": {
+   "size": [
+    640,
+    120
+   ],
+   "cell": 40,
+   "aims": 16,
+   "rows": [
+    "neutral",
+    "blue",
+    "red"
+   ],
+   "pivot": [
+    20,
+    20
+   ],
+   "layout": "cols=aim heading (16, each 22.5deg clockwise from up), rows=team; stone base is fixed, only the cannon turns",
+   "source": "ref_fort_v2.jpg (v1 kept: dark-on-dark, unreadable); red ring recoloured per team"
+  },
+  "chest_sheet.png": {
+   "size": [
+    32,
+    32
+   ],
+   "cell": 32,
+   "frames": 1,
+   "pivot": [
+    16,
+    16
+   ],
+   "source": "ref_chest.jpg (gold chest icon / pickup)"
+  },
+  "ui_icons_sheet.png": {
+   "size": [
+    144,
+    48
+   ],
+   "cell": 24,
+   "cols": [
+    "sails",
+    "cannons",
+    "armor",
+    "crew",
+    "ship",
+    "gold"
+   ],
+   "rows": [
+    "normal",
+    "disabled (cannot afford)"
+   ],
+   "pivot": [
+    12,
+    12
+   ],
+   "note": "cols: sails/speed, cannons, hull armor, crew, extra ship, gold",
+   "source": "ref_icons.jpg"
+  },
+  "capture_ring_sheet.png": {
+   "size": [
+    512,
+    192
+   ],
+   "cell": 64,
+   "frames": 8,
+   "rows": [
+    "neutral",
+    "blue",
+    "red"
+   ],
+   "pivot": [
+    32,
+    32
+   ],
+   "source": "copied unchanged from the Sky Islands capture ring sheet"
+  }
+ }
+}
