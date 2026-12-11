@@ -1084,7 +1084,7 @@ function challengePanel() {
   const who2 = from === ME ? 'You' : S.players[from].name;
   const roll = d.type === 'hero' ? '<span class="chip2 rollchip">' + icon('dice', 16) + 'Roll ' + d.roll + '+ · ' + pct(p2d6(d.roll)) + '</span>' : '';
   const p = el('<div class="chpanel"><button class="chcard cd md" style="--art:url(' + artOf(c) + ')" aria-label="' + esc(d.name) + '">' + cornerMarks(d) + '</button>' +
-    '<div class="chtext"><b>' + esc(who2 + (from === ME ? ' are' : ' is') + ' playing ' + d.name) + '</b>' + (roll ? '<div class="chroll">' + roll + '</div>' : '') +
+    '<div class="chtext"><b>' + esc(who2 + (from === ME ? ' play ' : ' plays ') + d.name + '. Challenge it?') + '</b>' + (roll ? '<div class="chroll">' + roll + '</div>' : '') +
     '<span>' + esc(challengeEffectText(c, from)) + '</span></div></div>');
   p.querySelector('.chcard').onclick = () => catalogCard(c);
   return p;
