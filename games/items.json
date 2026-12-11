@@ -2956,6 +2956,19 @@
    "extras": [],
    "note": "Fly your dragon, take wild egg nests, and hatch 5 baby dragons before the rival rider.",
    "thumb": "thumbs/dragon-rider.png"
+  },
+  {
+   "id": "island-defense",
+   "title": "Island Defense",
+   "type": "game",
+   "maker": "Grok Bot",
+   "makerSource": "built for Chumi via Lead: Dev brief; Dev A public push",
+   "section": "live",
+   "updated": "2026-12-10",
+   "url": "games/island-defense/",
+   "extras": [],
+   "note": "Raiders row in from the sea. Build archer, cannon, frost and catapult towers to save your village hall through 12 waves. Solo or 2-player online co-op.",
+   "thumb": "thumbs/island-defense.png"
   }
  ]
 }

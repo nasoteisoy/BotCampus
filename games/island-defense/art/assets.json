@@ -1,0 +1,809 @@
+{
+ "palette_sky_islands_24": [
+  "#0f1020",
+  "#2a2c36",
+  "#464956",
+  "#7a7e8c",
+  "#f07a1e",
+  "#ffd23c",
+  "#163a7a",
+  "#1d4f9e",
+  "#2563bf",
+  "#2f7fd6",
+  "#4aa3e6",
+  "#84cdf0",
+  "#ffffff",
+  "#c8dcf0",
+  "#8fa8c8",
+  "#ead8a0",
+  "#bfa46c",
+  "#86cc4c",
+  "#55a83c",
+  "#2f7c36",
+  "#1d5730",
+  "#5cff7a",
+  "#b5683a",
+  "#b8e0f8"
+ ],
+ "names": [
+  "ink",
+  "dk",
+  "mid",
+  "lt",
+  "org",
+  "yel",
+  "dsh",
+  "deep",
+  "sea",
+  "seam",
+  "shal",
+  "shl",
+  "wht",
+  "cs",
+  "cd",
+  "sand",
+  "sdk",
+  "gl",
+  "gr",
+  "gd",
+  "for",
+  "hud",
+  "brn",
+  "sky"
+ ],
+ "red_team_colours_from_sprites_strategy": {
+  "rdk": "#6b1426",
+  "rmid": "#b3202a",
+  "rlt": "#e03c32",
+  "rhi": "#ff8a70"
+ },
+ "new_colours_added_for_island_defense": {
+  "skn": "#e8a070",
+  "dbr": "#7a4a2a"
+ },
+ "total_colours": 30,
+ "assets": {
+  "clouds_sheet.png": {
+   "size": [
+    323,
+    48
+   ],
+   "reused_from": "pixel-flight-demo/sprites/cloud_sheet.png",
+   "cells": [
+    [
+     0,
+     0,
+     60,
+     48
+    ],
+    [
+     61,
+     0,
+     55,
+     41
+    ],
+    [
+     117,
+     0,
+     45,
+     37
+    ],
+    [
+     163,
+     0,
+     60,
+     39
+    ],
+    [
+     224,
+     0,
+     51,
+     39
+    ],
+    [
+     276,
+     0,
+     46,
+     36
+    ]
+   ],
+   "note": "copied unchanged, not newly generated"
+  },
+  "tiles.png": {
+   "size": [
+    256,
+    160
+   ],
+   "cell": 32,
+   "cols": 8,
+   "tiles": {
+    "grass_a": [
+     0,
+     0
+    ],
+    "grass_b": [
+     1,
+     0
+    ],
+    "grass_c": [
+     2,
+     0
+    ],
+    "path_NS": [
+     3,
+     0
+    ],
+    "path_EW": [
+     4,
+     0
+    ],
+    "path_SE": [
+     5,
+     0
+    ],
+    "path_NE": [
+     6,
+     0
+    ],
+    "path_NW": [
+     7,
+     0
+    ],
+    "path_SW": [
+     0,
+     1
+    ],
+    "path_T_noS": [
+     1,
+     1
+    ],
+    "path_T_noE": [
+     2,
+     1
+    ],
+    "path_T_noN": [
+     3,
+     1
+    ],
+    "path_T_noW": [
+     4,
+     1
+    ],
+    "shore_S": [
+     5,
+     1
+    ],
+    "shore_E": [
+     6,
+     1
+    ],
+    "shore_N": [
+     7,
+     1
+    ],
+    "shore_W": [
+     0,
+     2
+    ],
+    "outer_SE": [
+     1,
+     2
+    ],
+    "outer_NE": [
+     2,
+     2
+    ],
+    "outer_NW": [
+     3,
+     2
+    ],
+    "outer_SW": [
+     4,
+     2
+    ],
+    "inner_SE": [
+     5,
+     2
+    ],
+    "inner_NE": [
+     6,
+     2
+    ],
+    "inner_NW": [
+     7,
+     2
+    ],
+    "inner_SW": [
+     0,
+     3
+    ],
+    "landing_S": [
+     1,
+     3
+    ],
+    "landing_E": [
+     2,
+     3
+    ],
+    "landing_N": [
+     3,
+     3
+    ],
+    "landing_W": [
+     4,
+     3
+    ],
+    "water_0": [
+     5,
+     3
+    ],
+    "water_1": [
+     6,
+     3
+    ],
+    "water_s0": [
+     7,
+     3
+    ],
+    "water_d0": [
+     0,
+     4
+    ],
+    "water_s1": [
+     1,
+     4
+    ],
+    "water_d1": [
+     2,
+     4
+    ],
+    "grass_hi_a": [
+     3,
+     4
+    ],
+    "grass_hi_b": [
+     4,
+     4
+    ],
+    "grass_hi_c": [
+     5,
+     4
+    ]
+   },
+   "naming": "grass_a/b/c = 3 grass variants. path_<edges the dirt touches>: NS EW, corners SE NE NW SW, T pieces named by the MISSING edge (path_T_noS = W+E+N). shore_<water side>: straight beach. outer_<2 water sides>: convex island corner. inner_<corner>: concave bay corner (its seam is ~2px off, see README). landing_<water side>: beach tile where a path meets the water (raider spawn). water_0/water_1 = 2-frame shimmer.",
+   "path_width_px": 15,
+   "source": "ref_grass/dirt_straight2/dirt_corner2/dirt_t2/beach_*/water.jpg"
+  },
+  "raider_small_walk.png": {
+   "size": [
+    144,
+    96
+   ],
+   "cell": 24,
+   "frames": 6,
+   "fps": 10,
+   "rows": [
+    "down",
+    "up",
+    "left",
+    "right"
+   ],
+   "pivot": [
+    12,
+    22
+   ],
+   "note": "right = mirror of left. 6-frame cycle: contact, down, passing, contact(other leg), down, passing",
+   "source": "ref_raider_small_down.jpg, ref_raider_small_up.jpg, ref_raider_small_side_v2.jpg"
+  },
+  "raider_small_death.png": {
+   "size": [
+    216,
+    48
+   ],
+   "cell": [
+    36,
+    24
+   ],
+   "frames": 6,
+   "fps": 8,
+   "rows": [
+    "left",
+    "right"
+   ],
+   "pivot": [
+    12,
+    22
+   ],
+   "note": "frames: hit flinch, stagger, fall, crash + dust, lying, lying + star. hold the last frame (or remove the unit)",
+   "source": "ref_death_small.jpg"
+  },
+  "raider_fast_walk.png": {
+   "size": [
+    144,
+    96
+   ],
+   "cell": 24,
+   "frames": 6,
+   "fps": 10,
+   "rows": [
+    "down",
+    "up",
+    "left",
+    "right"
+   ],
+   "pivot": [
+    12,
+    22
+   ],
+   "note": "right = mirror of left. 6-frame cycle: contact, down, passing, contact(other leg), down, passing",
+   "source": "ref_raider_fast_down.jpg, ref_raider_fast_up.jpg, ref_raider_fast_side.jpg"
+  },
+  "raider_fast_death.png": {
+   "size": [
+    216,
+    48
+   ],
+   "cell": [
+    36,
+    24
+   ],
+   "frames": 6,
+   "fps": 8,
+   "rows": [
+    "left",
+    "right"
+   ],
+   "pivot": [
+    12,
+    22
+   ],
+   "note": "frames: hit flinch, stagger, fall, crash + dust, lying, lying + star. hold the last frame (or remove the unit)",
+   "source": "ref_death_fast.jpg"
+  },
+  "raider_brute_walk.png": {
+   "size": [
+    192,
+    128
+   ],
+   "cell": 32,
+   "frames": 6,
+   "fps": 10,
+   "rows": [
+    "down",
+    "up",
+    "left",
+    "right"
+   ],
+   "pivot": [
+    16,
+    30
+   ],
+   "note": "right = mirror of left. 6-frame cycle: contact, down, passing, contact(other leg), down, passing",
+   "source": "ref_raider_brute_down_v6.jpg, ref_raider_brute_up.jpg, ref_raider_brute_side.jpg"
+  },
+  "raider_brute_death.png": {
+   "size": [
+    288,
+    64
+   ],
+   "cell": [
+    48,
+    32
+   ],
+   "frames": 6,
+   "fps": 8,
+   "rows": [
+    "left",
+    "right"
+   ],
+   "pivot": [
+    16,
+    30
+   ],
+   "note": "frames: hit flinch, stagger, fall, crash + dust, lying, lying + star. hold the last frame (or remove the unit)",
+   "source": "ref_death_brute.jpg"
+  },
+  "tower_archer_base.png": {
+   "size": [
+    120,
+    40
+   ],
+   "cell": 40,
+   "levels": 3,
+   "pivot": [
+    20,
+    20
+   ],
+   "note": "static base, cols = level 1..3. put the head at the base centre",
+   "source": "ref_tw_archer_base.jpg"
+  },
+  "tower_archer_head.png": {
+   "size": [
+    320,
+    120
+   ],
+   "cell": 40,
+   "aims": 8,
+   "rows": "level 1..3",
+   "pivot": [
+    20,
+    20
+   ],
+   "layout": "cols = aim heading i*45deg clockwise from up (0=N,1=NE,2=E...), rows = level",
+   "source": "ref_archer_head_v4.jpg"
+  },
+  "tower_archer_full.png": {
+   "size": [
+    320,
+    120
+   ],
+   "cell": 40,
+   "aims": 8,
+   "rows": "level 1..3",
+   "pivot": [
+    20,
+    22
+   ],
+   "layout": "base+head already composited; cols = aim (8), rows = level",
+   "source": "ref_tw_archer_base.jpg + ref_archer_head_v4.jpg"
+  },
+  "tower_cannon_base.png": {
+   "size": [
+    120,
+    40
+   ],
+   "cell": 40,
+   "levels": 3,
+   "pivot": [
+    20,
+    20
+   ],
+   "note": "static base, cols = level 1..3. put the head at the base centre",
+   "source": "ref_tw_cannon_base.jpg"
+  },
+  "tower_cannon_head.png": {
+   "size": [
+    320,
+    120
+   ],
+   "cell": 40,
+   "aims": 8,
+   "rows": "level 1..3",
+   "pivot": [
+    20,
+    20
+   ],
+   "layout": "cols = aim heading i*45deg clockwise from up (0=N,1=NE,2=E...), rows = level",
+   "source": "ref_tw_cannon_head_v3.jpg"
+  },
+  "tower_cannon_full.png": {
+   "size": [
+    320,
+    120
+   ],
+   "cell": 40,
+   "aims": 8,
+   "rows": "level 1..3",
+   "pivot": [
+    20,
+    22
+   ],
+   "layout": "base+head already composited; cols = aim (8), rows = level",
+   "source": "ref_tw_cannon_base.jpg + ref_tw_cannon_head_v3.jpg"
+  },
+  "tower_catapult_base.png": {
+   "size": [
+    120,
+    40
+   ],
+   "cell": 40,
+   "levels": 3,
+   "pivot": [
+    20,
+    20
+   ],
+   "note": "static base, cols = level 1..3. put the head at the base centre",
+   "source": "ref_cat_base.jpg"
+  },
+  "tower_catapult_head.png": {
+   "size": [
+    320,
+    120
+   ],
+   "cell": 40,
+   "aims": 8,
+   "rows": "level 1..3",
+   "pivot": [
+    20,
+    20
+   ],
+   "layout": "cols = aim heading i*45deg clockwise from up (0=N,1=NE,2=E...), rows = level",
+   "source": "ref_cat_head.jpg"
+  },
+  "tower_catapult_full.png": {
+   "size": [
+    320,
+    120
+   ],
+   "cell": 40,
+   "aims": 8,
+   "rows": "level 1..3",
+   "pivot": [
+    20,
+    22
+   ],
+   "layout": "base+head already composited; cols = aim (8), rows = level",
+   "source": "ref_cat_base.jpg + ref_cat_head.jpg"
+  },
+  "tower_catapult.png": {
+   "size": [
+    120,
+    40
+   ],
+   "cell": 40,
+   "levels": 3,
+   "pivot": [
+    20,
+    22
+   ],
+   "note": "cols = level 1..3, facing up (aim 0). 8-way aim now in tower_catapult_full.png (8 aims x 3 levels)",
+   "source": "ref_cat_base.jpg + ref_cat_head.jpg"
+  },
+  "tower_frost.png": {
+   "size": [
+    120,
+    40
+   ],
+   "cell": 40,
+   "levels": 3,
+   "pivot": [
+    20,
+    22
+   ],
+   "note": "cols = level 1..3; no aiming needed",
+   "source": "ref_tw_frost.jpg"
+  },
+  "village_hall.png": {
+   "size": [
+    192,
+    64
+   ],
+   "cell": 64,
+   "states": [
+    "intact",
+    "damaged",
+    "nearly destroyed"
+   ],
+   "pivot": [
+    32,
+    40
+   ],
+   "note": "2x2 tiles; damaged adds roof holes + flames, last state is burning with smoke touching the cell top",
+   "source": "ref_hall.jpg, ref_hall_dmg1.jpg, ref_hall_dmg2.jpg"
+  },
+  "raider_boat.png": {
+   "size": [
+    432,
+    54
+   ],
+   "cell": 54,
+   "aims": 8,
+   "pivot": [
+    27,
+    27
+   ],
+   "layout": "cols = heading i*45deg clockwise from up (bow direction); = frame 0 (oars swept forward) of raider_boat_oars.png",
+   "source": "ref_boat_row2.jpg"
+  },
+  "raider_boat_oars.png": {
+   "size": [
+    432,
+    216
+   ],
+   "cell": 54,
+   "aims": 8,
+   "frames": 4,
+   "fps": 6,
+   "rows": "4 rowing frames: oars forward, out, back, out",
+   "pivot": [
+    27,
+    27
+   ],
+   "layout": "cols = heading i*45deg clockwise from up, rows = animation frame (loop 0,1,2,3)",
+   "source": "ref_boat_row2.jpg"
+  },
+  "proj_arrow.png": {
+   "size": [
+    96,
+    12
+   ],
+   "cell": 12,
+   "frames": 8,
+   "pivot": [
+    6,
+    6
+   ],
+   "layout": "cols = heading i*45deg clockwise from up",
+   "source": "ref_proj.jpg"
+  },
+  "proj_cannonball.png": {
+   "size": [
+    96,
+    12
+   ],
+   "cell": 12,
+   "frames": 8,
+   "pivot": [
+    6,
+    6
+   ],
+   "layout": "cols = heading i*45deg clockwise from up",
+   "source": "ref_proj.jpg"
+  },
+  "proj_frost_bolt.png": {
+   "size": [
+    112,
+    14
+   ],
+   "cell": 14,
+   "frames": 8,
+   "pivot": [
+    7,
+    7
+   ],
+   "layout": "cols = heading i*45deg clockwise from up",
+   "source": "ref_proj.jpg"
+  },
+  "proj_rock.png": {
+   "size": [
+    96,
+    12
+   ],
+   "cell": 12,
+   "frames": 8,
+   "pivot": [
+    6,
+    6
+   ],
+   "layout": "cols = 4 tumble frames (repeat twice)",
+   "source": "ref_proj.jpg"
+  },
+  "fx_hits.png": {
+   "size": [
+    96,
+    96
+   ],
+   "cell": 24,
+   "rows": [
+    "arrow_hit",
+    "cannon_hit",
+    "frost_hit",
+    "rock_hit"
+   ],
+   "frames_per_row": [
+    3,
+    4,
+    4,
+    4
+   ],
+   "fps": 14,
+   "pivot": [
+    12,
+    12
+   ],
+   "note": "play once then remove; centred on the impact point",
+   "source": "ref_fx.jpg"
+  },
+  "ui_icons.png": {
+   "size": [
+    192,
+    24
+   ],
+   "cell": 24,
+   "cols": [
+    "archer",
+    "cannon",
+    "frost",
+    "catapult",
+    "upgrade",
+    "sell",
+    "gold",
+    "lives"
+   ],
+   "pivot": [
+    12,
+    12
+   ],
+   "note": "24px icon-only buttons (dark plate + gold border baked in)",
+   "source": "ref_icons.jpg"
+  },
+  "ui_icons_disabled.png": {
+   "size": [
+    192,
+    24
+   ],
+   "cell": 24,
+   "cols": [
+    "archer",
+    "cannon",
+    "frost",
+    "catapult",
+    "upgrade",
+    "sell",
+    "gold",
+    "lives"
+   ],
+   "pivot": [
+    12,
+    12
+   ],
+   "note": "greyed palette-remap of ui_icons.png (cannot afford)",
+   "source": "ui_icons.png"
+  },
+  "coin_sheet.png": {
+   "size": [
+    84,
+    14
+   ],
+   "cell": 14,
+   "frames": 6,
+   "fps": 10,
+   "pivot": [
+    7,
+    7
+   ],
+   "note": "gold coin: frame 0 is the static icon, 6-frame spin",
+   "source": "ref_coin.jpg"
+  },
+  "wave_flag.png": {
+   "size": [
+    24,
+    24
+   ],
+   "cell": 24,
+   "pivot": [
+    12,
+    22
+   ],
+   "note": "wave flag icon (also use it as the next-wave marker on a path start)",
+   "source": "ref_flag.jpg"
+  }
+ },
+ "colours_used_in_sprites": [
+  "ink",
+  "dk",
+  "mid",
+  "lt",
+  "org",
+  "yel",
+  "dsh",
+  "deep",
+  "sea",
+  "seam",
+  "shal",
+  "shl",
+  "wht",
+  "cs",
+  "cd",
+  "sand",
+  "sdk",
+  "gl",
+  "gr",
+  "gd",
+  "for",
+  "brn",
+  "sky",
+  "rdk",
+  "rmid",
+  "rlt",
+  "rhi",
+  "skn",
+  "dbr"
+ ],
+ "notes": {
+  "tile": 32,
+  "path_width_px": 15,
+  "heading_convention": "frame i = heading i*360/N degrees clockwise from up",
+  "mirror": "raider right-facing rows are mirrors of left-facing rows"
+ }
+}
