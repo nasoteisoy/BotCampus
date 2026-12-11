@@ -1,0 +1,130 @@
+/* Dragon Rider look (built from the Sky Islands HUD): pixel map under a clean phone HUD. Blue = you, red = danger/Red, green = good/heal, gold = goal/reward. */
+:root { --blue: #4aa3e6; --red: #e03c32; --green: #5cf08a; --gold: #ffd23c; --panel: rgba(15, 16, 32, .82); }
+body { background: #0f1020; }
+#c { position: fixed; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; }
+.btn em, .sb em, .ub em, #bBoost em { font-style: normal; }
+img { image-rendering: pixelated; }
+#joyR, #joyK { position: fixed; border-radius: 50%; pointer-events: none; display: none; transform: translate(-50%, -50%); z-index: 3; }
+#joyR { width: 100px; height: 100px; border: 3px solid rgba(255, 255, 255, .45); background: rgba(15, 16, 32, .22); }
+#joyK { width: 44px; height: 44px; background: rgba(255, 255, 255, .7); border: 3px solid var(--blue); }
+/* hurt: a thin 2px red edge that pulses twice, instead of a wide smear */
+#hurt { position: fixed; inset: 0; pointer-events: none; z-index: 4; box-shadow: inset 0 0 0 2px rgba(224, 60, 50, .95), inset 0 0 6px 2px rgba(224, 60, 50, .45); opacity: 0; }
+#hurt.on { animation: hurtpulse .5s ease-out; }
+@keyframes hurtpulse { 0% { opacity: 1; } 30% { opacity: .25; } 55% { opacity: .9; } 100% { opacity: 0; } }
+#flash { position: fixed; inset: 0; pointer-events: none; z-index: 4; background: #fff; opacity: 0; }
+#flash.on { animation: fade2 .18s ease-out; }
+@keyframes fade { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fade2 { 0% { opacity: .35; } 100% { opacity: 0; } }
+#ui[hidden] { display: none; }
+/* top bar */
+#top { position: fixed; left: 0; right: 0; top: 0; z-index: 6; display: flex; align-items: center; gap: 4px; padding: max(6px, env(safe-area-inset-top)) 6px 6px; background: linear-gradient(rgba(15, 16, 32, .92), rgba(15, 16, 32, .7)); border-bottom: 2px solid rgba(255, 255, 255, .08); }
+.tb { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; padding: 0; color: #fff; }
+.tb.gold { flex: 0 0 auto; padding: 4px 10px; border-radius: 14px; background: rgba(255, 210, 60, .12); border: 2px solid rgba(255, 210, 60, .5); }
+.tb.foe { justify-content: flex-end; text-align: right; }
+.tc { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.tb.foe .tc { align-items: flex-end; }
+.tl { font-size: 11px; font-weight: 800; color: #c8dcf0; letter-spacing: .02em; white-space: nowrap; }
+.tl em { font-style: normal; color: var(--green); }
+#gold { font-size: 20px; color: var(--gold); line-height: 1; }
+.hbar { display: block; width: 100%; max-width: 110px; height: 10px; border-radius: 6px; background: rgba(255, 255, 255, .14); overflow: hidden; border: 1px solid rgba(255, 255, 255, .25); }
+.hbar i { display: block; height: 100%; width: 100%; transition: width .2s; }
+.hbar i.me { background: var(--blue); } .hbar i.foe { background: var(--red); margin-left: auto; } .hbar i.ok { background: var(--green); }
+.tb.foe .hbar i.foe { float: right; }
+#hp { position: fixed; left: 8px; top: calc(max(6px, env(safe-area-inset-top)) + 64px); z-index: 6; display: flex; flex-direction: column; gap: 3px; padding: 6px 10px; border-radius: 12px; background: var(--panel); width: 130px; }
+#hp.low .hbar i.ok { background: var(--red); animation: blink .5s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .4; } }
+/* side buttons */
+#side { position: fixed; right: 6px; top: calc(max(6px, env(safe-area-inset-top)) + 64px); z-index: 6; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.sb { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 58px; padding: 5px 0 4px; border-radius: 12px; background: var(--panel); border: 2px solid rgba(255, 255, 255, .22); color: #fff; font-size: 11px; font-weight: 800; }
+.sb .ic { color: #fff; }
+.sb.map { width: 78px; padding: 4px; }
+.sb.map canvas { width: 66px; height: 96px; border-radius: 6px; display: block; }
+.sb:active, .ub:active, .tb:active, #hp:active { transform: scale(.94); }
+/* boost */
+#bBoost { position: fixed; right: calc(10px + env(safe-area-inset-right)); bottom: calc(120px + env(safe-area-inset-bottom)); z-index: 6; width: 80px; height: 80px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(15, 16, 32, .6); border: 3px solid rgba(255, 255, 255, .55); color: #fff; font-size: 12px; font-weight: 900; touch-action: none; }
+#bBoost.on { background: rgba(240, 122, 30, .8); border-color: var(--gold); transform: scale(.95); }
+/* upgrade shop bar */
+#shop { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; justify-content: center; gap: 4px; padding: 6px 4px max(8px, env(safe-area-inset-bottom)); background: linear-gradient(rgba(15, 16, 32, .55), rgba(15, 16, 32, .92)); }
+.ub { flex: 1; max-width: 76px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0 3px; border-radius: 12px; background: rgba(42, 44, 54, .9); border: 2px solid rgba(255, 210, 60, .55); color: #fff; font-size: 11px; font-weight: 800; }
+.ub.poor { border-color: rgba(255, 255, 255, .15); color: #8fa8c8; }
+.ub.max { border-color: var(--green); }
+.ub .cost { display: flex; align-items: center; gap: 2px; color: var(--gold); font-size: 12px; }
+.ub.poor .cost { color: #8fa8c8; } .ub.max .cost { color: var(--green); }
+.pips { display: flex; gap: 3px; justify-content: center; }
+.pips i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid #8fa8c8; }
+.pips i.on { background: var(--green); border-color: var(--green); }
+/* toast + banner */
+#toast { position: fixed; left: 50%; top: calc(max(6px, env(safe-area-inset-top)) + 68px); transform: translate(-50%, -8px); z-index: 8; padding: 8px 14px; border-radius: 999px; background: var(--panel); color: #fff; font-weight: 800; font-size: 14px; opacity: 0; transition: all .2s; pointer-events: none; max-width: 58vw; text-align: center; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.good { border: 2px solid var(--green); color: #c8ffd8; } #toast.bad { border: 2px solid var(--red); color: #ffc8c0; }
+#banner { position: fixed; left: 50%; top: 42%; transform: translateX(-50%); z-index: 7; padding: 14px 20px; border-radius: 16px; background: var(--panel); border: 2px solid var(--gold); color: var(--gold); font-weight: 900; font-size: 16px; display: none; text-align: center; }
+#banner.show { display: block; }
+/* tap card */
+.sheet { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: min(440px, 100vw); z-index: 40; background: #141a30; border: 2px solid rgba(255, 255, 255, .2); border-bottom: 0; border-radius: 20px 20px 0 0; padding: 14px 14px max(14px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 96px 1fr; gap: 10px 12px; box-shadow: 0 -10px 40px rgba(0, 0, 0, .6); animation: up .18s ease-out; }
+@keyframes up { from { transform: translate(-50%, 40px); opacity: 0; } }
+.sh-pic { width: 96px; height: 96px; border-radius: 14px; background: #1d4f9e; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.sh-pic img { max-width: 92px; max-height: 92px; }
+.sh-pic canvas { width: 66px; height: 96px; }
+.sh-body h3 { margin: 0 0 4px; font-size: 20px; color: #fff; }
+.sh-body p { margin: 4px 0; font-size: 14px; color: #dbe6f5; display: flex; gap: 6px; align-items: flex-start; }
+.sh-body p.good { color: #b9f7c9; } .sh-body p.good .ic { color: var(--green); flex: none; margin-top: 1px; }
+.sh-body p.bad { color: #ffc0b8; } .sh-body p.bad .ic { color: var(--red); flex: none; margin-top: 1px; }
+.lv { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #c8dcf0; }
+.sh-acts { grid-column: 1 / -1; display: flex; gap: 8px; }
+.sh-acts .btn { flex-direction: row; gap: 6px; font-size: 14px; color: #fff; border-color: rgba(255, 255, 255, .3); }
+.sh-acts .btn.primary { flex: 1; color: #1a1405; font-size: 16px; }
+.sh-acts .btn.primary.poor { background: #2a2c36; color: #8fa8c8; border-color: #464956; box-shadow: none; }
+/* screens */
+.screen.menu { z-index: 30; }
+.screen.help { justify-content: flex-start; overflow-y: auto; touch-action: pan-y; padding-top: max(16px, env(safe-area-inset-top)); }
+.hwrap { display: flex; flex-direction: column; gap: 10px; width: min(420px, 94vw); align-items: stretch; padding-bottom: 24px; }
+.hstep { display: flex; gap: 10px; align-items: center; text-align: left; background: var(--panel); border-radius: 14px; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, .15); }
+.hstep img { width: 56px; height: 56px; object-fit: contain; flex: none; }
+.hstep b { display: block; color: var(--gold); font-size: 16px; } .hstep span { font-size: 13.5px; color: #dbe6f5; }
+.hgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.htile { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border-radius: 12px; background: var(--panel); border: 1px solid rgba(255, 255, 255, .18); color: #fff; font-size: 11px; font-weight: 800; }
+.htile img, .htile svg, .htile canvas { width: 40px; height: 40px; object-fit: contain; }
+.htile em { font-style: normal; }
+.col .btn .lk-t { display: flex; flex-direction: column; align-items: flex-start; text-align: left; line-height: 1.15; }
+.col .btn small { font-size: 12px; font-weight: 600; opacity: .85; }
+.screen.end .title.lose { color: var(--red); text-shadow: 0 0 18px rgba(224, 60, 50, .6); }
+.endpic { width: 96px; height: 96px; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: min(360px, 94vw); }
+.stats div { background: var(--panel); border-radius: 12px; padding: 8px 4px; display: flex; flex-direction: column; gap: 2px; }
+.stats b { color: #fff; font-size: 18px; } .stats span { color: #c8dcf0; font-size: 11px; }
+body.v3d #bMap { display: none; }
+@media (orientation: landscape) and (max-height: 500px) {
+  #shop { left: auto; right: 0; width: 400px; } #bBoost { bottom: calc(96px + env(safe-area-inset-bottom)); } #side { flex-direction: row; } .sb.map { display: none; }
+}
+/* start-screen backdrop: the lobby screens let the dimmed top-down scene on the canvas show through (in-game Menu / Help / win keep their own look) */
+body:not(.inmatch) .screen { background: radial-gradient(ellipse at 50% 42%, rgba(6, 8, 20, .18), rgba(4, 5, 14, .5)); }
+body:not(.inmatch) .screen .title { text-shadow: 0 0 18px rgba(255, 196, 30, .55), 0 3px 0 #6b4b00, 0 0 4px #000; }
+/* tap card: short icon-led phrases (green = helps you, red = hurts you) */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chipg { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 5px; border-radius: 999px; font-size: 13px; font-weight: 800; background: rgba(255, 255, 255, .06); }
+.chipg img, .chipg svg { width: 20px; height: 20px; object-fit: contain; }
+.chipg.good { color: #b9f7c9; border: 1.5px solid rgba(92, 240, 138, .6); } .chipg.good svg { color: var(--green); }
+.chipg.bad { color: #ffc0b8; border: 1.5px solid rgba(224, 60, 50, .6); } .chipg.bad svg { color: var(--red); }
+
+/* Dragon Rider additions */
+.tb.goal { flex: 0 0 auto; padding: 4px 10px; border-radius: 14px; background: rgba(255, 210, 60, .12); border: 2px solid rgba(255, 210, 60, .5); }
+.tb b { font-size: 20px; line-height: 1; } .tb.gold b, .tb.goal b { color: var(--gold); } .tb.foe b { color: #ff8a70; }
+#tFoe { flex: 1; }
+#hp { position: static; width: auto; padding: 0; background: none; }
+#bars { position: fixed; left: 8px; top: calc(max(6px, env(safe-area-inset-top)) + 62px); z-index: 6; display: flex; flex-direction: column; gap: 6px; padding: 6px 10px; border-radius: 12px; background: var(--panel); width: 136px; }
+.barb { display: flex; flex-direction: column; gap: 3px; padding: 0; background: none; border: 0; color: #fff; text-align: left; }
+.hbar i.en { background: #f07a1e; }
+#bBoost img { width: 40px; height: 40px; }
+#bBoost.on { box-shadow: 0 0 22px rgba(240, 122, 30, .9); }
+.ub.busy { border-color: var(--green); } .ub.busy .cost { color: var(--green); }
+.ub img { width: 40px; height: 40px; object-fit: contain; }
+@media (orientation: landscape) and (max-height: 500px) { #bars { top: 60px; } }
+.ub .cost img { width: 16px; height: 16px; }
+.pips:empty { display: none; }
+#toast { top: calc(max(6px, env(safe-area-inset-top)) + 136px); }
+#bBoost { bottom: calc(132px + env(safe-area-inset-bottom)); }
+
+/* Lead: Art review 2: start-screen step icons about 2x */
+.screen .rule .ic { width: 60px; height: 60px; }
+.screen .rule { width: 100px; }
+@media (orientation: landscape) and (max-height: 500px) { .screen .rule .ic { width: 40px; height: 40px; } }

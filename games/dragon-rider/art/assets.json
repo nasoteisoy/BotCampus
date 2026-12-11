@@ -1,0 +1,420 @@
+{
+ "game": "Dragon Rider",
+ "palette": [
+  "#0f1020",
+  "#2a2c36",
+  "#464956",
+  "#7a7e8c",
+  "#f07a1e",
+  "#ffd23c",
+  "#163a7a",
+  "#1d4f9e",
+  "#2563bf",
+  "#2f7fd6",
+  "#4aa3e6",
+  "#84cdf0",
+  "#ffffff",
+  "#c8dcf0",
+  "#8fa8c8",
+  "#ead8a0",
+  "#bfa46c",
+  "#86cc4c",
+  "#55a83c",
+  "#2f7c36",
+  "#1d5730",
+  "#5cff7a",
+  "#b5683a",
+  "#b8e0f8"
+ ],
+ "names": [
+  "ink",
+  "dk",
+  "mid",
+  "lt",
+  "org",
+  "yel",
+  "dsh",
+  "deep",
+  "sea",
+  "seam",
+  "shal",
+  "shl",
+  "wht",
+  "cs",
+  "cd",
+  "sand",
+  "sdk",
+  "gl",
+  "gr",
+  "gd",
+  "for",
+  "hud",
+  "brn",
+  "sky"
+ ],
+ "added_colors": {
+  "rdk": "#6b1426",
+  "rmid": "#b3202a",
+  "rlt": "#e03c32",
+  "rhi": "#ff8a70",
+  "pdk": "#4b2a78",
+  "pmid": "#8a58c8"
+ },
+ "added_note": "6 added: red ramp (same 4 as Sky Islands red team) + purple pair for the wild dragon. Everything else is the Sky Islands 24.",
+ "used_added_colors": [
+  "pdk",
+  "pmid",
+  "rdk",
+  "rhi",
+  "rlt",
+  "rmid"
+ ],
+ "heading_convention": "frame i = heading i*360/N degrees clockwise from up",
+ "rig_note": "dragon sheets rows: flap frames then glide/hover frames; wings = 3 hinged segments, tail = 4 chained segments",
+ "assets": {
+  "dragon_gold_sheet.png": {
+   "size": [
+    1856,
+    696
+   ],
+   "cell": 58,
+   "angles": 32,
+   "rows": [
+    "flap0..flap7",
+    "glide0..glide3"
+   ],
+   "flap_frames": 8,
+   "glide_frames": 4,
+   "pivot": [
+    29,
+    29
+   ],
+   "layout": "cols=heading (32, frame i = i*360/32 deg clockwise from up), rows = 8 wing-flap frames then 4 glide frames (wings held, tail sways)",
+   "source": "GenerateImage refs ref_dragon_body/wing/tail.jpg, articulated in tools/stage1_dragons.py"
+  },
+  "dragon_red_sheet.png": {
+   "size": [
+    1856,
+    696
+   ],
+   "cell": 58,
+   "angles": 32,
+   "rows": [
+    "flap0..flap7",
+    "glide0..glide3"
+   ],
+   "flap_frames": 8,
+   "glide_frames": 4,
+   "pivot": [
+    29,
+    29
+   ],
+   "layout": "cols=heading (32, frame i = i*360/32 deg clockwise from up), rows = 8 wing-flap frames then 4 glide frames (wings held, tail sways)",
+   "source": "GenerateImage refs ref_dragon_body/wing/tail.jpg, articulated in tools/stage1_dragons.py; palette remap of gold: {\"brn\": \"rmid\", \"org\": \"rlt\", \"yel\": \"rhi\"}"
+  },
+  "dragon_green_sheet.png": {
+   "size": [
+    1856,
+    696
+   ],
+   "cell": 58,
+   "angles": 32,
+   "rows": [
+    "flap0..flap7",
+    "glide0..glide3"
+   ],
+   "flap_frames": 8,
+   "glide_frames": 4,
+   "pivot": [
+    29,
+    29
+   ],
+   "layout": "cols=heading (32, frame i = i*360/32 deg clockwise from up), rows = 8 wing-flap frames then 4 glide frames (wings held, tail sways)",
+   "source": "GenerateImage refs ref_dragon_body/wing/tail.jpg, articulated in tools/stage1_dragons.py; palette remap of gold: {\"brn\": \"gd\", \"org\": \"shal\", \"yel\": \"shl\", \"sand\": \"wht\", \"sdk\": \"cs\"}"
+  },
+  "wild_dragon_sheet.png": {
+   "size": [
+    2304,
+    864
+   ],
+   "cell": 72,
+   "angles": 32,
+   "rows": [
+    "flap0..flap7",
+    "glide0..glide3"
+   ],
+   "flap_frames": 8,
+   "glide_frames": 4,
+   "pivot": [
+    36,
+    36
+   ],
+   "layout": "same as dragon_*_sheet.png",
+   "source": "GenerateImage refs ref_wild_body/wing/tail.jpg, same rig; brightening remap {\"dk\": \"pdk\", \"pdk\": \"pmid\", \"pmid\": \"cd\"}"
+  },
+  "baby_fire_sheet.png": {
+   "size": [
+    896,
+    224
+   ],
+   "cell": 28,
+   "angles": 32,
+   "rows": [
+    "flap0..flap5",
+    "hover0..hover1"
+   ],
+   "flap_frames": 6,
+   "glide_frames": 2,
+   "pivot": [
+    14,
+    14
+   ],
+   "layout": "cols=heading (32), rows = 6 wing-flap frames then 2 hover frames",
+   "source": "GenerateImage ref_baby.jpg body + player wing/tail parts scaled down, same rig; palette remap {\"brn\": \"rmid\", \"org\": \"rlt\", \"yel\": \"rhi\"}"
+  },
+  "baby_moss_sheet.png": {
+   "size": [
+    896,
+    224
+   ],
+   "cell": 28,
+   "angles": 32,
+   "rows": [
+    "flap0..flap5",
+    "hover0..hover1"
+   ],
+   "flap_frames": 6,
+   "glide_frames": 2,
+   "pivot": [
+    14,
+    14
+   ],
+   "layout": "cols=heading (32), rows = 6 wing-flap frames then 2 hover frames",
+   "source": "GenerateImage ref_baby.jpg body + player wing/tail parts scaled down, same rig; palette remap {\"brn\": \"gd\", \"org\": \"gr\", \"yel\": \"gl\"}"
+  },
+  "baby_tide_sheet.png": {
+   "size": [
+    896,
+    224
+   ],
+   "cell": 28,
+   "angles": 32,
+   "rows": [
+    "flap0..flap5",
+    "hover0..hover1"
+   ],
+   "flap_frames": 6,
+   "glide_frames": 2,
+   "pivot": [
+    14,
+    14
+   ],
+   "layout": "cols=heading (32), rows = 6 wing-flap frames then 2 hover frames",
+   "source": "GenerateImage ref_baby.jpg body + player wing/tail parts scaled down, same rig; palette remap {\"brn\": \"sea\", \"org\": \"shal\", \"yel\": \"shl\", \"sand\": \"cs\", \"sdk\": \"cd\"}"
+  },
+  "fire_breath_sheet.png": {
+   "size": [
+    768,
+    96
+   ],
+   "cell": 24,
+   "angles": 32,
+   "rows": [
+    "flicker0..3"
+   ],
+   "frames": 4,
+   "fps": 14,
+   "pivot": [
+    12,
+    12
+   ],
+   "layout": "cols=heading (32, i*360/32 deg clockwise from up, flame flies along heading), rows=4 flicker frames (each a different GenerateImage flame shape)",
+   "source": "ref_breath.jpg"
+  },
+  "hit_puff_sheet.png": {
+   "size": [
+    156,
+    26
+   ],
+   "cell": 26,
+   "frames": 6,
+   "fps": 16,
+   "pivot": [
+    13,
+    13
+   ],
+   "source": "ref_puff.jpg (6-frame sheet cut and quantized; one scale for every frame)"
+  },
+  "egg_sheet.png": {
+   "size": [
+    72,
+    24
+   ],
+   "cell": 24,
+   "cols": [
+    "fire",
+    "moss",
+    "tide"
+   ],
+   "pivot": [
+    12,
+    12
+   ],
+   "note": "loose egg pickups / inventory",
+   "source": "ref_eggs.jpg split into 3"
+  },
+  "nest_sheet.png": {
+   "size": [
+    144,
+    108
+   ],
+   "cell": 36,
+   "cols": [
+    "egg still",
+    "egg wobble left",
+    "egg wobble right",
+    "empty nest (captured)"
+   ],
+   "rows": [
+    "fire",
+    "moss",
+    "tide"
+   ],
+   "pivot": [
+    18,
+    18
+   ],
+   "source": "ref_nest_v2.jpg (twig+straw) + ref_eggs.jpg (egg layer rotated about its base for the wobble)"
+  },
+  "hatch_fire_sheet.png": {
+   "size": [
+    192,
+    32
+   ],
+   "cell": 32,
+   "frames": 6,
+   "fps": 6,
+   "pivot": [
+    16,
+    16
+   ],
+   "note": "frames: intact, 1 crack, many cracks + wobble, shell pops open, baby climbing out, baby among shell pieces",
+   "source": "ref_hatch_fire_v2.jpg (6-frame sheet; GenerateImage with ref_baby.jpg as reference so the baby matches baby_*_sheet.png)"
+  },
+  "hatch_moss_sheet.png": {
+   "size": [
+    192,
+    32
+   ],
+   "cell": 32,
+   "frames": 6,
+   "fps": 6,
+   "pivot": [
+    16,
+    16
+   ],
+   "note": "frames: intact, 1 crack, many cracks + wobble, shell pops open, baby climbing out, baby among shell pieces",
+   "source": "ref_hatch_moss_v2.jpg (6-frame sheet; GenerateImage with ref_baby.jpg as reference so the baby matches baby_*_sheet.png)"
+  },
+  "hatch_tide_sheet.png": {
+   "size": [
+    192,
+    32
+   ],
+   "cell": 32,
+   "frames": 6,
+   "fps": 6,
+   "pivot": [
+    16,
+    16
+   ],
+   "note": "frames: intact, 1 crack, many cracks + wobble, shell pops open, baby climbing out, baby among shell pieces",
+   "source": "ref_hatch_tide_v2.jpg (6-frame sheet; GenerateImage with ref_baby.jpg as reference so the baby matches baby_*_sheet.png)"
+  },
+  "airship_sheet.png": {
+   "size": [
+    1408,
+    44
+   ],
+   "cell": 44,
+   "angles": 32,
+   "pivot": [
+    22,
+    22
+   ],
+   "layout": "cols=heading (32); single frame per heading = prop frame 0 (same as airship_prop_sheet row 0)",
+   "source": "ref_airship_v2.jpg (hull, no propellers) + ref_prop.jpg"
+  },
+  "airship_prop_sheet.png": {
+   "size": [
+    1408,
+    176
+   ],
+   "cell": 44,
+   "angles": 32,
+   "frames": 4,
+   "fps": 14,
+   "pivot": [
+    22,
+    22
+   ],
+   "layout": "cols=heading (32), rows = 4 propeller frames (both props rotated 0/45/90/135 deg about their hubs; loop at ~14 fps)",
+   "source": "ref_airship_v2.jpg + ref_prop.jpg (generated prop part, rotated in index space)"
+  },
+  "capture_ring_sheet.png": {
+   "size": [
+    416,
+    104
+   ],
+   "cell": 52,
+   "frames": 8,
+   "rows": [
+    "gold (player capturing)",
+    "red (hunters taking it back)"
+   ],
+   "pivot": [
+    26,
+    26
+   ],
+   "progress": "frame k = k/8 of the ring filled clockwise from 12 o'clock; unfilled part is dark stone",
+   "source": "ref_ring.jpg"
+  },
+  "capture_ring_track.png": {
+   "size": [
+    52,
+    52
+   ],
+   "cell": 52,
+   "frames": 1,
+   "pivot": [
+    26,
+    26
+   ],
+   "note": "progress 0: empty track",
+   "source": "ref_ring.jpg"
+  },
+  "ui_icons_sheet.png": {
+   "size": [
+    120,
+    48
+   ],
+   "cell": 24,
+   "cols": [
+    "speed",
+    "fire",
+    "armor",
+    "eggs",
+    "dragons"
+   ],
+   "rows": [
+    "normal",
+    "disabled"
+   ],
+   "pivot": [
+    12,
+    12
+   ],
+   "source": "ref_icon_speed/armor.jpg copied from Sky Islands refs (same icons for same stat); ref_icon_fire/egg/dragon.jpg new GenerateImage in the same tile style"
+  }
+ }
+}
