@@ -544,3 +544,8 @@ body.reduce #fx .spark, body.reduce .monshake { display: none; animation: none; 
 
 /* r6.1: hide the "X plays..." banner while the roll popup or the clash box is open */
 body:has(#stage .rollbox) #fx .banner, body:has(#fx .clash) #fx .banner { visibility: hidden; }
+
+/* r6.2: steal/destroy show cards get a larger name so the full name fits */
+#fx .flyc.show .nm { font-size: min(17px, calc(var(--bw, 150px) * 0.125)); padding: 8px 2px 4px; white-space: nowrap; text-overflow: clip; letter-spacing: -0.2px; }
+/* r6.2: status pill fits "Pick a target" on phones */
+@media (max-width: 430px) { .pill { gap: 5px; padding-left: 6px; padding-right: 6px; } .pill .txt { font-size: 13px; } .pill .gems em { display: none; } }

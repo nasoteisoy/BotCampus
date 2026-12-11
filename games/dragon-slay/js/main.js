@@ -249,10 +249,55 @@ function partySpot(p) {
   return rectOf(row && (party || row));
 }
 function cardSpot(uid) { return rectOf(document.querySelector('#app [data-uid="' + CSS.escape(uid) + '"]')); }
+// r6.2: center of the open table between the rival rows and my party, so the steal/destroy show does not sit on the monsters.
+// r6.2: shrink the show card if neither open band (above / below the monsters) fits the full size.
+function showBands() {
+  const mons = [...document.querySelectorAll('#mid .mons .cd')].map(rectOf).filter(Boolean);
+  const mr = rectOf($('#mid .mons'));
+  const monTop = mons.length ? Math.min(...mons.map((r) => r.top)) : (mr ? mr.top : innerHeight * 0.45);
+  const monBot = mons.length ? Math.max(...mons.map((r) => r.bottom)) : (mr ? mr.bottom : innerHeight * 0.6);
+  const topBar = rectOf(document.querySelector('.top'));
+  let top = topBar ? topBar.bottom + 6 : 56;
+  if (innerHeight >= innerWidth || innerWidth < 700) for (const f of [...document.querySelectorAll('#foes .foe')].map(rectOf).filter(Boolean)) if (f.bottom < monTop) top = Math.max(top, f.bottom + 6);
+  // landscape: rival rows are on the left, so the open band starts under the top bar; only count rival content in the middle columns
+  if (!(innerHeight >= innerWidth || innerWidth < 700)) {
+    const cx0 = innerWidth * 0.3, cx1 = innerWidth * 0.7;
+    for (const c of [...document.querySelectorAll('#foes .cd')].map(rectOf).filter(Boolean)) if (c.bottom < monTop && c.right > cx0 && c.left < cx1) top = Math.max(top, c.bottom + 6);
+  }
+  const mine = rectOf($('#mine'));
+  const bot = mine && mine.top > monBot ? mine.top - 6 : innerHeight - 160;
+  return { top, bot, monTop, monBot };
+}
+function showFitW() {
+  const b = showBands(); const gap = Math.max(b.monTop - b.top, b.bot - b.monBot) - 8;
+  return Math.round(Math.max(64, Math.min(showW(), gap * 3 / 4 / 1.12)));
+}
+function showCenter() {
+  const h = showFitW() * 4 / 3;
+  const mons = [...document.querySelectorAll('#mid .mons .cd')].map(rectOf).filter(Boolean);
+  const piles = [...document.querySelectorAll('#mid .piles .cd, #mid .piles .pile')].map(rectOf).filter(Boolean);
+  const mr = rectOf($('#mid .mons'));
+  const monTop = mons.length ? Math.min(...mons.map((r) => r.top)) : (mr ? mr.top : innerHeight * 0.45);
+  const monBot = mons.length ? Math.max(...mons.map((r) => r.bottom)) : (mr ? mr.bottom : innerHeight * 0.6);
+  // top of the open area: lowest rival card/row that sits in the upper part of the screen, else the top bar
+  const topBar = rectOf(document.querySelector('.top'));
+  let top = topBar ? topBar.bottom + 6 : 56;
+  const foes = [...document.querySelectorAll('#foes .foe')].map(rectOf).filter(Boolean);
+  if (innerHeight >= innerWidth || innerWidth < 700) { for (const f of foes) if (f.bottom < monTop) top = Math.max(top, f.bottom + 6); }
+  const mine = rectOf($('#mine'));
+  const bot = mine && mine.top > monBot ? mine.top - 6 : innerHeight - 160;
+  let y;
+  if (monTop - top >= h + 4) y = (top + monTop) / 2;            // open band above the monsters
+  else if (bot - monBot >= h + 4) y = (monBot + bot) / 2;       // open band below the monsters
+  else y = (top + bot) / 2;                                     // tight (landscape): center, card covers monsters
+  y = Math.max(h / 2 + 4, Math.min(innerHeight - h / 2 - 4, y));
+  return { x: innerWidth / 2, y };
+}
 function stageCenter() {
   const m = rectOf($('#mid')) || { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
   return centerOf(m);
 }
+function showW() { return Math.round(Math.min(200, Math.max(130, Math.min(innerWidth, innerHeight) * 0.42))); }
 function bigW() { return innerWidth > 700 && innerHeight < 500 ? 120 : Math.min(190, innerWidth * 0.46); }
 // A card clone used for flights: art, name, kind + type corner badges.
 function flyCard(c, w) {
@@ -451,19 +496,21 @@ async function slayShow(e) {
 async function moveShow(e) {
   const from = cardSpot(e.c);
   if (!from) { await captionShow(e); return; }
-  const c0 = centerOf(from); const n = flyCard(e.c, from.width); place(n, c0.x, c0.y, 1, 0);
+  const c0 = centerOf(from);
+  // r6.2: steal and destroy are built at the big show size (so the full name is drawn) and shown centered.
+  const show = e.t === 'steal' || e.t === 'destroy';
+  const bw = show ? showFitW() : from.width;
+  const n = flyCard(e.c, bw); if (show) { n.classList.add('show'); n.style.setProperty('--bw', bw + 'px'); } const s0 = from.width / bw; place(n, c0.x, c0.y, s0, 0);
   const src = document.querySelector('#app [data-uid="' + CSS.escape(e.c) + '"]'); if (src) src.style.visibility = 'hidden';
+  const ctr = showCenter();
   if (e.t === 'destroy') {
     sfx.burn && sfx.burn(); flash('#ff3b3b', false);
     n.classList.add('burn');
-    // r6.1: lift the destroyed card to the middle and grow it so the burn reads on a phone.
-    const ctr = stageCenter(); const grow = Math.max(1, Math.min(2.6, (bigW() * 0.8) / from.width));
-    const lx = ctr.x - c0.x, ly = ctr.y - c0.y;
-    await anim(n, [{ transform: tf(0, 0, 1, 0) }, { transform: tf(lx, ly, grow, -4) }], 320, { easing: 'cubic-bezier(.2,.8,.3,1)' });
+    await anim(n, [{ transform: tf(0, 0, s0, 0) }, { transform: tf(ctr.x - c0.x, ctr.y - c0.y, 1, -4) }], 320, { easing: 'cubic-bezier(.2,.8,.3,1)' });
     n.getAnimations().forEach((a) => a.cancel());
-    place(n, ctr.x, ctr.y, grow, -4);
+    place(n, ctr.x, ctr.y, 1, -4);
     burst(ctr.x, ctr.y, '#ff5a3c', 16, 90);
-    await anim(n, [{ transform: tf(0, 0, grow, -4), filter: 'brightness(1)' }, { transform: tf(0, -6, grow * 1.05, -7), filter: 'brightness(1.6) sepia(1) hue-rotate(-30deg)', offset: .35 }, { transform: tf(0, 30, grow * .7, 6), filter: 'brightness(.2) sepia(1)', opacity: 0 }], 900);
+    await anim(n, [{ transform: tf(0, 0, 1, -4), filter: 'brightness(1)' }, { transform: tf(0, -6, 1.05, -7), filter: 'brightness(1.6) sepia(1) hue-rotate(-30deg)', offset: .35 }, { transform: tf(0, 30, .7, 6), filter: 'brightness(.2) sepia(1)', opacity: 0 }], 900);
     n.remove(); await W(200); return;
   }
   let dest = null, color = '#f2c230';
@@ -472,10 +519,22 @@ async function moveShow(e) {
   else if (e.t === 'dig') dest = handSpot(e.p);
   else dest = rectOf($('#discardPile'));
   const to = dest ? centerOf(dest) : { x: c0.x, y: c0.y - 120 };
-  const steal = e.t === 'steal'; const mc = steal ? stageCenter() : null;
-  const mx = steal ? mc.x - c0.x : (to.x - c0.x) * .5, my = steal ? mc.y - c0.y : (to.y - c0.y) * .5 - 40;
+  if (e.t === 'steal') {
+    trail(c0, ctr, color); sfx.card();
+    await anim(n, [{ transform: tf(0, 0, s0, 0) }, { transform: tf(ctr.x - c0.x, ctr.y - c0.y, 1, -4) }], 420, { easing: 'cubic-bezier(.2,.8,.3,1)' });
+    n.getAnimations().forEach((a) => a.cancel());
+    place(n, ctr.x, ctr.y, 1, -4);
+    burst(ctr.x, ctr.y, '#f2c230', 12, 80);
+    await W(650);
+    const endS = dest ? Math.max(.25, dest.width / bw) : .4;
+    trail(ctr, to, color);
+    await anim(n, [{ transform: tf(0, 0, 1, -4) }, { transform: tf(to.x - ctr.x, to.y - ctr.y, endS, 0), opacity: 1 }], 480, { easing: 'cubic-bezier(.4,0,.3,1)' });
+    n.getAnimations().forEach((a) => a.cancel());
+    await anim(n, [{ opacity: 1 }, { opacity: 0 }], 160);
+    n.remove(); await W(150); return;
+  }
   trail(c0, to, color); sfx.card();
-  await anim(n, [{ transform: tf(0, 0, 1, 0) }, { transform: tf(mx, my, steal ? Math.max(1.25, (bigW() * 0.62) / from.width) : 1.25, -6), offset: .5 }, { transform: tf(to.x - c0.x, to.y - c0.y, dest ? Math.max(.3, dest.width / from.width) : .5, 0), opacity: 1 }], 800, { easing: 'cubic-bezier(.3,.6,.3,1)' });
+  await anim(n, [{ transform: tf(0, 0, 1, 0) }, { transform: tf((to.x - c0.x) * .5, (to.y - c0.y) * .5 - 40, 1.25, -6), offset: .5 }, { transform: tf(to.x - c0.x, to.y - c0.y, dest ? Math.max(.3, dest.width / from.width) : .5, 0), opacity: 1 }], 800, { easing: 'cubic-bezier(.3,.6,.3,1)' });
   n.getAnimations().forEach((a) => a.cancel());
   await anim(n, [{ opacity: 1 }, { opacity: 0 }], 160, { easing: 'cubic-bezier(.3,.6,.3,1)' });
   n.remove(); await W(150);
