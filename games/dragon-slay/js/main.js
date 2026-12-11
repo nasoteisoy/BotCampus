@@ -181,12 +181,24 @@ async function pump() {
       for (const e of b.evs) { curEv = e; await animate(e); skipEv = false; }
       curEv = null;
       S = b.ns; holdRender = false; render(); holdRender = batches.length > 0;
+      if (!batches.length) hideBanners(); // r6.3b: the board now shows the result (often "Your turn"); no action banner may stay over it
     }
   } catch (err) { console.error(err); }
   S = L; holdRender = false;
-  busy = false; pumping = false; clearFx();
+  busy = false; pumping = false;
+  // r6.3: a played card that is still held after its batch (a magic card like Wild Gust has no join/equip to carry it off)
+  // flies to the discard pile, unless a challenge / dice-card decision is still open on it.
+  const nk = L && L.need ? L.need.k : 'main';
+  if (held && nk !== 'challenge' && nk !== 'mod') {
+    busy = true;
+    try { if (speed === 'instant' || motionOff()) dropHeld(); else await heldTo(rectOf($('#discardPile'))); } catch (e) { dropHeld(); }
+    busy = false;
+  }
+  clearFx();
   render(); saveSolo();
   parkHeld();
+  sweepFx();
+  { const pt = $('#pill .txt'); if (pt && pt.textContent.trim() === 'Your turn' && !busy) hideBanners(); }
   schedule();
 }
 function schedule() {
@@ -234,8 +246,30 @@ document.addEventListener('click', (e) => {
   e.preventDefault(); e.stopPropagation(); fastForward();
 }, true);
 
+// r6.3: guaranteed cleanup. Every fx node gets a max lifetime; when idle, nothing but a legitimately held card may stay in #fx.
+const FX_LIFE_MS = 9000;
+const BANNER_LIFE_MS = 4000; // r6.3b: a banner never outlives its action by more than this once idle
+function fxRootObserved() {
+  let f = $('#fx'); if (!f) { f = el('<div id="fx"></div>'); document.body.append(f); }
+  if (!f.__obs) {
+    f.__obs = new MutationObserver((ms) => { for (const mu of ms) for (const n of mu.addedNodes) if (n.nodeType === 1) { setTimeout(() => { if (n.isConnected && !(held && n === held.node && heldKeep())) n.remove(); }, FX_LIFE_MS); if (n.classList.contains('banner')) setTimeout(() => { if (n.isConnected && !busy) n.remove(); }, BANNER_LIFE_MS); } });
+    f.__obs.observe(f, { childList: true });
+  }
+  return f;
+}
+function heldKeep() { const nk = L && L.need ? L.need.k : ''; return nk === 'challenge' || nk === 'mod' || busy; }
+function sweepFx() {
+  if (busy) return;
+  const f = $('#fx'); if (!f) return;
+  if (held && !held.node.isConnected) held = null;
+  const nk = L && L.need ? L.need.k : '';
+  if (held && nk !== 'challenge' && nk !== 'mod') dropHeld();
+  [...f.children].forEach((c) => { if (!(held && c === held.node)) c.remove(); });
+  const pt = $('#pill .txt'); if (pt && pt.textContent.trim() === 'Your turn') hideBanners();
+}
+setInterval(() => { if (!busy && $('#fx') && $('#fx').children.length) sweepFx(); }, 1200);
 const fxRoot = () => { let f = $('#fx'); if (!f) { f = el('<div id="fx"></div>'); document.body.append(f); } return f; };
-function clearFx() { const f = $('#fx'); if (f) [...f.children].forEach((c) => { if (!(held && c === held.node)) c.remove(); }); document.querySelectorAll('.spot').forEach((n) => n.classList.remove('spot')); running = []; }
+function clearFx() { const f = $('#fx'); if (held && !held.node.isConnected) held = null; if (f) [...f.children].forEach((c) => { if (!(held && c === held.node)) c.remove(); }); document.querySelectorAll('.spot').forEach((n) => n.classList.remove('spot')); running = []; }
 const rectOf = (n) => (n ? n.getBoundingClientRect() : null);
 const centerOf = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
 function playerRow(p) { return p === ME ? $('#mine') : document.querySelector('#foes .foe[data-player="' + p + '"]'); }
@@ -305,7 +339,7 @@ function flyCard(c, w) {
   const n = el('<div class="cd lg flyc" style="--art:url(' + artOf(c) + ')"><i class="nm">' + esc(d.name) + '</i></div>');
   n.insertAdjacentHTML('afterbegin', cornerMarks(d));
   n.style.width = w + 'px'; n.style.height = (w * 4 / 3) + 'px';
-  fxRoot().append(n); return n;
+  fxRootObserved().append(n); return n;
 }
 function place(n, cx, cy, s = 1, rot = 0) { n.style.left = cx + 'px'; n.style.top = cy + 'px'; n.style.transform = 'translate(-50%,-50%) scale(' + s + ') rotate(' + rot + 'deg)'; }
 const tf = (dx, dy, s = 1, rot = 0) => 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px)) scale(' + s + ') rotate(' + rot + 'deg)';
@@ -317,7 +351,7 @@ async function spotlight(p, verb) {
   if (spotP !== p || verb) {
     document.querySelectorAll('.spot').forEach((n) => n.classList.remove('spot'));
     const row = playerRow(p); if (row) row.classList.add('spot');
-    const fx = fxRoot(); fx.querySelectorAll('.banner').forEach((b) => b.remove());
+    const fx = fxRootObserved(); fx.querySelectorAll('.banner').forEach((b) => b.remove());
     const b = el('<div class="banner ' + (p === ME ? 'mine' : '') + '"><span>' + esc(bannerText(p, verb)) + '</span></div>');
     fx.append(b);
     sfx.whoosh && sfx.whoosh();
@@ -326,11 +360,13 @@ async function spotlight(p, verb) {
   }
   spotP = p;
 }
+// r6.3b: remove action banners ("You play...", "Ember draws...") and the row glow.
+function hideBanners() { const f = $('#fx'); if (f) f.querySelectorAll('.banner').forEach((b) => b.remove()); document.querySelectorAll('.spot').forEach((n) => n.classList.remove('spot')); spotP = null; }
 function clearBanner() { const f = $('#fx'); if (f) f.querySelectorAll('.banner').forEach((b) => b.remove()); document.querySelectorAll('.spot').forEach((n) => n.classList.remove('spot')); spotP = null; }
 
 function burst(cx, cy, color = '#f2c230', n = 14, dist = 70) {
   if (motionOff()) return;
-  const fx = fxRoot();
+  const fx = fxRootObserved();
   for (let i = 0; i < n; i++) {
     const s = el('<i class="spark" style="background:' + color + '"></i>'); s.style.left = cx + 'px'; s.style.top = cy + 'px'; fx.append(s);
     const a = (Math.PI * 2 * i) / n + Math.random() * 0.4, d = dist * (0.6 + Math.random() * 0.6);
@@ -339,7 +375,7 @@ function burst(cx, cy, color = '#f2c230', n = 14, dist = 70) {
 }
 function trail(from, to, color = '#f2c230') {
   if (motionOff()) return;
-  const fx = fxRoot(); const steps = 7;
+  const fx = fxRootObserved(); const steps = 7;
   for (let i = 1; i <= steps; i++) {
     const k = i / (steps + 1); const x = from.x + (to.x - from.x) * k, y = from.y + (to.y - from.y) * k - Math.sin(k * Math.PI) * 40;
     const s = el('<i class="spark trail" style="background:' + color + '"></i>'); s.style.left = x + 'px'; s.style.top = y + 'px'; fx.append(s);
@@ -348,7 +384,7 @@ function trail(from, to, color = '#f2c230') {
 }
 function clearStamps() { document.querySelectorAll('#fx .stamp').forEach((s) => s.remove()); }
 function stamp(text, tone, cx, cy) {
-  const s = el('<div class="stamp ' + tone + '">' + esc(text) + '</div>'); fxRoot().append(s); s.style.left = cx + 'px'; s.style.top = cy + 'px';
+  const s = el('<div class="stamp ' + tone + '">' + esc(text) + '</div>'); fxRootObserved().append(s); s.style.left = cx + 'px'; s.style.top = cy + 'px';
   anim(s, [{ opacity: 0, transform: 'translate(-50%,-50%) scale(1.6) rotate(-14deg)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(.92) rotate(-8deg)', offset: .6 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1) rotate(-8deg)' }], 320, { easing: 'ease-out' });
   return s;
 }
@@ -541,26 +577,58 @@ async function moveShow(e) {
 }
 async function captionShow(e) {
   if (!e.txt) return;
-  const b = el('<div class="banner small ' + (e.p === ME ? 'mine' : '') + '"><span>' + esc(e.txt) + '</span></div>'); fxRoot().append(b);
+  const b = el('<div class="banner small ' + (e.p === ME ? 'mine' : '') + '"><span>' + esc(e.txt) + '</span></div>'); fxRootObserved().append(b);
   await anim(b, [{ opacity: 0, transform: 'translate(-50%,10px)' }, { opacity: 1, transform: 'translate(-50%,0)' }], 200);
   await W(700); b.remove();
 }
+// r6.3: draws fly one card at a time from the Draw pile to the hand (rival draws: to the rival's card backs), ~520 ms each with a short stagger and a flip/scale pop.
+function drawCount(e) {
+  if (e.n) return e.n;
+  const t = e.txt || '';
+  let mm = t.match(/draws (\d+)/); if (mm) return +mm[1];
+  if (/draws a card/.test(t)) return 1;
+  return 1;
+}
+async function drawShow(e) {
+  const deck = rectOf($('#deckPile'));
+  const to = handSpot(e.p);
+  if (!deck || !to) { await captionShow(e); return; }
+  const a = centerOf(deck), b = centerOf(to);
+  const count = Math.max(1, Math.min(6, drawCount(e)));
+  const mine = e.p === ME;
+  for (let i = 0; i < count; i++) {
+    if (skipEv) break;
+    const n = el('<div class="cd md back flyc drawfly"></div>'); fxRootObserved().append(n);
+    n.style.width = '58px'; n.style.height = '78px'; place(n, a.x, a.y, 0.9, 0);
+    sfx.card();
+    const jx = (i - (count - 1) / 2) * 6;
+    await anim(n, [
+      { transform: tf(0, 0, 0.9, 0) + ' rotateY(0deg)', opacity: 1 },
+      { transform: tf((b.x - a.x) * .45 + jx, (b.y - a.y) * .45 - 70, 1.35, mine ? 8 : -8) + ' rotateY(180deg)', offset: .5 },
+      { transform: tf(b.x - a.x + jx, b.y - a.y, mine ? 1.05 : 0.8, 0) + ' rotateY(360deg)', opacity: 1 },
+    ], 470, { easing: 'cubic-bezier(.3,.7,.3,1)' });
+    await anim(n, [{ transform: tf(b.x - a.x + jx, b.y - a.y, mine ? 1.05 : 0.8, 0), opacity: 1 }, { transform: tf(b.x - a.x + jx, b.y - a.y, mine ? 1.2 : 0.9, 0), opacity: 0 }], 90);
+    n.remove();
+    if (i < count - 1) await W(110);
+  }
+}
 async function arcShow(e) {
-  // draws / discards: quick arcs
+  // discards / digs: quick arcs; draws: one card at a time (r6.3)
+  if (e.t === 'draw') return drawShow(e);
   const deck = rectOf($('#deckPile')), disc = rectOf($('#discardPile'));
   let from, to, face = null;
-  if (e.t === 'draw' || e.t === 'dig') { from = e.t === 'dig' ? disc : deck; to = handSpot(e.p); }
+  if (e.t === 'dig') { from = disc; to = handSpot(e.p); }
   else { from = handSpot(e.p); to = disc; face = e.c || null; }
   if (!from || !to) { await captionShow(e); return; }
   const a = centerOf(from), b = centerOf(to);
-  const n = face ? flyCard(face, 60) : el('<div class="cd md back flyc"></div>'); if (!face) fxRoot().append(n);
+  const n = face ? flyCard(face, 60) : el('<div class="cd md back flyc"></div>'); if (!face) fxRootObserved().append(n);
   n.style.width = '54px'; n.style.height = '72px'; place(n, a.x, a.y, 1, 0);
   sfx.card();
   await anim(n, [{ transform: tf(0, 0, 1, 0) }, { transform: tf((b.x - a.x) * .5, (b.y - a.y) * .5 - 60, 1.1, 12), offset: .5 }, { transform: tf(b.x - a.x, b.y - a.y, .8, 0), opacity: .4 }], 520);
   n.remove();
 }
 async function challengeShow(e) {
-  const fx = fxRoot();
+  const fx = fxRootObserved();
   const box = el('<div class="clash"><div class="side a"><b>' + esc(who(e.p)) + '</b><div class="dice">' + dieHtml(1, 'tumble') + dieHtml(1, 'tumble') + '</div><strong class="tot">?</strong><em>Challenge</em></div>' +
     '<div class="vs">VS</div><div class="side b"><b>' + esc(who(e.vs)) + '</b><div class="dice">' + dieHtml(1, 'tumble') + dieHtml(1, 'tumble') + '</div><strong class="tot">?</strong><em>' + esc(def(e.c).name) + '</em></div></div>');
   fx.append(box);
@@ -579,7 +647,7 @@ async function challengeShow(e) {
   box.remove();
 }
 async function winShow(e) {
-  const fx = fxRoot(); clearStamps();
+  const fx = fxRootObserved(); clearStamps();
   const you = e.p === ME; const name = you ? 'You win!' : S.players[e.p].name + ' wins!';
   const b = el('<div class="celebrate"><div class="ctitle">' + esc(name) + '</div></div>'); fx.append(b);
   sfx.win();

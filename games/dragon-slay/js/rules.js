@@ -224,8 +224,8 @@ export function apply(state, a) {
   const fail = (m) => { throw new Error(m); };
   switch (n.k) {
     case 'main':
-      if (a.t === 'draw') { if (s.ap < COST.draw) fail('no actions'); s.ap -= COST.draw; drawCards(s, me, 1); event(s, { t: 'draw', p: a.p, txt: me.name + ' draws a card' }); return after(s); }
-      if (a.t === 'redraw') { if (s.ap < COST.redraw) fail('no actions'); s.ap -= COST.redraw; s.discard.push(...me.hand); me.hand = []; drawCards(s, me, 5); event(s, { t: 'draw', p: a.p, txt: me.name + ' throws away the hand and draws 5' }); return after(s); }
+      if (a.t === 'draw') { if (s.ap < COST.draw) fail('no actions'); s.ap -= COST.draw; const got = drawCards(s, me, 1); event(s, { t: 'draw', p: a.p, n: got, txt: me.name + ' draws a card' }); return after(s); }
+      if (a.t === 'redraw') { if (s.ap < COST.redraw) fail('no actions'); s.ap -= COST.redraw; s.discard.push(...me.hand); me.hand = []; const got = drawCards(s, me, 5); event(s, { t: 'draw', p: a.p, n: got, redraw: true, txt: me.name + ' throws away the hand and draws 5' }); return after(s); }
       if (a.t === 'end') { s.ap = 0; return after(s); }
       if (a.t === 'play') {
         const k = me.hand.indexOf(a.c); if (k < 0 || !playable(s, a.p, a.c)) fail('can not play');
@@ -356,7 +356,7 @@ function startFx(s, i, fx, src) {
 function doFx(s, i, fx, tg) {
   const p = s.players[i];
   switch (fx.k) {
-    case 'draw': drawCards(s, p, fx.n); event(s, { t: 'draw', p: i, txt: p.name + ' draws ' + fx.n }); break;
+    case 'draw': { const got = drawCards(s, p, fx.n); event(s, { t: 'draw', p: i, n: got, txt: p.name + ' draws ' + fx.n }); break; }
     case 'ap': s.ap += fx.n; event(s, { t: 'ap', p: i, txt: p.name + ' gets +' + fx.n + ' actions' }); break;
     case 'stealHand': { const v = s.players[tg.p]; let got = 0; for (let k = 0; k < fx.n && v.hand.length; k++) { p.hand.push(pickRandom(s, v.hand)); got++; } event(s, { t: 'stealHand', p: i, vs: tg.p, txt: p.name + ' takes ' + got + ' from ' + v.name }); break; }
     case 'destroy': { const f = findSlot(s, tg.uid); if (!f) break; const h = discardSlot(s, f.pi, f.k); event(s, { t: 'destroy', p: i, vs: f.pi, c: h.c, txt: p.name + ' destroys ' + def(h.c).name }); break; }
@@ -386,7 +386,7 @@ function nextTurn(s) {
   s.turn = (s.turn + 1) % s.players.length; s.turnNo += 1; s.ap = apFor(s, s.turn);
   const p = s.players[s.turn];
   event(s, { t: 'turn', p: s.turn, txt: p.name + "'s turn" });
-  const extra = rewards(p, 'drawStart'); if (extra) drawCards(s, p, extra);
+  const extra = rewards(p, 'drawStart'); if (extra) { const got = drawCards(s, p, extra); if (got) event(s, { t: 'draw', p: s.turn, n: got, txt: p.name + ' draws ' + got + ' at the start of the turn' }); }
   s.need = { k: 'main', p: s.turn };
   return s;
 }
