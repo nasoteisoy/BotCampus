@@ -1,0 +1,29 @@
+{
+  "_about": "Drop-in art swap points. Paths are relative to art/. null = keep the current default. Portraits and gun icons listed here are smooth renders: the game shows them without pixelated scaling. portraits = 128 px set (tap cards, shop next-wave tiles, help tiles); portraits_large = title and game-over portrait.",
+  "ground": {
+    "tiles": [
+      "world/ground_0.png",
+      "ui/ground_1_v2.png",
+      "ui/ground_2_v2.png"
+    ],
+    "mix": true,
+    "_note": "mix true picks a random tile per cell. These three share edge pixels, so joins are seamless."
+  },
+  "portraits": {
+    "astro": "ui/portrait_astro_128.png",
+    "blob": "ui/portrait_blob_128.png",
+    "eye": "ui/portrait_bug_128.png",
+    "brute": "ui/portrait_brute_128.png",
+    "gem": null,
+    "med": null
+  },
+  "portraits_large": {
+    "astro": "ui/portrait_astro_512.png"
+  },
+  "gun_icons": {
+    "blaster": "ui/gun_blaster_256x128.png",
+    "zapper": "ui/gun_zapper_256x128.png",
+    "scatter": "ui/gun_scatter_256x128.png",
+    "rail": "ui/gun_rail_256x128.png"
+  }
+}

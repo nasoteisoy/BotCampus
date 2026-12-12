@@ -1,0 +1,462 @@
+{
+ "style": "Kingshot-style 3D-rendered toy kit (Blender 4.2 Workbench soft studio light, no outline, no pixel quantize)",
+ "camera": {
+  "type": "orthographic",
+  "elevation_deg": 50,
+  "yaw_deg": 45
+ },
+ "scale_1x": "astronaut ~54px tall; 16.2 px per world unit",
+ "codes": {
+  "19A": "astro",
+  "19B": "blob",
+  "19C": "bug",
+  "19D": "brute",
+  "19E": "world"
+ },
+ "characters": {
+  "astro": {
+   "frame_w": 103,
+   "frame_h": 109,
+   "pivot_feet": [
+    52,
+    71
+   ],
+   "anims": {
+    "hurt": {
+     "sheet": "sprites/astro_hurt_sheet.png",
+     "rows": [
+      "E",
+      "SE",
+      "S",
+      "SW",
+      "W",
+      "NW",
+      "N",
+      "NE"
+     ],
+     "frames": 1
+    },
+    "idle": {
+     "sheet": "sprites/astro_idle_sheet.png",
+     "rows": [
+      "E",
+      "SE",
+      "S",
+      "SW",
+      "W",
+      "NW",
+      "N",
+      "NE"
+     ],
+     "frames": 2
+    },
+    "walk": {
+     "sheet": "sprites/astro_walk_sheet.png",
+     "rows": [
+      "E",
+      "SE",
+      "S",
+      "SW",
+      "W",
+      "NW",
+      "N",
+      "NE"
+     ],
+     "frames": 8
+    },
+    "death": {
+     "sheet": "sprites/astro_death_sheet.png",
+     "rows": [
+      "SE",
+      "S",
+      "SW",
+      "NW",
+      "NE"
+     ],
+     "frames": 3
+    }
+   },
+   "render_box": [
+    129,
+    143,
+    511,
+    545
+   ]
+  },
+  "blob": {
+   "frame_w": 49,
+   "frame_h": 49,
+   "pivot_feet": [
+    24,
+    32
+   ],
+   "anims": {
+    "hit": {
+     "sheet": "sprites/blob_hit_sheet.png",
+     "rows": [
+      "E",
+      "SE",
+      "S",
+      "SW",
+      "W",
+      "NW",
+      "N",
+      "NE"
+     ],
+     "frames": 1
+    },
+    "idle": {
+     "sheet": "sprites/blob_idle_sheet.png",
+     "rows": [
+      "E",
+      "SE",
+      "S",
+      "SW",
+      "W",
+      "NW",
+      "N",
+      "NE"
+     ],
+     "frames": 2
+    },
+    "walk": {
+     "sheet": "sprites/blob_walk_sheet.png",
+     "rows": [
+      "E",
+      "SE",
+      "S",
+      "SW",
+      "W",
+      "NW",
+      "N",
+      "NE"
+     ],
+     "frames": 6
+    },
+    "death": {
+     "sheet": "sprites/blob_death_sheet.png",
+     "rows": [
+      "SE",
+      "S",
+      "SW",
+      "NW",
+      "NE"
+     ],
+     "frames": 3
+    }
+   },
+   "render_box": [
+    230,
+    288,
+    410,
+    469
+   ]
+  },
+  "bug": {
+   "frame_w": 102,
+   "frame_h": 108,
+   "pivot_feet": [
+    51,
+    73
+   ],
+   "anims": {
+    "hit": {
+     "sheet": "sprites/bug_hit_sheet.png",
+     "rows": [
+      "E",
+      "SE",
+      "S",
+      "SW",
+      "W",
+      "NW",
+      "N",
+      "NE"
+     ],
+     "frames": 1
+    },
+    "idle": {
+     "sheet": "sprites/bug_idle_sheet.png",
+     "rows": [
+      "E",
+      "SE",
+      "S",
+      "SW",
+      "W",
+      "NW",
+      "N",
+      "NE"
+     ],
+     "frames": 2
+    },
+    "walk": {
+     "sheet": "sprites/bug_walk_sheet.png",
+     "rows": [
+      "E",
+      "SE",
+      "S",
+      "SW",
+      "W",
+      "NW",
+      "N",
+      "NE"
+     ],
+     "frames": 6
+    },
+    "death": {
+     "sheet": "sprites/bug_death_sheet.png",
+     "rows": [
+      "SE",
+      "S",
+      "SW",
+      "NW",
+      "NE"
+     ],
+     "frames": 3
+    }
+   },
+   "render_box": [
+    132,
+    137,
+    508,
+    537
+   ]
+  },
+  "brute": {
+   "frame_w": 145,
+   "frame_h": 131,
+   "pivot_feet": [
+    72,
+    85
+   ],
+   "anims": {
+    "hit": {
+     "sheet": "sprites/brute_hit_sheet.png",
+     "rows": [
+      "E",
+      "SE",
+      "S",
+      "SW",
+      "W",
+      "NW",
+      "N",
+      "NE"
+     ],
+     "frames": 1
+    },
+    "idle": {
+     "sheet": "sprites/brute_idle_sheet.png",
+     "rows": [
+      "E",
+      "SE",
+      "S",
+      "SW",
+      "W",
+      "NW",
+      "N",
+      "NE"
+     ],
+     "frames": 2
+    },
+    "walk": {
+     "sheet": "sprites/brute_walk_sheet.png",
+     "rows": [
+      "E",
+      "SE",
+      "S",
+      "SW",
+      "W",
+      "NW",
+      "N",
+      "NE"
+     ],
+     "frames": 6
+    },
+    "death": {
+     "sheet": "sprites/brute_death_sheet.png",
+     "rows": [
+      "SE",
+      "S",
+      "SW",
+      "NW",
+      "NE"
+     ],
+     "frames": 3
+    }
+   },
+   "render_box": [
+    52,
+    92,
+    588,
+    577
+   ]
+  }
+ },
+ "world": {
+  "props": {
+   "crater0": {
+    "file": "world/crater0.png",
+    "w": 77,
+    "h": 60,
+    "pivot": [
+     39,
+     30
+    ]
+   },
+   "crater1": {
+    "file": "world/crater1.png",
+    "w": 43,
+    "h": 35,
+    "pivot": [
+     22,
+     17
+    ]
+   },
+   "dome": {
+    "file": "world/dome.png",
+    "w": 91,
+    "h": 77,
+    "pivot": [
+     46,
+     42
+    ]
+   },
+   "flag": {
+    "file": "world/flag_v2.png",
+    "w": 32,
+    "h": 53,
+    "pivot": [
+     10,
+     45
+    ],
+    "note": "moon-base flag: blue field, white crescent, gold star (replaces US-looking flag.png; old file kept)"
+   },
+   "health": {
+    "file": "world/health.png",
+    "w": 23,
+    "h": 26,
+    "pivot": [
+     11,
+     17
+    ]
+   },
+   "lander": {
+    "file": "world/lander.png",
+    "w": 80,
+    "h": 85,
+    "pivot": [
+     40,
+     53
+    ]
+   },
+   "portal": {
+    "file": "world/portal.png",
+    "w": 77,
+    "h": 79,
+    "pivot": [
+     39,
+     49
+    ]
+   },
+   "rock0": {
+    "file": "world/rock0.png",
+    "w": 41,
+    "h": 37,
+    "pivot": [
+     16,
+     23
+    ]
+   },
+   "rock1": {
+    "file": "world/rock1.png",
+    "w": 33,
+    "h": 29,
+    "pivot": [
+     15,
+     20
+    ]
+   },
+   "rock2": {
+    "file": "world/rock2.png",
+    "w": 22,
+    "h": 18,
+    "pivot": [
+     9,
+     12
+    ]
+   },
+   "xpgem": {
+    "file": "world/xpgem.png",
+    "w": 22,
+    "h": 27,
+    "pivot": [
+     11,
+     25
+    ]
+   }
+  },
+  "effects": {
+   "laser_bolt": {
+    "files": "effects/laser_bolt_<deg>.png (0=E, clockwise, 8 angles)",
+    "size": [
+     40,
+     40
+    ],
+    "pivot": [
+     20,
+     20
+    ]
+   },
+   "muzzle_flash": {
+    "frames": 3,
+    "size": [
+     32,
+     32
+    ],
+    "pivot": [
+     16,
+     16
+    ]
+   },
+   "hit_spark": {
+    "frames": 4,
+    "size": [
+     40,
+     40
+    ],
+    "pivot": [
+     20,
+     20
+    ]
+   },
+   "death_poof": {
+    "frames": 5,
+    "size": [
+     72,
+     60
+    ],
+    "pivot": [
+     36,
+     34
+    ]
+   },
+   "footstep_dust": {
+    "frames": 4,
+    "size": [
+     24,
+     16
+    ],
+    "pivot": [
+     11,
+     10
+    ]
+   }
+  }
+ },
+ "notes": [
+  "directions: E,SE,S,SW,W,NW,N,NE rows (no mirroring needed)",
+  "pivot_feet = ground contact in frame px",
+  "death rows: SE,S,SW,NW,NE (3 frames)",
+  "ground tiles world/ground_0..2.png 256px seamless",
+  "fps: walk 12, idle 3, death 10"
+ ]
+}

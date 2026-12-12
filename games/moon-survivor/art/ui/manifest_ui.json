@@ -1,0 +1,145 @@
+{
+ "about": "UI assets from the same Blender Kingshot kit (Workbench soft studio light, no outlines) with the same colour boost (saturation x1.15) as the 19 set. Portraits and guns rendered natively at high resolution then downscaled (never upscaled). Transparent backgrounds.",
+ "portrait_camera": "Portraits use a lower 28 deg elevation, 45 deg yaw, front 3/4 view (UI portraits, not the 50 deg gameplay camera). Guns: 22 deg elevation.",
+ "note_for_dev": "game.css sets img.px { image-rendering: pixelated }. These are smooth renders, so they should be shown without the px class (or image-rendering:auto) to stay smooth. Ground: gfx.js draws tiles with imageSmoothingEnabled=false at integer scale.",
+ "ground_seam_check": {
+  "metric": "mean abs RGB difference across tile joins (interior neighbour difference is 0.45)",
+  "old_mixed_joins": "5.3 to 10.3",
+  "new_any_pair_joins": "0.30 left-right, 0.43 top-bottom, same as ground_0 tiled with itself",
+  "edges": "ground_1_v2 and ground_2_v2 share ground_0 edge pixels exactly"
+ },
+ "files": [
+  {
+   "file": "ui/portrait_astro_512.png",
+   "size": [
+    263,
+    528
+   ],
+   "goes_to": "Title screen and Game over screen: <img class=\"endpic\"> from pic('astro', 150), displayed 150 px tall (96 px in landscape). Use instead of the upscaled in-game sprite."
+  },
+  {
+   "file": "ui/portrait_astro_128.png",
+   "size": [
+    128,
+    128
+   ],
+   "goes_to": "Tap card picture (.sh-pic, max 116x116 px; 92x92 landscape) for \"You\". 128 fits the 116 box with smooth downscale."
+  },
+  {
+   "file": "ui/portrait_blob_512.png",
+   "size": [
+    432,
+    528
+   ],
+   "goes_to": "Hi-res blob portrait; optional source for large UI uses (no current screen shows aliens this large)."
+  },
+  {
+   "file": "ui/portrait_blob_128.png",
+   "size": [
+    128,
+    128
+   ],
+   "goes_to": "Tap card picture (.sh-pic, max 116x116 px; 92x92 landscape), and shop \"Next wave\" preview tiles (img max 58 px tall). 128 fits the 116 box with smooth downscale."
+  },
+  {
+   "file": "ui/portrait_bug_512.png",
+   "size": [
+    279,
+    528
+   ],
+   "goes_to": "Hi-res bug-eye portrait; optional source for large UI uses (no current screen shows aliens this large)."
+  },
+  {
+   "file": "ui/portrait_bug_128.png",
+   "size": [
+    128,
+    128
+   ],
+   "goes_to": "Tap card picture (.sh-pic, max 116x116 px; 92x92 landscape), and shop \"Next wave\" preview tiles (img max 58 px tall). 128 fits the 116 box with smooth downscale."
+  },
+  {
+   "file": "ui/portrait_brute_512.png",
+   "size": [
+    510,
+    528
+   ],
+   "goes_to": "Hi-res brute portrait; optional source for large UI uses (no current screen shows aliens this large)."
+  },
+  {
+   "file": "ui/portrait_brute_128.png",
+   "size": [
+    128,
+    128
+   ],
+   "goes_to": "Tap card picture (.sh-pic, max 116x116 px; 92x92 landscape), and shop \"Next wave\" preview tiles (img max 58 px tall). 128 fits the 116 box with smooth downscale."
+  },
+  {
+   "file": "ui/gun_blaster_256x128.png",
+   "size": [
+    256,
+    128
+   ],
+   "goes_to": "Moon Blaster icon: shop blaster tile (displayed 92x46), gun tap card (116 px wide, ~58 tall), HUD weapon button (26 px tall, max 60 wide). Replaces the code-drawn gunPic() stand-in (128x64 canvas).",
+   "weapon_id": "blaster",
+   "weapon_name": "Moon Blaster"
+  },
+  {
+   "file": "ui/gun_zapper_256x128.png",
+   "size": [
+    256,
+    128
+   ],
+   "goes_to": "Rapid Zapper icon: shop blaster tile (displayed 92x46), gun tap card (116 px wide, ~58 tall), HUD weapon button (26 px tall, max 60 wide). Replaces the code-drawn gunPic() stand-in (128x64 canvas).",
+   "weapon_id": "zapper",
+   "weapon_name": "Rapid Zapper"
+  },
+  {
+   "file": "ui/gun_scatter_256x128.png",
+   "size": [
+    256,
+    128
+   ],
+   "goes_to": "Scatter Blast icon: shop blaster tile (displayed 92x46), gun tap card (116 px wide, ~58 tall), HUD weapon button (26 px tall, max 60 wide). Replaces the code-drawn gunPic() stand-in (128x64 canvas).",
+   "weapon_id": "scatter",
+   "weapon_name": "Scatter Blast"
+  },
+  {
+   "file": "ui/gun_rail_256x128.png",
+   "size": [
+    256,
+    128
+   ],
+   "goes_to": "Rail Beam icon: shop blaster tile (displayed 92x46), gun tap card (116 px wide, ~58 tall), HUD weapon button (26 px tall, max 60 wide). Replaces the code-drawn gunPic() stand-in (128x64 canvas).",
+   "weapon_id": "rail",
+   "weapon_name": "Rail Beam"
+  },
+  {
+   "file": "ui/ground_1_v2.png",
+   "size": [
+    256,
+    256
+   ],
+   "goes_to": "Ground tile variant, replaces world/ground_1.png; mix randomly with ground_0 and ground_2_v2 (gfx.js buildGround currently uses ground_0 only because of seams).",
+   "tile": 256,
+   "edges": "identical to ground_0 on all four edges"
+  },
+  {
+   "file": "ui/ground_2_v2.png",
+   "size": [
+    256,
+    256
+   ],
+   "goes_to": "Ground tile variant, replaces world/ground_2.png; mix randomly with ground_0 and ground_1_v2.",
+   "tile": 256,
+   "edges": "identical to ground_0 on all four edges"
+  },
+  {
+   "file": "ui/ground_tile_test_4x4.png",
+   "size": [
+    1024,
+    1024
+   ],
+   "goes_to": "Proof image only: 4x4 random arrangement of ground_0, ground_1_v2, ground_2_v2. Not a game asset."
+  }
+ ]
+}
