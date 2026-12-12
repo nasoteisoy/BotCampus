@@ -109,3 +109,7 @@ img.smooth { image-rendering: auto; }
 .tile img.portrait.smooth { height: 58px; width: 58px; object-fit: contain; }
 .endpic.smooth { height: 150px; width: auto; }
 @media (orientation: landscape) and (max-height: 500px) { .endpic.smooth { height: 96px; } .sh-pic { width: 96px; height: 96px; } .sh-pic img.portrait.smooth { width: 92px; height: 92px; } }
+
+/* r2: Start-wave button sits in normal flow under the shop list, so it never covers shop rows */
+.screen.shop .shopgo { position: static; background: none; padding: 4px 0 max(6px, env(safe-area-inset-bottom)); }
+.screen.shop .hwrap { padding-bottom: max(8px, env(safe-area-inset-bottom)); }

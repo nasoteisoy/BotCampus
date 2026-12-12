@@ -50,7 +50,7 @@ function buildHud() {
     '<button class="tb wave" id="tWave" aria-label="Wave"><span style="color:#ffd23c">' + icon('sword', 24) + '</span><span class="tc"><b id="waveN">1</b><span class="tl">Wave</span><span class="hbar"><i class="foe" id="waveBar"></i></span></span></button>' +
     '<button class="sb" id="bHelp">' + icon('help', 22) + '<em>Help</em></button><button class="sb" id="bMenu">' + icon('menu', 22) + '<em>Menu</em></button></div>'));
   ui.append(el('<div id="bot"><button class="ub" id="bAuto" aria-label="Auto-walk">' + icon('walk', 24) + '<span class="two"><em>Auto-walk</em><small id="autoS">On</small></span></button>' +
-    '<button class="ub" id="bGun" aria-label="Weapon"><img id="gunImg" alt=""><span class="two"><em id="gunN">Rifle</em><small>Weapon</small></span></button>' +
+    '<button class="ub" id="bGun" aria-label="Weapon"><img id="gunImg" class="smooth" src="' + gunPic('blaster') + '" alt=""><span class="two"><em id="gunN">Rifle</em><small>Weapon</small></span></button>' +
     '<button class="tb" id="tScore" aria-label="Score"><span style="color:#ffd23c">' + icon('trophy', 22) + '</span><span class="tc"><b id="score">0</b><span class="tl">Score</span></span></button></div>'));
   ui.append(el('<div id="banner"></div>'));
   $('#tHp').onclick = () => openCard('hp'); $('#tCoins').onclick = () => openCard('coins'); $('#tWave').onclick = () => openCard('wave'); $('#tScore').onclick = () => openCard('score');

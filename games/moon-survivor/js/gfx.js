@@ -83,7 +83,7 @@ async function loadSwapArt() {
 export const gunIsArt = (id) => !!SPR.guns[id];
 
 // ----- ground (3 seamless 256 px tiles, random per cell, no grid look) + crater decals, baked once -----
-export const GROUND = { c: null }; const DECOR = [];
+export const GROUND = { c: null }; const DECOR = []; const CELL = new Map(); // r2: tile index baked per 256 px cell, reused outside the arena so a cell cut by the arena edge keeps one tile
 export const GH = Math.ceil(R.H * PY); // arena height on screen
 const gy = (y) => y * PY;
 function rngMaker(seed) { return () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }; }
@@ -91,7 +91,7 @@ const nearAny = (x, y, m) => R.PORTALS.some((p) => Math.hypot(p.x - x, p.y - y) 
 function buildGround() {
   const c = cvs(R.W, GH), g = ctx2(c); g.imageSmoothingEnabled = false; const rn = rngMaker(777);
   // ground: tiles from swap.json (default ground_0 only). mix=true picks a random tile per cell; keep it false until the tiles are seamless with each other.
-  const tlist = SPR.tiles.filter(Boolean); for (let ty = 0; ty < Math.ceil(GH / 256); ty++) for (let tx = 0; tx < Math.ceil(R.W / 256); tx++) g.drawImage(tlist[groundMix() && tlist.length > 1 ? Math.floor(rn() * tlist.length) : 0], tx * 256, ty * 256);
+  const tlist = SPR.tiles.filter(Boolean); CELL.clear(); for (let ty = 0; ty < Math.ceil(GH / 256); ty++) for (let tx = 0; tx < Math.ceil(R.W / 256); tx++) { const ti = groundMix() && tlist.length > 1 ? Math.floor(rn() * tlist.length) : 0; CELL.set(tx + ',' + ty, ti); g.drawImage(tlist[ti], tx * 256, ty * 256); }
   const put = (k, x, y) => { const im = SPR.props[k], p = PIV[k]; g.drawImage(im, Math.round(x - p[0]), Math.round(gy(y) - p[1])); };
   // craters: about half of the old count (was up to 7 big + 12 small), and none inside the clear zones around spawn portals or the player's start
   const clearCrater = (x, y, m) => R.PORTALS.some((p) => Math.hypot(p.x - x, (p.y - y) * PY) < m + 95) || Math.hypot(x - R.W / 2, (y - R.H / 2) * PY) < m + 110 || R.OBST.some((o) => Math.hypot(o.x - x, o.y - y) < m + o.r + 10);
@@ -99,7 +99,6 @@ function buildGround() {
   const far = (x, y) => placed.every((q) => Math.hypot(q[0] - x, q[1] - y) > 70);
   for (let i = 0, n = 0; i < 400 && n < 4; i++) { const x = 70 + rn() * (R.W - 140), y = 80 + rn() * (R.H - 160); if (clearCrater(x, y, 40) || !far(x, y)) continue; put('crater0', x, y); placed.push([x, y]); n++; }
   for (let i = 0, n = 0; i < 600 && n < 6; i++) { const x = 40 + rn() * (R.W - 80), y = 50 + rn() * (R.H - 100); if (clearCrater(x, y, 24) || !far(x, y)) continue; put('crater1', x, y); placed.push([x, y]); n++; }
-  for (let i = 0; i < 10; i++) { g.strokeStyle = 'rgba(8,10,24,' + (0.5 - i * 0.05).toFixed(3) + ')'; g.lineWidth = 1; g.strokeRect(i + 0.5, i + 0.5, R.W - 2 * i - 1, GH - 2 * i - 1); }
   GROUND.c = c;
 }
 function buildDecor() {
@@ -165,7 +164,13 @@ export function draw(g, st, V) {
   const ax = Math.round(area.x * dpr), ay = Math.round(area.y * dpr), aw = Math.round(area.w * dpr), ah = Math.round(area.h * dpr);
   const vw = aw / SD, vh = ah / SD; camera.x = Math.round(vw >= R.W ? R.W / 2 : Math.max(vw / 2, Math.min(R.W - vw / 2, p.x))); camera.y = Math.round(vh >= GH ? GH / 2 : Math.max(vh / 2, Math.min(GH - vh / 2, gy(p.y) - 14)));
   V.tx = Math.round(ax + aw / 2 - camera.x * SD + V.shakeX * dpr); V.ty = Math.round(ay + ah / 2 - camera.y * SD + V.shakeY * dpr); V.cam = { x: camera.x, y: camera.y };
-  g.save(); g.beginPath(); g.rect(ax, ay, aw, ah); g.clip(); g.setTransform(SD, 0, 0, SD, V.tx, V.ty); g.imageSmoothingEnabled = false;
+  // r2: background fills the whole canvas (also under the HUD bands and the landscape side margins). Outside the arena the same ground tiles continue on the same 256 px grid; outside cells use ground_0 (all tiles share edges, so joins stay seamless). Camera and play area are unchanged.
+  if (GROUND.c) { g.save(); g.setTransform(SD, 0, 0, SD, V.tx, V.ty); g.imageSmoothingEnabled = false;
+    const t0 = SPR.tiles.filter(Boolean)[0], cw = g.canvas.width, ch = g.canvas.height;
+    const vx0 = -V.tx / SD, vy0 = -V.ty / SD, vx1 = (cw - V.tx) / SD, vy1 = (ch - V.ty) / SD;
+    if (t0 && (vx0 < 0 || vy0 < 0 || vx1 > R.W || vy1 > GH)) { for (let ty = Math.floor(vy0 / 256); ty * 256 < vy1; ty++) for (let tx = Math.floor(vx0 / 256); tx * 256 < vx1; tx++) { const ti = CELL.get(tx + ',' + ty); g.drawImage(ti != null && SPR.tiles[ti] ? SPR.tiles[ti] : t0, tx * 256, ty * 256); } }
+    g.drawImage(GROUND.c, 0, 0); g.restore(); }
+  g.save(); g.beginPath(); g.rect(0, 0, g.canvas.width, g.canvas.height); g.clip(); g.setTransform(SD, 0, 0, SD, V.tx, V.ty); g.imageSmoothingEnabled = false;
   if (GROUND.c) g.drawImage(GROUND.c, 0, 0);
   const list = [];
   for (const q of R.PORTALS) list.push({ y: q.y - 1000, fn: () => put(g, SPR.props.portal, 'portal', q.x, gy(q.y)) }); // portals are ground decals: always under everything
