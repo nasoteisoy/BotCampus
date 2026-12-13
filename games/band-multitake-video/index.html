@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Multi-Take Video</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0e1116">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Multi-Take</h1>
+    <button id="btnSetup" class="btn small" aria-label="Setup">Setup</button>
+  </header>
+
+  <main id="main">
+    <section id="stage">
+      <div id="cvWrap">
+        <canvas id="cv" width="720" height="720"></canvas>
+        <div id="count" hidden></div>
+        <div id="recBadge" hidden>REC <span id="recTime">0:00</span></div>
+        <div id="hint"><div>Put on headphones.<br>Tap <b>Record</b> to start take 1.</div></div>
+      </div>
+      <div id="seekRow"><span id="tCur">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek"><span id="tTot">0:00</span></div>
+    </section>
+
+    <section id="layoutRow" aria-label="Grid layout">
+      <span class="lbl">Grid</span>
+      <button class="chip" data-layout="1">1 box</button>
+      <button class="chip" data-layout="2">2 boxes</button>
+      <button class="chip" data-layout="4">4 boxes</button>
+      <button class="chip" data-layout="6">6 boxes</button>
+    </section>
+
+    <section id="takeRow" aria-label="Takes"></section>
+
+    <section id="panel">
+      <div class="phead"><b id="pTitle">No takes yet</b><span id="pInfo"></span></div>
+      <div id="pBody">
+        <div class="row acts"><button id="pRetake" class="btn red outline">Retake</button><button id="pDelete" class="btn red outline">Delete</button><button id="pClap" class="btn gold outline">Clap sync</button></div>
+        <div class="row"><label for="pVol">Volume</label><input id="pVol" type="range" min="0" max="150" value="100"><span id="pVolV" class="val">100%</span><button id="pMute" class="btn small">Mute</button></div>
+        <div class="row"><label for="pNudge">Nudge</label><input id="pNudge" type="range" min="-500" max="500" step="1" value="0"><span id="pNudgeV" class="val">0 ms</span></div>
+        <div class="row fine"><button class="btn small" data-nudge="-10">-10 ms</button><button class="btn small" data-nudge="-1">-1 ms</button><button class="btn small" data-nudge="0" id="pNudge0">Zero</button><button class="btn small" data-nudge="1">+1 ms</button><button class="btn small" data-nudge="10">+10 ms</button></div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="bar">
+    <button id="bigBtn" class="big red">Record take 1</button>
+    <div id="bar2">
+      <button id="btnRestart" class="btn">Restart</button>
+      <button id="btnPlay" class="btn green">Play all</button>
+      <button id="btnExport" class="btn gold">Export</button>
+    </div>
+  </footer>
+
+  <div id="toast" hidden></div>
+
+  <div id="setup" class="sheet" hidden>
+    <div class="sheetBox">
+      <div class="sheetHead"><b>Setup</b><button class="btn small" data-close="setup">Done</button></div>
+      <p class="note">Use headphones: the mic must not hear the other takes or the click.</p>
+      <div class="grp"><div class="gl">Count-in</div>
+        <div class="seg" id="segCount"><button class="chip" data-v="0">Off</button><button class="chip" data-v="1">1 bar</button><button class="chip" data-v="2">2 bars</button></div></div>
+      <div class="grp"><div class="gl">Tempo <span id="bpmV" class="val">100 BPM</span></div>
+        <div class="row"><button id="bpmM" class="btn small">-1</button><input id="bpm" type="range" min="40" max="220" value="100"><button id="bpmP" class="btn small">+1</button></div></div>
+      <div class="grp"><div class="gl">Click while recording</div>
+        <div class="seg" id="segClick"><button class="chip" data-v="0">Off</button><button class="chip" data-v="1">On</button></div></div>
+      <div class="grp"><div class="gl">Camera</div>
+        <div class="seg" id="segCam"><button class="chip" data-v="user">Front</button><button class="chip" data-v="environment">Back</button></div></div>
+      <div class="grp"><div class="gl">Latency offset <span id="latV" class="val">0 ms</span></div>
+        <div class="row"><input id="lat" type="range" min="0" max="400" step="1" value="0"><button id="latAuto" class="btn small">Auto</button></div>
+        <p class="note">Shifts every take that was recorded over playback earlier, so overdubs land on the beat. Fine-tune with Nudge or Clap sync.</p></div>
+      <div class="grp"><div class="gl">Backing track <span id="bName" class="val">none</span></div>
+        <div class="row"><button id="bImport" class="btn small gold outline">Import audio</button><button id="bClear" class="btn small red outline">Remove</button></div>
+        <div class="row"><label for="bVol">Volume</label><input id="bVol" type="range" min="0" max="150" value="80"><button id="bMute" class="btn small">Mute</button></div>
+        <div class="row"><span class="lbl">Loop under takes</span><div class="seg" id="segLoop"><button class="chip" data-v="1">On</button><button class="chip" data-v="0">Off</button></div></div>
+        <input id="bFile" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm" hidden>
+      </div>
+    </div>
+  </div>
+
+  <div id="exsheet" class="sheet" hidden>
+    <div class="sheetBox">
+      <div class="sheetHead"><b>Export video</b><button class="btn small" data-close="exsheet" id="exClose">Close</button></div>
+      <div id="exSetup">
+        <div class="grp"><div class="gl">Style</div>
+          <div class="seg" id="segExMode"><button class="chip" data-v="grid">Grid</button><button class="chip" data-v="jump">Jump-cut</button></div>
+          <p class="note" id="exNote">Grid: all takes at once, using the layout you picked.</p></div>
+        <button id="exStart" class="big green">Start export</button>
+        <p class="note">Export plays everything in real time. Keep the screen on and this page open until it finishes.</p>
+      </div>
+      <div id="exBusy" hidden>
+        <div class="prog"><div id="exBar"></div></div>
+        <p id="exStat" class="note">Exporting...</p>
+        <button id="exCancel" class="btn red outline">Cancel</button>
+      </div>
+      <div id="exDone" hidden>
+        <video id="exVid" controls playsinline></video>
+        <p id="exInfo" class="note"></p>
+        <div class="row"><button id="exSave" class="btn green">Save video</button><button id="exShare" class="btn blue">Share</button></div>
+      </div>
+    </div>
+  </div>
+  <div id="hiddenVideos" aria-hidden="true"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

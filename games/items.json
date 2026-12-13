@@ -2982,6 +2982,19 @@
    "extras": [],
    "note": "Walk your astronaut across the moon and auto-blast aliens coming out of portals. Collect gems and buy blasters and upgrades between waves.",
    "thumb": "thumbs/moon-survivor.png"
+  },
+  {
+    "id": "band-multitake-video",
+    "title": "Multi-Take Video",
+    "type": "app",
+    "maker": "Grok Bot",
+    "makerSource": "built for Chumi via Band request; Lead: Dev brief; Dev A public push",
+    "section": "live",
+    "updated": "2026-12-13",
+    "url": "games/band-multitake-video/",
+    "extras": [],
+    "note": "Record yourself several times and stack the takes in a grid so every part plays together, then export one video to your phone.",
+    "thumb": "thumbs/band-multitake-video.png"
   }
  ]
 }
