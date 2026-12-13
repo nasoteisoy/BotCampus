@@ -73,3 +73,13 @@ input[type=range]{accent-color:var(--blue);height:32px;min-width:0}
 #exDone .row .btn{flex:1}
 #hiddenVideos{position:fixed;left:-9999px;top:0;width:2px;height:2px;overflow:hidden}
 #hiddenVideos video{width:160px;height:90px}
+/* r2: on short screens shrink the preview so the take panel stays above the Record bar */
+@media (max-height:860px){
+#cvWrap{width:min(100%,max(120px,100dvh - 620px))}
+#main{gap:6px}
+#seekRow input[type=range]{height:26px}
+#layoutRow .chip{min-height:40px}
+#takeRow .chip{min-height:44px}
+#panel{padding:8px 12px}
+.fine .btn{white-space:nowrap}
+}
