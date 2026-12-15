@@ -729,9 +729,12 @@ function physics(dt) {
     if (aheadC > 0.02 && speed > 27) { brake = 1; } else brake = 0;
     gas = brake ? 0 : 1;
   }
-  if (keys.ArrowLeft || keys.KeyA) steerIn -= 1;
-  if (keys.ArrowRight || keys.KeyD) steerIn += 1;
-  if (Math.abs(touch.steer) > 0.05) steerIn = touch.steer;
+  // Player left/right is mirrored on screen: the chase camera looks along +Z, so world +X
+  // (positive steer / increasing yaw) appears on the LEFT of the screen. Negate player input
+  // so joystick/keys LEFT turns the car toward screen left. Auto steer stays in yaw space.
+  if (keys.ArrowLeft || keys.KeyA) steerIn += 1;
+  if (keys.ArrowRight || keys.KeyD) steerIn -= 1;
+  if (Math.abs(touch.steer) > 0.05) steerIn = -touch.steer;
   const hand = driving && (keys.Space || (brake && Math.abs(steerIn) > 0.5 && speed > 12));
   const wantBoost = driving && (keys.ShiftLeft || keys.ShiftRight || touch.boost) && gas;
   const boost = wantBoost && S.boostFuel > 0.02;
@@ -982,7 +985,7 @@ function updateHUD(dt) {
   $('timer').querySelector('.g').textContent = S.state === 'finished' ? 'FINISH' : 'GATE ' + Math.min(GATES, S.nextGate + 1) + ' OF ' + GATES;
   $('speedV').textContent = String(Math.round((S.speed || 0) * 2.23694));
   $('distV').textContent = (S.dist / 1609.34).toFixed(2);
-  const sf = $('steerFill'); const st = S.steer; sf.style.left = (st < 0 ? 50 + st * 50 : 50) + '%'; sf.style.width = Math.abs(st) * 50 + '%';
+  const sf = $('steerFill'); const st = -S.steer; sf.style.left = (st < 0 ? 50 + st * 50 : 50) + '%'; sf.style.width = Math.abs(st) * 50 + '%'; // bar follows screen direction: left input fills left
   $('boostFill').style.width = (S.boostFuel * 100) + '%';
   $('brakeFill').style.width = (S.braking ? 100 : 0) + '%';
   $('iHb').classList.toggle('on', !!S.hand); $('iBo').classList.toggle('on', !!S.boosting);
