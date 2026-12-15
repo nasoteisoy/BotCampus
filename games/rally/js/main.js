@@ -1,3 +1,4 @@
+const Q0 = { map: ['desert', 'snow'].includes(new URLSearchParams(location.search).get('map')) ? new URLSearchParams(location.search).get('map') : 'forest' };
 // Hardpack Rally look-alike demo (24B). three.js r170, no build step.
 import * as THREE from 'three';
 
@@ -31,14 +32,14 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 1400);
 // sky dome
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { top: { value: new THREE.Color('#3a8fe0') }, mid: { value: new THREE.Color('#5aa4e8') }, hor: { value: new THREE.Color('#cfe3f2') } },
+  uniforms: { top: { value: new THREE.Color(Q0.map === 'desert' ? '#2f86d8' : Q0.map === 'snow' ? '#7fa8cc' : '#3a8fe0') }, mid: { value: new THREE.Color(Q0.map === 'snow' ? '#a9c4dc' : '#5aa4e8') }, hor: { value: new THREE.Color(Q0.map === 'desert' ? '#f1dcb8' : Q0.map === 'snow' ? '#e4edf4' : '#cfe3f2') } },
   vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: 'uniform vec3 top, mid, hor; varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 c = mix(hor, mid, smoothstep(0.0, 0.16, h)); c = mix(c, top, smoothstep(0.16, 0.7, h)); gl_FragColor = vec4(c, 1.0);\n#include <colorspace_fragment>\n}'
 });
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1200, 24, 12), skyMat);
 scene.add(sky);
 
-scene.fog = new THREE.Fog('#c9dcea', 110, 520);
+scene.fog = new THREE.Fog(Q0.map === 'desert' ? '#ecd7b4' : Q0.map === 'snow' ? '#dfe8f0' : '#c9dcea', 110, 520);
 
 // lights
 const hemi = new THREE.HemisphereLight('#cfe4ff', '#6f7a45', 1.15);
@@ -54,7 +55,24 @@ const SUN_DIR = new THREE.Vector3(-0.55, 0.78, -0.35).normalize();
 
 // ---------------------------------------------------------------- stage path
 // heading in degrees, segments [length, turn-degrees]; positive turn = right
-const SEGS = [
+// ---- r28: map / speed selection from URL (menu reloads with these)
+const Q = new URLSearchParams(location.search);
+const MAPS = {
+  forest: { name: 'Forest Gravel', segs: null },
+  desert: { name: 'Desert Canyon', segs: [
+    [140, 0], [60, 30], [120, 0], [90, -40], [70, 0], [80, 110], [110, 0], [60, -25],
+    [130, 0], [70, 70], [90, 0], [60, -120], [100, 0], [80, 35], [120, 0], [70, -60],
+    [60, 0], [90, 90], [130, 0], [60, -45], [100, 20], [140, 0], [80, 0] ] },
+  snow: { name: 'Snow Pass', segs: [
+    [90, 0], [60, 80], [60, 0], [60, -90], [80, 0], [50, 45], [50, -45], [70, 0],
+    [60, 120], [90, 0], [60, -70], [70, 0], [50, -50], [60, 60], [100, 0], [60, 100],
+    [70, -110], [80, 0], [60, 40], [110, 0], [70, -30], [90, 0], [70, 0] ] },
+};
+const MAP = MAPS[Q.get('map')] ? Q.get('map') : 'forest';
+const SPEEDS = { slow: { name: 'Slow', mul: 0.72, steer: 1.15 }, normal: { name: 'Normal', mul: 1.0, steer: 1.0 }, fast: { name: 'Fast', mul: 1.25, steer: 0.86 }, insane: { name: 'Insane', mul: 1.5, steer: 0.74 } };
+const SPD = SPEEDS[Q.get('speed')] ? Q.get('speed') : 'normal';
+const SPEED_MUL = SPEEDS[SPD].mul;
+const SEGS = MAPS[MAP].segs || [
   [110, 0], [70, 55], [90, 0], [80, -75], [60, 0], [90, 40], [120, 0], [70, -95],
   [80, 0], [60, 60], [100, 25], [70, 0], [80, -50], [110, 0], [60, 80], [90, -30],
   [100, 0], [70, -60], [90, 45], [120, 0], [80, 70], [100, -40], [90, 0], [60, 0]
@@ -114,9 +132,25 @@ function locate(x, z, hint) {
   const dx = x - p.x, dz = z - p.z;
   const lat = dx * p.nx + dz * p.nz;
   const along = dx * p.tx + dz * p.tz;
-  return { i, lat, s: p.s + along };
+  return { i, lat, s: p.s + along, along };
 }
 function roadY(i, lat) { const p = P[i]; return p.y + clamp(lat, -SHLD - 2, SHLD + 2) * Math.tan(p.bank); }
+// r28: continuous road height. The old car placement used the nearest 1.5 m sample only,
+// so the car's Y jumped in steps every time the nearest sample changed (the "bounce").
+function roadYAt(L) {
+  const i = L.i, a = L.along || 0;
+  let j, t;
+  if (a >= 0) { j = Math.min(N - 1, i + 1); t = j === i ? 0 : clamp(a / Math.max(0.01, P[j].s - P[i].s), 0, 1); }
+  else { j = Math.max(0, i - 1); t = j === i ? 0 : clamp(-a / Math.max(0.01, P[i].s - P[j].s), 0, 1); }
+  const y = lerp(P[i].y, P[j].y, t);
+  const bank = lerp(P[i].bank, P[j].bank, t);
+  return { y: y + clamp(L.lat, -SHLD - 2, SHLD + 2) * Math.tan(bank), bank, yc: y };
+}
+function slopeAt(L) {
+  const s = L.s, d = 4.5;
+  const at = (ss) => { const k = clamp(Math.round(ss / DS), 0, N - 1); return P[k].y; };
+  return (at(s + d) - at(s - d)) / (2 * d);
+}
 function terrainH(x, z, hint) {
   const L = locate(x, z, hint);
   const base = roadY(L.i, L.lat);
@@ -139,7 +173,7 @@ function canvasTex(w, h, draw, rep = true) {
 }
 // road: u across width (0..1 over 2*SHLD), v along
 const roadTex = canvasTex(512, 512, (g, w, h) => {
-  g.fillStyle = '#c8a888'; g.fillRect(0, 0, w, h);
+  g.fillStyle = MAP === 'desert' ? '#d9b27e' : MAP === 'snow' ? '#c9d3dc' : '#c8a888'; g.fillRect(0, 0, w, h);
   // gravel speckle
   for (let i = 0; i < 9000; i++) {
     const v = rnd(); g.fillStyle = v < 0.5 ? 'rgba(120,90,62,' + rr(0.05, 0.22) + ')' : 'rgba(240,222,196,' + rr(0.05, 0.25) + ')';
@@ -201,7 +235,12 @@ buildStrip(roadCols, (i, lat) => {
 }, roadMat);
 
 // terrain: strip from -CORR..CORR with vertex colors, plus outer plane
-const grassA = new THREE.Color('#7c8a52'), grassB = new THREE.Color('#8d9660'), grassC = new THREE.Color('#6a7a4a'), dirtEdge = new THREE.Color('#a98f66');
+const PAL = {
+  forest: ['#7c8a52', '#8d9660', '#6a7a4a', '#a98f66'],
+  desert: ['#d8a25e', '#e2b574', '#c48a4a', '#c9986a'],
+  snow: ['#e6edf3', '#f4f8fb', '#cfdbe6', '#b9c6d2'],
+}[MAP];
+const grassA = new THREE.Color(PAL[0]), grassB = new THREE.Color(PAL[1]), grassC = new THREE.Color(PAL[2]), dirtEdge = new THREE.Color(PAL[3]);
 function grassColor(x, z, lat, out) {
   const n = fbm(x * 0.05, z * 0.05), n2 = vnoise(x * 0.2, z * 0.2);
   out.copy(grassA).lerp(grassB, n).lerp(grassC, n2 * 0.35);
@@ -335,12 +374,51 @@ function blobGeo(kind) {
   }
   return mergeGeos(parts);
 }
-const treeDefs = [
+function rockGeo(kind) {
+  const g = new THREE.DodecahedronGeometry(kind === 0 ? 2.6 : 1.6, 0);
+  const pa = g.attributes.position;
+  for (let k = 0; k < pa.count; k++) { const q = 1 + (hash2(pa.getX(k) * 2.3 + kind, pa.getZ(k) * 1.7 + pa.getY(k)) - 0.5) * 0.4; pa.setXYZ(k, pa.getX(k) * q * 1.2, pa.getY(k) * q * (kind === 0 ? 1.1 : 0.7), pa.getZ(k) * q); }
+  g.computeVertexNormals();
+  return paint(xform(g, { y: kind === 0 ? 1.6 : 0.6 }), kind === 0 ? '#b5623a' : '#c9764a', 0.08);
+}
+function cactusGeo(kind) {
+  const parts = [];
+  const h = kind === 0 ? 4.2 : 3.0;
+  parts.push(paint(xform(new THREE.CylinderGeometry(0.38, 0.45, h, 7), { y: h / 2 }), '#4f8a45', 0.06));
+  for (const sd of [-1, 1]) {
+    parts.push(paint(xform(new THREE.CylinderGeometry(0.24, 0.26, 1.3, 6), { x: sd * 0.75, y: h * 0.55, rz: Math.PI / 2 }), '#4f8a45', 0.06));
+    parts.push(paint(xform(new THREE.CylinderGeometry(0.24, 0.26, 1.4, 6), { x: sd * 1.3, y: h * 0.55 + 0.6 }), '#57964b', 0.06));
+  }
+  return mergeGeos(parts);
+}
+function mesaGeo() {
+  const parts = [];
+  parts.push(paint(xform(new THREE.CylinderGeometry(9, 13, 7, 7), { y: 3.5 }), '#b5623a', 0.05));
+  parts.push(paint(xform(new THREE.CylinderGeometry(6, 8.5, 6, 7), { y: 10 }), '#c4734a', 0.05));
+  parts.push(paint(xform(new THREE.CylinderGeometry(5.6, 6, 1.2, 7), { y: 13.4 }), '#d08a5a', 0.04));
+  return mergeGeos(parts);
+}
+const treeDefs = MAP === 'desert' ? [
+  { geo: rockGeo(0), s: [0.8, 1.8] },
+  { geo: cactusGeo(0), s: [0.8, 1.3] },
+  { geo: rockGeo(1), s: [0.8, 1.6] },
+  { geo: mesaGeo(), s: [0.9, 1.6] },
+] : [
   { geo: pineGeo(0), s: [0.85, 1.35] },
   { geo: pineGeo(1), s: [0.8, 1.2] },
   { geo: blobGeo(0), s: [0.85, 1.3] },
   { geo: blobGeo(1), s: [0.8, 1.25] },
 ];
+if (MAP === 'snow') {
+  for (const d of treeDefs) {
+    const c = d.geo.attributes.color;
+    for (let k = 0; k < c.count; k++) {
+      const r = c.getX(k), g = c.getY(k), b = c.getZ(k);
+      if (g > r * 1.05) { c.setXYZ(k, r * 0.55 + 0.42, g * 0.6 + 0.42, b * 0.6 + 0.46); } // snow on foliage
+      else { c.setXYZ(k, r * 0.8, g * 0.8, b * 0.85); }
+    }
+  }
+}
 const treeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 // fade foliage that is very close to the chase camera (camera inside/behind a canopy) so the car stays visible
 treeMat.onBeforeCompile = (sh) => {
@@ -375,7 +453,9 @@ varying float vCamDist;`)
       const x = p.x + p.nx * lat + rr(-1.5, 1.5), z = p.z + p.nz * lat + rr(-1.5, 1.5);
       const L = locate(x, z, i);
       if (Math.abs(L.lat) < SHLD + 2) continue;
-      const k = rnd() < 0.45 ? (rnd() < 0.6 ? 0 : 1) : (rnd() < 0.65 ? 2 : 3);
+      if (MAP === 'desert' && rnd() < 0.62) continue;
+      let k = rnd() < 0.45 ? (rnd() < 0.6 ? 0 : 1) : (rnd() < 0.65 ? 2 : 3);
+      if (MAP === 'desert') k = rnd() < 0.45 ? 0 : rnd() < 0.6 ? 1 : 2;
       buckets[k].push({ x, y: terrainH(x, z, L.i) - 0.1, z, s: rr(treeDefs[k].s[0], treeDefs[k].s[1]), r: rr(0, 6.28), sAlong: p.s });
     }
     // far forest fill
@@ -385,7 +465,8 @@ varying float vCamDist;`)
       const x = p.x + p.nx * lat, z = p.z + p.nz * lat;
       const L = locate(x, z, i);
       if (Math.abs(L.lat) < SHLD + 24) continue;
-      const k = rnd() < 0.5 ? (rnd() < 0.6 ? 0 : 1) : (rnd() < 0.65 ? 2 : 3);
+      let k = rnd() < 0.5 ? (rnd() < 0.6 ? 0 : 1) : (rnd() < 0.65 ? 2 : 3);
+      if (MAP === 'desert') { if (rnd() < 0.7) continue; k = rnd() < 0.35 ? 3 : rnd() < 0.5 ? 0 : 2; }
       buckets[k].push({ x, y: terrainH(x, z, L.i) - 0.1, z, s: rr(treeDefs[k].s[0], treeDefs[k].s[1]) * 1.05, r: rr(0, 6.28), sAlong: p.s });
     }
   }
@@ -397,7 +478,7 @@ varying float vCamDist;`)
   const tuftParts = [];
   for (let k = 0; k < 3; k++) {
     const b = new THREE.ConeGeometry(0.12, rr(0.7, 1.1), 3);
-    tuftParts.push(paint(xform(b, { x: rr(-0.2, 0.2), y: 0.4, z: rr(-0.2, 0.2), rz: rr(-0.35, 0.35), rx: rr(-0.3, 0.3) }), k === 1 ? '#9aa26a' : '#87925c', 0.1));
+    tuftParts.push(paint(xform(b, { x: rr(-0.2, 0.2), y: 0.4, z: rr(-0.2, 0.2), rz: rr(-0.35, 0.35), rx: rr(-0.3, 0.3) }), MAP === 'desert' ? (k === 1 ? '#b99a62' : '#a98a55') : MAP === 'snow' ? (k === 1 ? '#8fa08c' : '#7d8f80') : k === 1 ? '#9aa26a' : '#87925c', 0.1));
   }
   const tuft = mergeGeos(tuftParts);
   const spots = [];
@@ -451,7 +532,7 @@ const gates = [];
     }
     const last = k === GATES;
     const ban = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 0.8), new THREE.MeshBasicMaterial({ map: bannerTex(last ? 'FINISH' : 'GATE ' + k, last ? '#111a2a' : '#f0b93a', last ? '#ffffff' : '#1a1a1a'), side: THREE.DoubleSide }));
-    ban.position.set(p.x, p.y + 5.0, p.z); ban.rotation.y = Math.atan2(-p.tx, -p.tz);
+    ban.position.set(p.x, p.y + 5.6, p.z); ban.scale.setScalar(0.42); ban.rotation.y = Math.atan2(-p.tx, -p.tz);
     grp.add(ban);
     scene.add(grp);
     gates.push({ s: p.s, i, grp });
@@ -736,9 +817,14 @@ function physics(dt) {
   if (keys.ArrowRight || keys.KeyD) steerIn -= 1;
   if (Math.abs(touch.steer) > 0.05) steerIn = -touch.steer;
   const hand = driving && (keys.Space || (brake && Math.abs(steerIn) > 0.5 && speed > 12));
-  const wantBoost = driving && (keys.ShiftLeft || keys.ShiftRight || touch.boost) && gas;
-  const boost = wantBoost && S.boostFuel > 0.02;
-  if (boost) S.boostFuel = Math.max(0, S.boostFuel - dt * 0.28); else S.boostFuel = Math.min(1, S.boostFuel + dt * 0.09);
+  // r28: boost no longer needs GAS held (pressing BOOST alone now pushes the car), KeyB also works,
+  // and an emptied tank must refill to 20% before boost can fire again (no sputtering).
+  const wantBoost = driving && (keys.ShiftLeft || keys.ShiftRight || keys.KeyB || touch.boost);
+  if (S.boostLock && S.boostFuel >= 0.2) S.boostLock = false;
+  const boost = wantBoost && !S.boostLock && S.boostFuel > 0.001;
+  if (boost) { S.boostFuel = Math.max(0, S.boostFuel - dt * 0.2); if (S.boostFuel <= 0.001) S.boostLock = true; }
+  else S.boostFuel = Math.min(1, S.boostFuel + dt * 0.11);
+  if (boost) gas = 1;
   S.boosting = boost; S.braking = !!brake; S.hand = !!hand;
 
   // steering input smoothing
@@ -748,8 +834,8 @@ function physics(dt) {
   const gripSurf = S.offroad ? 0.75 : 1;
 
   // longitudinal
-  const maxSpeed = (S.offroad ? 24 : 47) + (boost ? 8 : 0);
-  if (gas) vf += (boost ? 17 : 11.5) * (1 - Math.max(0, vf) / maxSpeed) * dt * gripSurf;
+  const maxSpeed = ((S.offroad ? 24 : 47) + (boost ? 15 : 0)) * SPEED_MUL;
+  if (gas) vf += (boost ? 26 : 11.5) * (1 - Math.max(0, vf) / maxSpeed) * dt * gripSurf;
   if (brake) { if (vf > 0.5) vf -= 22 * dt; else vf -= 7 * dt; }
   if (!gas && !brake) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 2.2 * dt);
   vf -= vf * 0.12 * dt; // drag
@@ -758,7 +844,7 @@ function physics(dt) {
   if (S.state === 'finished') vf *= 1 - 0.8 * dt;
 
   // yaw
-  const maxSteer = 0.55 / (1 + speed * 0.035);
+  const maxSteer = 0.55 * SPEEDS[SPD].steer / (1 + speed * 0.035);
   const sa = S.steer * maxSteer;
   let yawRate = vf / 2.6 * Math.tan(sa);
   // drift: grip loss when steering hard at speed, or handbrake
@@ -839,10 +925,10 @@ function physics(dt) {
   }
   if (boost) {
     flameAcc += dt * 60;
-    while (flameAcc >= 1) {
-      flameAcc -= 1;
+    while (flameAcc >= 1.6) {
+      flameAcc -= 1.6;
       const ep = new THREE.Vector3(0.42, 0.36, -2.3).applyMatrix4(car.matrixWorld);
-      flame.spawn(ep, new THREE.Vector3(-fx * rr(4, 7) + rr(-0.4, 0.4), rr(-0.2, 0.4), -fz * rr(4, 7) + rr(-0.4, 0.4)), rr(0.08, 0.16), 0.45, 0.12);
+      flame.spawn(ep, new THREE.Vector3(-fx * rr(2.5, 4.5) + rr(-0.25, 0.25), rr(-0.1, 0.25), -fz * rr(2.5, 4.5) + rr(-0.25, 0.25)), rr(0.1, 0.18), 0.26, 0.5);
     }
   }
   // tail lights brighten on brake
@@ -879,6 +965,8 @@ function updateCamera(dt) {
   cam.look.lerp(lookWant, 1 - Math.exp(-dt * 7));
   camera.position.copy(cam.pos);
   camera.lookAt(cam.look);
+  { const baseFov = camera.aspect < 1 ? 68 : 58; const wantFov = baseFov + (S.boosting ? 9 : 0) + clamp(((S.speed || 0) * SPEED_MUL) * 0.04, 0, 3);
+    if (Math.abs(camera.fov - wantFov) > 0.01) { camera.fov = lerp(camera.fov, wantFov, 1 - Math.exp(-dt * 5)); camera.updateProjectionMatrix(); } }
   // camera roll slight in drift
   camera.rotateZ(clamp(-d * 0.12, -0.06, 0.06));
 }
@@ -995,6 +1083,7 @@ function updateHUD(dt) {
 
 // ---------------------------------------------------------------- flow
 const overlay = $('overlay');
+const NET = { role: null, conn: null, send() {} };
 function startCountdown() {
   overlay.classList.add('hidden');
   S.state = 'count'; S.countdown = 3.2; S.time = 0;
@@ -1008,7 +1097,26 @@ function showFinish() {
   }, 1400);
 }
 function restart() { S.nextGate = 0; S.gate = 0; S.finished = false; S.boostFuel = 1; resetCar(); cam.init = false; startCountdown(); }
-$('startBtn').addEventListener('click', startCountdown);
+$('startBtn').addEventListener('click', () => { if (NET.role === 'guest') return; if (NET.role === 'host' && NET.conn) NET.send({ t: 'start' }); startCountdown(); });
+// r28: menu pickers (map + max speed). Changing a pick reloads with ?map=&speed= so the stage is rebuilt.
+{
+  const setSel = () => {
+    document.querySelectorAll('#mapOpts .opt').forEach((el) => el.classList.toggle('sel', el.dataset.map === MAP));
+    document.querySelectorAll('#spdOpts .opt').forEach((el) => el.classList.toggle('sel', el.dataset.speed === SPD));
+    $('mapSub').textContent = MAPS[MAP].name + ' · 20 gates · ' + SPEEDS[SPD].name + ' speed';
+  };
+  setSel();
+  const pick = (key) => (e) => {
+    const el = e.target.closest('.opt'); if (!el) return;
+    if (NET.role === 'guest') { flash('HOST PICKS THE MAP'); return; }
+    const u = new URL(location.href); u.searchParams.set(key, el.dataset[key]);
+    try { sessionStorage.setItem('rallyReload', '1'); } catch (_) {}
+    location.href = u.toString();
+  };
+  $('mapOpts').addEventListener('click', pick('map'));
+  $('spdOpts').addEventListener('click', pick('speed'));
+}
+
 
 // ---------------------------------------------------------------- resize
 function resize() {
@@ -1022,19 +1130,39 @@ function resize() {
 window.addEventListener('resize', resize); resize();
 
 // ---------------------------------------------------------------- place car on ground
+let frameDt = 0.016;
 function placeCar() {
   const L = locate(S.x, S.z, S.hint);
   const i = L.i, p = P[i];
-  S.y = Math.abs(L.lat) < SHLD ? roadY(i, L.lat) : terrainH(S.x, S.z, i);
+  // r28: smooth ground height (interpolated along the track), light suspension smoothing
+  const rr0 = roadYAt(L);
+  const aLat = Math.abs(L.lat);
+  let groundY;
+  if (aLat < SHLD) groundY = rr0.y;
+  else {
+    const w = smooth(SHLD, SHLD + 22, aLat);
+    const n = (fbm(S.x * 0.018, S.z * 0.018) - 0.5) * 9 + (fbm(S.x * 0.06, S.z * 0.06) - 0.5) * 1.6;
+    const berm = smooth(SHLD, SHLD + 3, aLat) * (1 - smooth(SHLD + 3, SHLD + 9, aLat)) * 0.5;
+    const offY = rr0.yc + clamp(L.lat, -SHLD - 2, SHLD + 2) * Math.tan(rr0.bank) + berm + w * n;
+    groundY = lerp(rr0.y, offY, smooth(SHLD, SHLD + 0.8, aLat));
+  }
+  if (S.groundInit == null || Math.abs(groundY - S.groundY) > 3) { S.groundY = groundY; S.groundInit = 1; }
+  else S.groundY = lerp(S.groundY, groundY, 1 - Math.exp(-frameDt * 18));
+  // light suspension bob: tiny, smooth, speed dependent
+  S.suspT = (S.suspT || 0) + frameDt;
+  const bob = Math.sin(S.suspT * 9.0) * 0.012 * clamp((S.speed || 0) / 30, 0, 1);
+  S.y = S.groundY + bob;
   car.position.set(S.x, S.y, S.z);
   // orientation: yaw + slope pitch + bank roll
   const i2 = Math.min(N - 1, i + 3), i1 = Math.max(0, i - 3);
-  const slope = Math.atan2(P[i2].y - P[i1].y, P[i2].s - P[i1].s);
+  const slopeRaw = slopeAt(L);
+  S.slopeS = S.slopeS == null ? slopeRaw : lerp(S.slopeS, slopeRaw, 1 - Math.exp(-frameDt * 10));
+  const slope = S.slopeS;
   const headDot = Math.sin(S.yaw) * p.tx + Math.cos(S.yaw) * p.tz;
   car.rotation.set(0, 0, 0);
   car.rotation.order = 'YXZ';
   car.rotation.y = S.yaw;
-  const bank = Math.abs(L.lat) < SHLD + 2 ? Math.atan(Math.tan(p.bank) * (Math.cos(S.yaw) * p.tz + Math.sin(S.yaw) * p.tx)) : 0;
+  const bank = Math.abs(L.lat) < SHLD + 2 ? Math.atan(Math.tan(rr0.bank) * (Math.cos(S.yaw) * p.tz + Math.sin(S.yaw) * p.tx)) : 0;
   car.rotation.x = -slope * headDot + S.pitch;
   car.rotation.z = bank;
   body.rotation.z = S.roll + (S.slip > 1 ? -Math.sign(S.steer || 1) * 0.0 : 0);
@@ -1044,10 +1172,10 @@ function placeCar() {
 
 // ---------------------------------------------------------------- loop
 let last = performance.now(), fpsAcc = 0, fpsN = 0;
-const params = new URLSearchParams(location.search);
+const params = Q;
 let AUTO = params.has('auto');
 const SIMDT = params.has('simdt') ? parseFloat(params.get('simdt')) : 0;
-window.__rally = { S, input, touch, keys, start: startCountdown, restart, resetCar, gates, P, renderer, scene, camera, get fps() { return fpsN ? fpsAcc / fpsN : 0; }, setAuto(v) { AUTO = v; }, fpsReset() { fpsAcc = 0; fpsN = 0; }, step: null };
+window.__rally = { car, S, input, touch, keys, start: startCountdown, restart, resetCar, gates, P, renderer, scene, camera, get fps() { return fpsN ? fpsAcc / fpsN : 0; }, setAuto(v) { AUTO = v; }, fpsReset() { fpsAcc = 0; fpsN = 0; }, step: null };
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -1060,7 +1188,10 @@ function frame(now) {
     if (S.countdown <= -0.6) { c.style.display = 'none'; S.state = 'race'; }
   }
   const sub = 2; for (let k = 0; k < sub; k++) physics(dt / sub);
+  frameDt = Math.max(dt, 1e-3);
   placeCar();
+  // r28b: hide a gate banner while the chase camera passes under/near it (portrait showed it huge across the top)
+  for (const g of gates) { const bp = P[g.i]; const dx = bp.x - camera.position.x, dz = bp.z - camera.position.z; g.grp.visible = (dx * dx + dz * dz) > 14 * 14 || Math.abs(bp.z - S.z) + Math.abs(bp.x - S.x) > 14; }
   updateCamera(dt);
   sky.position.copy(camera.position);
   // shadows follow car
@@ -1068,6 +1199,7 @@ function frame(now) {
   sun.position.set(S.x + SUN_DIR.x * 120, S.y + SUN_DIR.y * 120, S.z + SUN_DIR.z * 120);
   updateOccluders();
   dust.update(dt); smoke.update(dt); flame.update(dt);
+  if (NETX.tick) NETX.tick(dt);
   updateHUD(dt);
   renderer.render(scene, camera);
   if (dt > 0) { fpsAcc += 1 / dt; fpsN++; }
@@ -1075,3 +1207,168 @@ function frame(now) {
 placeCar(); updateCamera(0.016);
 requestAnimationFrame(frame);
 if (params.has('autostart')) { startCountdown(); S.countdown = 0.1; }
+
+// ---------------------------------------------------------------- r28 online (PeerJS WebRTC, public broker)
+const NETX = NET;
+Object.assign(NETX, { peer: null, remote: null, buf: [], lastSend: 0, myFinish: null, theirFinish: null, connected: false, started: false });
+const PREFIX = 'hpr28-';
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function netBox(html) { $('netBox').innerHTML = html; }
+function netStat(t) { const e = $('netStat'); if (!t) { e.style.display = 'none'; return; } e.style.display = 'block'; e.textContent = t; }
+function loadPeerLib() {
+  return new Promise((res, rej) => {
+    if (window.Peer) return res();
+    const sc = document.createElement('script');
+    sc.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+    let done = false;
+    sc.onload = () => { done = true; window.Peer ? res() : rej(new Error('no Peer')); };
+    sc.onerror = () => { done = true; rej(new Error('load failed')); };
+    document.head.appendChild(sc);
+    setTimeout(() => { if (!done) rej(new Error('timeout')); }, 10000);
+  });
+}
+function makeGhost() {
+  const g = car.clone(true);
+  const remap = new Map();
+  g.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = o.material;
+    if (m && m.color && !remap.has(m)) { const c = m.clone(); const h = {}; c.color.getHSL(h); if (h.s > 0.45 && (h.h < 0.05 || h.h > 0.95)) c.color.set('#2f6fe0'); remap.set(m, c); }
+    if (m && remap.has(m)) o.material = remap.get(m);
+  });
+  g.visible = false; scene.add(g);
+  return g;
+}
+NETX.send = (msg) => { try { if (NETX.conn && NETX.conn.open) NETX.conn.send(msg); } catch (_) {} };
+function setupConn(conn) {
+  // 28B fix: guest reloads to match the host's map and reconnects. Replace the stored
+  // connection with the new one and close the old one; ignore close/error from stale connections.
+  const old = NETX.conn;
+  NETX.conn = conn;
+  if (old && old !== conn) { NETX.connected = false; NETX.buf.length = 0; try { old.close(); } catch (_) {} }
+  const stale = () => NETX.conn !== conn;
+  conn.on('open', () => {
+    if (stale()) return;
+    NETX.connected = true;
+    netStat('ONLINE');
+    if (NETX.role === 'host') {
+      NETX.send({ t: 'cfg', map: MAP, speed: SPD });
+      netBox('Friend connected! Pick map / speed, then tap START.');
+    } else netBox('Connected to host. Waiting for host to start…');
+  });
+  conn.on('data', (m) => {
+    if (stale()) return;
+    if (!m || !m.t) return;
+    if (m.t === 'cfg' && NETX.role === 'guest') {
+      if (m.map !== MAP || m.speed !== SPD) {
+        try { sessionStorage.setItem('rallyRejoin', m.code || NETX.code || ''); } catch (_) {}
+        const u = new URL(location.href); u.searchParams.set('map', m.map); u.searchParams.set('speed', m.speed);
+        location.href = u.toString(); return;
+      }
+      NETX.send({ t: 'ready' });
+    } else if (m.t === 'ready') {
+      netBox('Friend ready on ' + MAPS[MAP].name + '. Tap START.');
+    } else if (m.t === 'start') {
+      NETX.theirFinish = null; NETX.myFinish = null;
+      overlay.classList.add('hidden');
+      restart2();
+    } else if (m.t === 's') {
+      NETX.buf.push({ rt: performance.now(), x: m.x, z: m.z, y: m.y, yaw: m.yaw });
+      if (NETX.buf.length > 30) NETX.buf.shift();
+      NETX.prog = m.s;
+    } else if (m.t === 'fin') {
+      NETX.theirFinish = m.time;
+      if (NETX.myFinish != null) showRaceResult();
+    } else if (m.t === 'again') {
+      // host restarted
+    }
+  });
+  conn.on('close', () => { if (stale()) return; NETX.connected = false; netStat('RIVAL LEFT'); flash('FRIEND DISCONNECTED — SOLO'); if (NETX.remote) NETX.remote.visible = false; });
+  conn.on('error', () => { if (stale()) return; NETX.connected = false; netStat('OFFLINE'); });
+}
+function restart2() { S.nextGate = 0; S.gate = 0; S.finished = false; S.boostFuel = 1; S.boostLock = false; resetCar(); cam.init = false; S.state = 'count'; S.countdown = 3.2; S.time = 0; }
+function failOnline(why) {
+  NETX.role = null; netStat('');
+  netBox('<b>Online unavailable</b> (' + why + '). You can still play solo — tap START.');
+}
+async function hostGame() {
+  netBox('Connecting…');
+  try { await loadPeerLib(); } catch (e) { return failOnline('no connection to server'); }
+  const code = Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+  NETX.role = 'host'; NETX.code = code;
+  try {
+    const peer = new Peer(PREFIX + code, { debug: 0 });
+    NETX.peer = peer;
+    const to = setTimeout(() => { if (!peer.open) { try { peer.destroy(); } catch (_) {} failOnline('timeout'); } }, 12000);
+    peer.on('open', () => { clearTimeout(to); netBox('Room code<br><span class="code">' + code + '</span><br>Friend taps JOIN and types this code.'); });
+    peer.on('connection', (c) => setupConn(c));
+    peer.on('error', (e) => { if (!peer.open) { clearTimeout(to); failOnline(e.type || 'error'); } });
+    peer.on('disconnected', () => { if (!NETX.connected) netStat(''); });
+  } catch (e) { failOnline('error'); }
+}
+async function joinGame(code) {
+  code = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 4) { netBox('Type the 4-letter room code.'); return; }
+  netBox('Joining ' + code + '…');
+  try { await loadPeerLib(); } catch (e) { return failOnline('no connection to server'); }
+  NETX.role = 'guest'; NETX.code = code;
+  $('startBtn').style.opacity = 0.45;
+  try {
+    const peer = new Peer({ debug: 0 });
+    NETX.peer = peer;
+    const to = setTimeout(() => { if (!NETX.connected) { failOnline("Couldn't connect to host (timeout). Check the code or try again."); $('startBtn').style.opacity = 1; } }, 12000);
+    peer.on('open', () => { const c = peer.connect(PREFIX + code, { reliable: true }); setupConn(c); });
+    peer.on('error', (e) => { if (!NETX.connected) { clearTimeout(to); failOnline(e.type === 'peer-unavailable' ? "Couldn't connect to host. Check the code or try again." : (e.type || 'error')); $('startBtn').style.opacity = 1; } });
+  } catch (e) { failOnline('error'); }
+}
+$('hostBtn').addEventListener('click', hostGame);
+$('joinBtn').addEventListener('click', () => { const r = $('joinRow'); r.style.display = r.style.display === 'flex' ? 'none' : 'flex'; $('codeIn').focus(); });
+$('joinGo').addEventListener('click', () => joinGame($('codeIn').value));
+$('codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinGame($('codeIn').value); e.stopPropagation(); });
+// rejoin after map reload (guest) or keep menu state
+try {
+  const rj = sessionStorage.getItem('rallyRejoin');
+  if (rj) { sessionStorage.removeItem('rallyRejoin'); joinGame(rj); }
+} catch (_) {}
+
+function showRaceResult() {
+  const me = NETX.myFinish, th = NETX.theirFinish;
+  const won = th == null ? null : me <= th;
+  const txt = th == null ? 'You finished ' + fmtTime(me) + '. Waiting for friend…' : (won ? 'YOU WIN!' : 'FRIEND WINS') + '<br>You ' + fmtTime(me) + ' · Friend ' + fmtTime(th);
+  overlay.classList.remove('hidden');
+  overlay.querySelector('.card').innerHTML = '<h1>' + (th == null ? 'FINISH' : won ? 'YOU WIN!' : 'YOU LOSE') + '</h1><p>' + txt + '</p>' + (NETX.role === 'host' ? '<div class="go" id="againBtn">RACE AGAIN</div>' : '<p>Waiting for host…</p>');
+  const a = $('againBtn'); if (a) a.addEventListener('click', () => { NETX.send({ t: 'start' }); NETX.theirFinish = null; NETX.myFinish = null; overlay.classList.add('hidden'); restart2(); });
+}
+// hook finish
+const _showFinish = showFinish;
+showFinish = function () {
+  if (!NETX.connected) return _showFinish();
+  NETX.myFinish = S.finishTime;
+  NETX.send({ t: 'fin', time: S.finishTime });
+  flash('FINISH!');
+  setTimeout(showRaceResult, 800);
+};
+NETX.tick = (dt) => {
+  if (!NETX.connected) return;
+  if (!NETX.remote) NETX.remote = makeGhost();
+  const now = performance.now();
+  if (now - NETX.lastSend > 50) {
+    NETX.lastSend = now;
+    NETX.send({ t: 's', x: +S.x.toFixed(2), z: +S.z.toFixed(2), y: +S.y.toFixed(2), yaw: +S.yaw.toFixed(3), s: +(S.s || 0).toFixed(0) });
+  }
+  const b = NETX.buf;
+  if (b.length) {
+    const rt = now - 100;
+    let a = b[0], c = b[b.length - 1], f = 1;
+    for (let k = 0; k < b.length - 1; k++) { if (b[k].rt <= rt && b[k + 1].rt >= rt) { a = b[k]; c = b[k + 1]; f = (rt - a.rt) / Math.max(1, c.rt - a.rt); break; } }
+    if (rt > c.rt) { a = c; f = 0; }
+    const g = NETX.remote; g.visible = true;
+    g.position.set(lerp(a.x, c.x, f), lerp(a.y, c.y, f), lerp(a.z, c.z, f));
+    let dy = c.yaw - a.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+    g.rotation.order = 'YXZ'; g.rotation.y = a.yaw + dy * f;
+    const rv = $('rival'); rv.style.display = 'block';
+    const gap = (NETX.prog || 0) - (S.s || 0);
+    rv.textContent = 'RIVAL ' + (gap > 3 ? '+' + Math.round(gap) + ' m ahead' : gap < -3 ? Math.round(-gap) + ' m behind' : 'neck and neck');
+  }
+};
+window.__net = NETX;

@@ -45,16 +45,18 @@
   #joy{position:absolute;left:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35);pointer-events:auto}
   #knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(255,255,255,.45);border:2px solid rgba(255,255,255,.7)}
   .btn{position:absolute;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;pointer-events:auto;border:2px solid rgba(255,255,255,.55)}
-  #gas{right:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:96px;height:96px;background:rgba(90,190,80,.55);font-size:18px}
-  #brake{right:126px;bottom:calc(22px + env(safe-area-inset-bottom));width:72px;height:72px;background:rgba(220,70,55,.55);font-size:14px}
-  #boost{right:40px;bottom:calc(126px + env(safe-area-inset-bottom));width:66px;height:66px;background:rgba(245,150,30,.6);font-size:13px}
+  #gas{right:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:96px;height:96px;background:rgba(80,170,70,.92);font-size:18px}
+  #brake{right:126px;bottom:calc(22px + env(safe-area-inset-bottom));width:72px;height:72px;background:rgba(200,58,45,.92);font-size:14px}
+  #boost{right:208px;bottom:calc(26px + env(safe-area-inset-bottom));width:68px;height:68px;background:rgba(214,124,18,.94);font-size:13px}
+  #boost.on{background:rgba(255,210,60,.95);box-shadow:0 0 18px 6px rgba(255,170,40,.8)}
   .btn.down{filter:brightness(1.35);transform:scale(.95)}
   body.landscape #bl{left:156px;bottom:calc(14px + env(safe-area-inset-bottom))}
   body.landscape #br{bottom:calc(124px + env(safe-area-inset-bottom))}
   body.landscape #joy{left:24px;width:112px;height:112px}
   body.landscape #gas{right:24px;width:88px;height:88px}
   body.landscape #brake{right:124px}
-  body.landscape #boost{right:196px;bottom:calc(22px + env(safe-area-inset-bottom))}
+  body.landscape #boost{right:204px;bottom:calc(22px + env(safe-area-inset-bottom))}
+  body.landscape #br{right:12px}
   body.landscape #timer .t{font-size:28px}
   body.landscape #pace{top:calc(max(8px,env(safe-area-inset-top)) + 64px)}
   /* overlays */
@@ -62,7 +64,35 @@
   #overlay .card{background:rgba(14,22,36,.9);color:#fff;padding:22px 30px;text-align:center;border-radius:6px;max-width:86%}
   #overlay h1{margin:0 0 6px;font-size:40px;font-weight:900;letter-spacing:2px;color:#ffd35a;text-shadow:2px 2px 0 #b4452a}
   #overlay p{margin:6px 0;font-size:15px}
-  #overlay .go{margin-top:14px;display:inline-block;background:#f0b93a;color:#3a2a10;font-weight:900;font-size:20px;padding:10px 26px;border-radius:4px;cursor:pointer}
+  #overlay .go{margin-top:14px;display:inline-block;background:#f0b93a;color:#3a2a10;font-weight:900;font-size:20px;padding:12px 30px;border-radius:4px;cursor:pointer;min-height:48px;box-sizing:border-box}
+  #overlay{overflow:auto}
+  #overlay .card{width:min(440px,94%);box-sizing:border-box;padding:16px 16px 18px;margin:auto}
+  #overlay h1{font-size:32px}
+  .mlabel{font-size:11px;font-weight:900;letter-spacing:1px;opacity:.75;margin:10px 0 5px;text-align:left}
+  .opts{display:flex;gap:8px}
+  .opt{flex:1;min-height:64px;border:2px solid rgba(255,255,255,.25);border-radius:6px;background:rgba(255,255,255,.07);color:#fff;font-weight:900;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;padding:4px;box-sizing:border-box}
+  .opt small{font-size:10px;font-weight:700;opacity:.75;margin-top:2px}
+  .opt.sel{border-color:#ffd35a;background:rgba(240,185,58,.28);color:#ffe39a}
+  .opt .sw{width:100%;height:22px;border-radius:3px;margin-bottom:4px}
+  .online{display:flex;gap:8px;margin-top:4px}
+  .online .ob{flex:1;min-height:50px;border-radius:6px;border:2px solid rgba(255,255,255,.3);background:#2d5f9e;color:#fff;font-weight:900;font-size:16px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  #netBox{margin-top:8px;font-size:14px;min-height:20px}
+  #netBox .code{font-size:34px;font-weight:900;letter-spacing:6px;color:#ffd35a}
+  #joinRow{display:none;gap:8px;margin-top:8px}
+  #joinRow input{flex:1;min-width:0;font-size:24px;font-weight:900;letter-spacing:5px;text-align:center;text-transform:uppercase;border-radius:6px;border:2px solid #ffd35a;padding:6px;background:#fff;color:#111}
+  #joinRow .ob{flex:0 0 90px}
+  #netStat{position:fixed;top:calc(max(10px,env(safe-area-inset-top)) + 4px);right:8px;font-size:11px;font-weight:900;color:#fff;background:rgba(14,22,36,.75);padding:3px 7px;border-radius:3px;pointer-events:none;display:none}
+  #rival{position:absolute;left:12px;top:calc(max(10px,env(safe-area-inset-top)) + 4px);font-size:12px;font-weight:900;padding:3px 8px;display:none}
+  body.landscape #overlay h1{font-size:26px;margin-bottom:2px}
+  body.landscape .opt{min-height:52px}
+  body.landscape #overlay .card{width:min(640px,96%);padding:8px 14px 10px}
+  body.landscape .mlabel{margin:5px 0 3px}
+  body.landscape .opt{min-height:46px}
+  body.landscape .online .ob{min-height:42px}
+  body.landscape #overlay .go{margin-top:8px;padding:8px 30px;min-height:42px}
+  body.landscape #overlay p{margin:3px 0}
+  body.landscape .mcols{display:flex;gap:14px}
+  body.landscape .mcols>div{flex:1}
   #count{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);font-size:110px;font-weight:900;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.4);pointer-events:none;display:none}
   #msg{position:fixed;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 146px);transform:translateX(-50%);font-size:15px;font-weight:900;color:#fff;background:rgba(14,22,36,.8);padding:2px 10px;border-radius:3px;letter-spacing:.5px;pointer-events:none;opacity:0;transition:opacity .2s}
   body.landscape #msg{top:calc(max(8px,env(safe-area-inset-top)) + 134px)}
@@ -95,13 +125,33 @@
 </div>
 <div id="count"></div>
 <div id="msg"></div>
+<div id="netStat"></div>
+<div id="rival" class="panel" style="position:fixed"></div>
 <div id="fps"></div>
 <div id="overlay">
   <div class="card">
     <h1>HARDPACK RALLY</h1>
-    <p>Forest stage · 20 gates</p>
+    <p id="mapSub">Forest Gravel · 20 gates</p>
+    <div class="mcols"><div>
+    <div class="mlabel">MAP</div>
+    <div class="opts" id="mapOpts">
+      <div class="opt" data-map="forest"><div class="sw" style="background:linear-gradient(90deg,#4a5c45 30%,#c8a888 30% 70%,#7c8a52 70%)"></div>FOREST<small>gravel · trees</small></div>
+      <div class="opt" data-map="desert"><div class="sw" style="background:linear-gradient(90deg,#c48a4a 30%,#d9b27e 30% 70%,#b5623a 70%)"></div>DESERT<small>canyon · rocks</small></div>
+      <div class="opt" data-map="snow"><div class="sw" style="background:linear-gradient(90deg,#cfdbe6 30%,#c9d3dc 30% 70%,#e6edf3 70%)"></div>SNOW<small>pass · pines</small></div>
+    </div></div><div>
+    <div class="mlabel">MAX SPEED</div>
+    <div class="opts" id="spdOpts">
+      <div class="opt" data-speed="slow">SLOW</div>
+      <div class="opt" data-speed="normal">NORMAL</div>
+      <div class="opt" data-speed="fast">FAST</div>
+      <div class="opt" data-speed="insane">INSANE</div>
+    </div></div></div>
     <p id="help">Steer: joystick &nbsp;·&nbsp; GAS &nbsp;·&nbsp; BRAKE &nbsp;·&nbsp; BOOST</p>
     <div class="go" id="startBtn">START</div>
+    <div class="mlabel">ONLINE (2 players)</div>
+    <div class="online"><div class="ob" id="hostBtn">HOST</div><div class="ob" id="joinBtn">JOIN</div></div>
+    <div id="joinRow"><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="CODE"><div class="ob" id="joinGo">GO</div></div>
+    <div id="netBox"></div>
   </div>
 </div>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
