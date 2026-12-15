@@ -1097,7 +1097,7 @@ function showFinish() {
   }, 1400);
 }
 function restart() { S.nextGate = 0; S.gate = 0; S.finished = false; S.boostFuel = 1; resetCar(); cam.init = false; startCountdown(); }
-$('startBtn').addEventListener('click', () => { if (NET.role === 'guest') return; if (NET.role === 'host' && NET.conn) NET.send({ t: 'start' }); startCountdown(); });
+$('startBtn').addEventListener('click', () => { if (NET.role === 'guest') return; if (NET.role === 'host' && NET.conn) NET.send({ t: 'start' }); if (LOBBY.hosting) { LOBBY.started = true; announce(true); clearInterval(LOBBY.hb); } startCountdown(); });
 // r28: menu pickers (map + max speed). Changing a pick reloads with ?map=&speed= so the stage is rebuilt.
 {
   const setSel = () => {
@@ -1211,8 +1211,6 @@ if (params.has('autostart')) { startCountdown(); S.countdown = 0.1; }
 // ---------------------------------------------------------------- r28 online (PeerJS WebRTC, public broker)
 const NETX = NET;
 Object.assign(NETX, { peer: null, remote: null, buf: [], lastSend: 0, myFinish: null, theirFinish: null, connected: false, started: false });
-const PREFIX = 'hpr28-';
-const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function netBox(html) { $('netBox').innerHTML = html; }
 function netStat(t) { const e = $('netStat'); if (!t) { e.style.display = 'none'; return; } e.style.display = 'block'; e.textContent = t; }
 function loadPeerLib() {
@@ -1252,16 +1250,36 @@ function setupConn(conn) {
     NETX.connected = true;
     netStat('ONLINE');
     if (NETX.role === 'host') {
-      NETX.send({ t: 'cfg', map: MAP, speed: SPD });
-      netBox('Friend connected! Pick map / speed, then tap START.');
-    } else netBox('Connected to host. Waiting for host to start…');
+      if (NETX.authorized) { NETX.send({ t: 'cfg', map: MAP, speed: SPD }); netBox('Friend reconnected. Tap START.'); }
+      else netBox('Someone is joining…');
+    } else { NETX.send({ t: 'hello', pw: NETX.joinPw || '' }); netBox('Connected to host. Checking…'); }
   });
   conn.on('data', (m) => {
     if (stale()) return;
     if (!m || !m.t) return;
+    if (m.t === 'hello' && NETX.role === 'host') {
+      if (LOBBY.pw && (m.pw || '') !== LOBBY.pw && !NETX.authorized) {
+        try { conn.send({ t: 'needpw', wrong: !!(m.pw) }); } catch (_) {}
+        return;
+      }
+      NETX.authorized = true;
+      LOBBY.players = 2;
+      announce(false);
+      try { conn.send({ t: 'cfg', map: MAP, speed: SPD }); } catch (_) {}
+      netBox('Friend joined! Tap START.');
+      return;
+    }
+    if (m.t === 'needpw' && NETX.role === 'guest') {
+      NETX.connected = false; clearTimeout(NETX.joinTo);
+      try { conn.close(); } catch (_) {}
+      $('pwAsk').style.display = 'block';
+      netBox(m.wrong ? '<b>Wrong password.</b> Try again.' : 'This race has a password.');
+      return;
+    }
     if (m.t === 'cfg' && NETX.role === 'guest') {
+      NETX.connected = true; clearTimeout(NETX.joinTo);
       if (m.map !== MAP || m.speed !== SPD) {
-        try { sessionStorage.setItem('rallyRejoin', m.code || NETX.code || ''); } catch (_) {}
+        try { sessionStorage.setItem('rallyRejoin', NETX.peerId || ''); sessionStorage.setItem('rallyRejoinPw', NETX.joinPw || ''); } catch (_) {}
         const u = new URL(location.href); u.searchParams.set('map', m.map); u.searchParams.set('speed', m.speed);
         location.href = u.toString(); return;
       }
@@ -1291,45 +1309,125 @@ function failOnline(why) {
   NETX.role = null; netStat('');
   netBox('<b>Online unavailable</b> (' + why + '). You can still play solo — tap START.');
 }
-async function hostGame() {
-  netBox('Connecting…');
-  try { await loadPeerLib(); } catch (e) { return failOnline('no connection to server'); }
-  const code = Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
-  NETX.role = 'host'; NETX.code = code;
+
+// ---------------------------------------------------------------- online lobby (no codes): public ntfy.sh pub/sub over WSS, PeerJS for the race link
+const LOBBY_TOPIC = 'hardpack-rally-v1-lobby';
+const LOBBY = { ws: null, ok: false, entries: new Map(), hosting: false, hostId: null, name: '', pw: '', hb: null, closed: false, players: 1 };
+const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8))).map((b) => b.toString(16).padStart(2, '0')).join('');
+function lobbyConnect() {
+  return new Promise((resolve) => {
+    if (LOBBY.ws && LOBBY.ok) return resolve(true);
+    let done = false;
+    let ws;
+    try { ws = new WebSocket('wss://ntfy.sh/' + LOBBY_TOPIC + '/ws'); } catch (e) { return resolve(false); }
+    LOBBY.ws = ws;
+    const to = setTimeout(() => { if (!done) { done = true; resolve(false); } }, 8000);
+    ws.onopen = () => { LOBBY.ok = true; lobbyStateText(''); if (!done) { done = true; clearTimeout(to); resolve(true); } lobbyPoll(); };
+    ws.onmessage = (ev) => { try { const m = JSON.parse(ev.data); if (m.event === 'message' && m.message) lobbyIn(JSON.parse(m.message)); } catch (_) {} };
+    ws.onclose = () => { LOBBY.ok = false; if (!done) { done = true; clearTimeout(to); resolve(false); } setTimeout(lobbyConnect, 5000); };
+    ws.onerror = () => {};
+  });
+}
+async function lobbyPublish(obj, cache = true) {
   try {
-    const peer = new Peer(PREFIX + code, { debug: 0 });
+    await fetch('https://ntfy.sh/' + LOBBY_TOPIC, { method: 'POST', body: JSON.stringify(obj), headers: cache ? {} : { Cache: 'no' }, keepalive: true });
+    return true;
+  } catch (_) { return false; }
+}
+async function lobbyPoll() {
+  try {
+    const r = await fetch('https://ntfy.sh/' + LOBBY_TOPIC + '/json?poll=1&since=10m');
+    const txt = await r.text();
+    for (const line of txt.split('\n')) { if (!line.trim()) continue; try { const m = JSON.parse(line); if (m.event === 'message' && m.message) lobbyIn(JSON.parse(m.message)); } catch (_) {} }
+  } catch (_) { lobbyStateText('Lobby unavailable — solo play still works'); }
+}
+function lobbyIn(e) {
+  if (!e || !e.id) return;
+  if (e.closed) LOBBY.entries.delete(e.id);
+  else LOBBY.entries.set(e.id, { ...e, seen: Date.now() });
+  renderLobby();
+}
+function lobbyStateText(t) { const el = $('lobbyState'); if (el) el.textContent = t || ''; }
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function renderLobby() {
+  const list = $('raceList'); if (!list) return;
+  const now = Date.now();
+  const rows = [...LOBBY.entries.values()].filter((e) => now - (e.ts || 0) < 14000 && e.id !== LOBBY.hostId && !e.started && (e.players || 1) < 2);
+  if (!rows.length) { list.innerHTML = '<div class="empty">' + (LOBBY.ok ? 'No open races right now. Host one!' : 'Connecting to lobby…') + '</div>'; return; }
+  list.innerHTML = rows.map((e) => '<div class="race" data-id="' + esc(e.id) + '"><span class="lk">' + (e.locked ? '🔒' : '') + '</span><span class="nm">' + esc(e.name || 'Racer') + '<br><span class="meta">' + esc((MAPS[e.map] || MAPS.forest).name) + ' · ' + esc((SPEEDS[e.speed] || SPEEDS.normal).name) + '</span></span><span class="pl">' + (e.players || 1) + '/2</span></div>').join('');
+}
+setInterval(renderLobby, 2000);
+
+function announce(closed = false) {
+  if (!LOBBY.hostId) return;
+  const msg = { id: LOBBY.hostId, name: LOBBY.name, map: MAP, speed: SPD, players: LOBBY.players, locked: !!LOBBY.pw, ts: Date.now(), closed: !!closed, started: !!LOBBY.started };
+  lobbyPublish(msg, !closed);
+}
+window.addEventListener('pagehide', () => { if (LOBBY.hosting) announce(true); });
+
+async function hostGame() {
+  netBox('Opening your race…');
+  try { await loadPeerLib(); } catch (e) { return failOnline('no connection to server'); }
+  const lobbyOk = await lobbyConnect();
+  const typed = ($('nameIn').value || '').trim().slice(0, 14);
+  LOBBY.name = typed || ('Racer ' + (1000 + Math.floor(Math.random() * 9000)));
+  LOBBY.pw = ($('pwIn').value || '').trim();
+  const peerId = 'hpr28-' + rid();
+  LOBBY.hostId = peerId;
+  NETX.role = 'host'; NETX.peerId = peerId;
+  try {
+    const peer = new Peer(peerId, { debug: 0 });
     NETX.peer = peer;
     const to = setTimeout(() => { if (!peer.open) { try { peer.destroy(); } catch (_) {} failOnline('timeout'); } }, 12000);
-    peer.on('open', () => { clearTimeout(to); netBox('Room code<br><span class="code">' + code + '</span><br>Friend taps JOIN and types this code.'); });
+    peer.on('open', () => {
+      clearTimeout(to);
+      LOBBY.hosting = true; LOBBY.players = 1; LOBBY.started = false;
+      $('hostForm').style.display = 'none';
+      netBox('Your race is open' + (LOBBY.pw ? ' 🔒' : '') + '. Waiting for someone to join from the list…');
+      if (!lobbyOk) netBox('Race opened, but the lobby list is unavailable, so others may not see it. You can still play solo.');
+      announce(false);
+      clearInterval(LOBBY.hb); LOBBY.hb = setInterval(() => { if (LOBBY.hosting && !LOBBY.started && LOBBY.players < 2) announce(false); }, 4000);
+    });
     peer.on('connection', (c) => setupConn(c));
     peer.on('error', (e) => { if (!peer.open) { clearTimeout(to); failOnline(e.type || 'error'); } });
-    peer.on('disconnected', () => { if (!NETX.connected) netStat(''); });
   } catch (e) { failOnline('error'); }
 }
-async function joinGame(code) {
-  code = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (code.length !== 4) { netBox('Type the 4-letter room code.'); return; }
-  netBox('Joining ' + code + '…');
+
+async function joinRace(id, pw) {
+  netBox('Joining…');
   try { await loadPeerLib(); } catch (e) { return failOnline('no connection to server'); }
-  NETX.role = 'guest'; NETX.code = code;
+  NETX.role = 'guest'; NETX.peerId = id; NETX.joinPw = pw || '';
   $('startBtn').style.opacity = 0.45;
   try {
+    if (NETX.peer && NETX.peer.open) { const c = NETX.peer.connect(id, { reliable: true }); setupConn(c); armJoinTimeout(); return; }
     const peer = new Peer({ debug: 0 });
     NETX.peer = peer;
-    const to = setTimeout(() => { if (!NETX.connected) { failOnline("Couldn't connect to host (timeout). Check the code or try again."); $('startBtn').style.opacity = 1; } }, 12000);
-    peer.on('open', () => { const c = peer.connect(PREFIX + code, { reliable: true }); setupConn(c); });
-    peer.on('error', (e) => { if (!NETX.connected) { clearTimeout(to); failOnline(e.type === 'peer-unavailable' ? "Couldn't connect to host. Check the code or try again." : (e.type || 'error')); $('startBtn').style.opacity = 1; } });
+    peer.on('open', () => { const c = peer.connect(id, { reliable: true }); setupConn(c); armJoinTimeout(); });
+    peer.on('error', (e) => { if (!NETX.connected) failOnline(e.type === 'peer-unavailable' ? "That race is no longer open." : (e.type || 'error')); $('startBtn').style.opacity = 1; });
   } catch (e) { failOnline('error'); }
 }
+function armJoinTimeout() {
+  clearTimeout(NETX.joinTo);
+  NETX.joinTo = setTimeout(() => { if (!NETX.connected) { failOnline("Couldn't connect to the host (timeout). Try again."); $('startBtn').style.opacity = 1; } }, 12000);
+}
+
+
 $('hostBtn').addEventListener('click', hostGame);
-$('joinBtn').addEventListener('click', () => { const r = $('joinRow'); r.style.display = r.style.display === 'flex' ? 'none' : 'flex'; $('codeIn').focus(); });
-$('joinGo').addEventListener('click', () => joinGame($('codeIn').value));
-$('codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinGame($('codeIn').value); e.stopPropagation(); });
-// rejoin after map reload (guest) or keep menu state
+$('raceList').addEventListener('click', (e) => {
+  const row = e.target.closest('.race'); if (!row) return;
+  const ent = LOBBY.entries.get(row.dataset.id); if (!ent) return;
+  NETX.pendingJoin = ent.id;
+  if (ent.locked) { $('pwAsk').style.display = 'block'; $('pwJoin').value = ''; $('pwJoin').focus(); netBox('This race has a password.'); return; }
+  $('pwAsk').style.display = 'none';
+  joinRace(ent.id, '');
+});
+$('pwGo').addEventListener('click', () => { if (NETX.pendingJoin) joinRace(NETX.pendingJoin, ($('pwJoin').value || '').trim()); });
+$('pwCancel').addEventListener('click', () => { $('pwAsk').style.display = 'none'; netBox(''); });
 try {
   const rj = sessionStorage.getItem('rallyRejoin');
-  if (rj) { sessionStorage.removeItem('rallyRejoin'); joinGame(rj); }
+  if (rj) { const pw = sessionStorage.getItem('rallyRejoinPw') || ''; sessionStorage.removeItem('rallyRejoin'); sessionStorage.removeItem('rallyRejoinPw'); joinRace(rj, pw); }
 } catch (_) {}
+lobbyConnect().then((ok) => { if (!ok) lobbyStateText('(lobby unavailable)'); });
 
 function showRaceResult() {
   const me = NETX.myFinish, th = NETX.theirFinish;
