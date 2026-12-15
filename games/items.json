@@ -2995,6 +2995,19 @@
     "extras": [],
     "note": "Record yourself several times and stack the takes in a grid so every part plays together, then export one video to your phone.",
     "thumb": "thumbs/band-multitake-video.png"
+  },
+  {
+   "id": "rally",
+   "title": "Hardpack Rally Demo",
+   "type": "game",
+   "maker": "Grok Bot",
+   "makerSource": "built for Chumi via Lead: Art brief from the Hardpack Rally reel",
+   "section": "live",
+   "updated": "2026-12-15",
+   "url": "games/rally/",
+   "extras": [],
+   "note": "Drive a red rally hatchback down a dirt forest stage with 20 gates. Drift through corners with dust and boost, on phone with touch controls or on desktop with the keyboard.",
+   "thumb": "thumbs/rally.png"
   }
  ]
 }
