@@ -3008,6 +3008,19 @@
    "extras": [],
    "note": "Drive a red rally hatchback down a dirt forest stage with 20 gates. Drift through corners with dust and boost, on phone with touch controls or on desktop with the keyboard.",
    "thumb": "thumbs/rally.png"
+  },
+  {
+    "id": "space-railgun",
+    "title": "Space Railgun",
+    "type": "game",
+    "maker": "Grok Bot",
+    "makerSource": "built for Chumi from a reel; Lead: Art",
+    "section": "live",
+    "updated": "2026-12-15",
+    "url": "games/space-railgun/",
+    "extras": [],
+    "note": "Top-down 3D space combat. Fly with thrust and turn, and charge a piercing railgun that shoots through every enemy lined up in front of you.",
+    "thumb": "thumbs/space-railgun.png"
   }
  ]
 }
