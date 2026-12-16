@@ -28,8 +28,6 @@
   #bl .bar{flex:1;height:5px;background:rgba(255,255,255,.18);position:relative}
   #bl .bar i{position:absolute;left:0;top:0;bottom:0;display:block}
   #steerFill{background:#d9dde3}
-  #boostFill{background:#7fd35a}
-  #brakeFill{background:#e0503a}
   /* bottom right speedo */
   #br{position:absolute;right:12px;bottom:calc(150px + env(safe-area-inset-bottom));width:132px;text-align:right}
   #inds{font-size:8px;font-weight:800;text-align:left;display:inline-block;margin-bottom:2px}
@@ -46,16 +44,11 @@
   #knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(255,255,255,.45);border:2px solid rgba(255,255,255,.7)}
   .btn{position:absolute;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;pointer-events:auto;border:2px solid rgba(255,255,255,.55)}
   #gas{right:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:96px;height:96px;background:rgba(80,170,70,.92);font-size:18px}
-  #brake{right:126px;bottom:calc(22px + env(safe-area-inset-bottom));width:72px;height:72px;background:rgba(200,58,45,.92);font-size:14px}
-  #boost{right:208px;bottom:calc(26px + env(safe-area-inset-bottom));width:68px;height:68px;background:rgba(214,124,18,.94);font-size:13px}
-  #boost.on{background:rgba(255,210,60,.95);box-shadow:0 0 18px 6px rgba(255,170,40,.8)}
   .btn.down{filter:brightness(1.35);transform:scale(.95)}
   body.landscape #bl{left:156px;bottom:calc(14px + env(safe-area-inset-bottom))}
   body.landscape #br{bottom:calc(124px + env(safe-area-inset-bottom))}
   body.landscape #joy{left:24px;width:112px;height:112px}
   body.landscape #gas{right:24px;width:88px;height:88px}
-  body.landscape #brake{right:124px}
-  body.landscape #boost{right:204px;bottom:calc(22px + env(safe-area-inset-bottom))}
   body.landscape #br{right:12px}
   body.landscape #timer .t{font-size:28px}
   body.landscape #pace{top:calc(max(8px,env(safe-area-inset-top)) + 64px)}
@@ -118,19 +111,15 @@
     <div class="dist panel"><span id="distV">0.00</span><small>MI</small></div>
     <div class="bars panel">
       <div class="row"><span>STEER</span><div class="bar"><i id="steerFill" style="left:50%;width:0"></i></div></div>
-      <div class="row"><span>BOOST</span><div class="bar"><i id="boostFill" style="width:100%"></i></div></div>
-      <div class="row"><span>BRAKE</span><div class="bar"><i id="brakeFill" style="width:0"></i></div></div>
     </div>
   </div>
   <div id="br">
-    <div id="inds"><div id="iHb">HANDBRAKE</div><div id="iBo">BOOST</div></div>
+    <div id="inds"><div id="iHb">HANDBRAKE</div></div>
     <canvas id="gauge" width="264" height="140"></canvas>
     <div id="speed" class="panel"><b id="speedV">0</b><small>MPH</small></div>
   </div>
   <div id="joy" class="touch"><div id="knob"></div></div>
   <div id="gas" class="btn touch">GAS</div>
-  <div id="brake" class="btn touch">BRAKE</div>
-  <div id="boost" class="btn touch">BOOST</div>
 </div>
 <div id="count"></div>
 <div id="msg"></div>
@@ -155,7 +144,7 @@
       <div class="opt" data-speed="fast">FAST</div>
       <div class="opt" data-speed="insane">INSANE</div>
     </div></div></div>
-    <p id="help">Steer: joystick &nbsp;·&nbsp; GAS &nbsp;·&nbsp; BRAKE &nbsp;·&nbsp; BOOST</p>
+    <p id="help">Steer: joystick &nbsp;·&nbsp; GAS</p>
     <div class="go" id="startBtn">START</div>
     <div class="mlabel">ONLINE (2 players)</div>
     <div id="hostForm">

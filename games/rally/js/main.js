@@ -756,7 +756,7 @@ window.addEventListener('keydown', (e) => { keys[e.code] = true; if (['ArrowUp',
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || new URLSearchParams(location.search).has('touch');
 if (isTouch) document.body.classList.add('istouch');
-else document.getElementById('help').textContent = 'Steer: ← → / A D · Gas: ↑ / W · Brake: ↓ / S · Handbrake: Space · Boost: Shift · Reset: R';
+else document.getElementById('help').textContent = 'Steer: ← → / A D · Gas: ↑ / W · Handbrake: Space · Reset: R';
 
 const touch = { steer: 0, gas: false, brake: false, boost: false };
 {
@@ -768,7 +768,7 @@ const touch = { steer: 0, gas: false, brake: false, boost: false };
   joy.addEventListener('pointermove', (e) => { if (e.pointerId === jid) upd(e); });
   const end = (e) => { if (e.pointerId === jid) { jid = null; touch.steer = 0; setKnob(0); } };
   joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end);
-  for (const [id, key] of [['gas', 'gas'], ['brake', 'brake'], ['boost', 'boost']]) {
+  for (const [id, key] of [['gas', 'gas']]) {
     const el = document.getElementById(id);
     const on = (e) => { touch[key] = true; el.classList.add('down'); try { el.setPointerCapture(e.pointerId); } catch (_) {} e.preventDefault(); };
     const off = () => { touch[key] = false; el.classList.remove('down'); };
@@ -798,7 +798,8 @@ function physics(dt) {
   const speed = Math.hypot(S.vx, S.vz);
   const driving = S.state === 'race' || S.state === 'finished';
   let gas = driving && (keys.ArrowUp || keys.KeyW || touch.gas) ? 1 : 0;
-  let brake = driving && (keys.ArrowDown || keys.KeyS || touch.brake) ? 1 : 0;
+  // r32: BRAKE removed (button and Down/S keys). AUTO keeps its own corner slowing.
+  let brake = 0;
   let steerIn = 0;
   if (AUTO) {
     const j = Math.min(N - 1, L.i + Math.round((7 + speed * 0.45) / DS));
@@ -807,7 +808,7 @@ function physics(dt) {
     let e = want - S.yaw; while (e > Math.PI) e -= 2 * Math.PI; while (e < -Math.PI) e += 2 * Math.PI;
     steerIn = clamp(e * 2.2, -1, 1);
     const aheadC = Math.abs(P[Math.min(N - 1, L.i + Math.round(28 / DS))].curv);
-    if (aheadC > 0.02 && speed > 27) { brake = 1; } else brake = 0;
+    if (aheadC > 0.02 && speed > 27) { brake = 1; } else brake = 0; // auto only
     gas = brake ? 0 : 1;
   }
   // Player left/right is mirrored on screen: the chase camera looks along +Z, so world +X
@@ -817,15 +818,9 @@ function physics(dt) {
   if (keys.ArrowRight || keys.KeyD) steerIn -= 1;
   if (Math.abs(touch.steer) > 0.05) steerIn = -touch.steer;
   const hand = driving && (keys.Space || (brake && Math.abs(steerIn) > 0.5 && speed > 12));
-  // r28: boost no longer needs GAS held (pressing BOOST alone now pushes the car), KeyB also works,
-  // and an emptied tank must refill to 20% before boost can fire again (no sputtering).
-  const wantBoost = driving && (keys.ShiftLeft || keys.ShiftRight || keys.KeyB || touch.boost);
-  if (S.boostLock && S.boostFuel >= 0.2) S.boostLock = false;
-  const boost = wantBoost && !S.boostLock && S.boostFuel > 0.001;
-  if (boost) { S.boostFuel = Math.max(0, S.boostFuel - dt * 0.2); if (S.boostFuel <= 0.001) S.boostLock = true; }
-  else S.boostFuel = Math.min(1, S.boostFuel + dt * 0.11);
-  if (boost) gas = 1;
-  S.boosting = boost; S.braking = !!brake; S.hand = !!hand;
+  // r32: BOOST removed (button, Shift, B, flame, FOV kick, meter).
+  const boost = false;
+  S.boosting = false; S.braking = !!brake; S.hand = !!hand;
 
   // steering input smoothing
   S.steer = lerp(S.steer, steerIn, 1 - Math.exp(-dt * (Math.abs(steerIn) > Math.abs(S.steer) ? 7 : 10)));
@@ -834,13 +829,15 @@ function physics(dt) {
   const gripSurf = S.offroad ? 0.75 : 1;
 
   // longitudinal
-  const maxSpeed = ((S.offroad ? 24 : 47) + (boost ? 15 : 0)) * SPEED_MUL;
-  if (gas) vf += (boost ? 26 : 11.5) * (1 - Math.max(0, vf) / maxSpeed) * dt * gripSurf;
-  if (brake) { if (vf > 0.5) vf -= 22 * dt; else vf -= 7 * dt; }
-  if (!gas && !brake) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 2.2 * dt);
+  const maxSpeed = (S.offroad ? 24 : 47) * SPEED_MUL;
+  if (gas) vf += 11.5 * (1 - Math.max(0, vf) / maxSpeed) * dt * gripSurf;
+  if (brake) { if (vf > 0.5) vf -= 22 * dt; } // auto corner slowing only; no reverse
+  // r32: GAS released -> natural coast-down with gentle drag (stops in a few seconds)
+  if (!gas && !brake) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 5.0 * dt);
+  if (!gas) vf -= vf * 0.35 * dt;
   vf -= vf * 0.12 * dt; // drag
   if (S.offroad) vf -= vf * 0.9 * dt;
-  vf = clamp(vf, -9, maxSpeed + 2);
+  vf = clamp(vf, 0, maxSpeed + 2); // reverse removed with BRAKE
   if (S.state === 'finished') vf *= 1 - 0.8 * dt;
 
   // yaw
@@ -852,7 +849,6 @@ function physics(dt) {
   let grip = 7.5 * gripSurf;
   grip *= 1 - 0.62 * hard;
   if (hand) { grip *= 0.3; yawRate *= 1.45; vf -= Math.sign(vf) * 4 * dt; }
-  if (boost && hard > 0.3) grip *= 0.9;
   // limit yaw to what tyres can do, but allow over-rotation in drift
   const yawMax = (hand || hard > 0.5) ? 2.2 : 1.6;
   yawRate = clamp(yawRate, -yawMax, yawMax);
@@ -923,14 +919,6 @@ function physics(dt) {
       }
     }
   }
-  if (boost) {
-    flameAcc += dt * 60;
-    while (flameAcc >= 1.6) {
-      flameAcc -= 1.6;
-      const ep = new THREE.Vector3(0.42, 0.36, -2.3).applyMatrix4(car.matrixWorld);
-      flame.spawn(ep, new THREE.Vector3(-fx * rr(2.5, 4.5) + rr(-0.25, 0.25), rr(-0.1, 0.25), -fz * rr(2.5, 4.5) + rr(-0.25, 0.25)), rr(0.1, 0.18), 0.26, 0.5);
-    }
-  }
   // tail lights brighten on brake
   for (const m of tailMats) m.emissiveIntensity = brake ? 2.2 : 0.9;
 }
@@ -965,7 +953,7 @@ function updateCamera(dt) {
   cam.look.lerp(lookWant, 1 - Math.exp(-dt * 7));
   camera.position.copy(cam.pos);
   camera.lookAt(cam.look);
-  { const baseFov = camera.aspect < 1 ? 68 : 58; const wantFov = baseFov + (S.boosting ? 9 : 0) + clamp(((S.speed || 0) * SPEED_MUL) * 0.04, 0, 3);
+  { const baseFov = camera.aspect < 1 ? 68 : 58; const wantFov = baseFov + clamp(((S.speed || 0) * SPEED_MUL) * 0.04, 0, 3);
     if (Math.abs(camera.fov - wantFov) > 0.01) { camera.fov = lerp(camera.fov, wantFov, 1 - Math.exp(-dt * 5)); camera.updateProjectionMatrix(); } }
   // camera roll slight in drift
   camera.rotateZ(clamp(-d * 0.12, -0.06, 0.06));
@@ -1074,9 +1062,7 @@ function updateHUD(dt) {
   $('speedV').textContent = String(Math.round((S.speed || 0) * 2.23694));
   $('distV').textContent = (S.dist / 1609.34).toFixed(2);
   const sf = $('steerFill'); const st = -S.steer; sf.style.left = (st < 0 ? 50 + st * 50 : 50) + '%'; sf.style.width = Math.abs(st) * 50 + '%'; // bar follows screen direction: left input fills left
-  $('boostFill').style.width = (S.boostFuel * 100) + '%';
-  $('brakeFill').style.width = (S.braking ? 100 : 0) + '%';
-  $('iHb').classList.toggle('on', !!S.hand); $('iBo').classList.toggle('on', !!S.boosting);
+  $('iHb').classList.toggle('on', !!S.hand);
   drawPace(); drawGauge();
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').style.opacity = 0; }
 }
