@@ -546,17 +546,100 @@ function startWave(n) {
 const boltGeo = new THREE.BoxGeometry(0.22, 0.22, 2.0);
 const pBoltMat = new THREE.MeshBasicMaterial({ color: 0xbff6ff });
 const eBoltMat = new THREE.MeshBasicMaterial({ color: 0xffa050 });
+// r34: BLAST is the reel's gold "melt" beam: a thin continuous gold laser from the nose,
+// with bright gold dash pulses travelling out along it, and a hot impact glow on the target.
+const MELT_LEN = 46;
+const melt = (() => {
+  const g = new THREE.Group(); g.visible = false;
+  const mk = (w, color, opacity) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 1), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    m.rotation.x = -Math.PI/2; g.add(m); return m;
+  };
+  const halo = mk(0.62, 0xffa020, 0.22);
+  const mid = mk(0.26, 0xffc23a, 0.6);
+  const core = mk(0.09, 0xfff3c4, 1.0);
+  const dashMat = new THREE.MeshBasicMaterial({ color: 0xfff1b0, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+  const dashes = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 1.5), dashMat.clone());
+    d.rotation.x = -Math.PI/2; d.position.y = 0.03; g.add(d); dashes.push(d);
+  }
+  const muzzle = glowSprite(0xffc040, 2.4, 0.9); muzzle.material.depthTest = false; g.add(muzzle);
+  const hit = glowSprite(0xffb030, 3.0, 0.9); hit.material.depthTest = false; hit.visible = false; scene.add(hit);
+  const hitCore = glowSprite(0xfff0b0, 1.3, 0.95); hitCore.material.depthTest = false; hitCore.visible = false; scene.add(hitCore);
+  scene.add(g);
+  return { g, halo, mid, core, dashes, muzzle, hit, hitCore, on: 0, phase: 0, sparkT: 0 };
+})();
+function meltTarget(dir) {
+  // nearest enemy or asteroid along the beam
+  const from = player.pos;
+  let best = MELT_LEN, hitE = null;
+  for (const e of G.enemies) {
+    if (!e.alive) continue;
+    const rel = e.pos.clone().sub(from); rel.y = 0;
+    const t = rel.dot(dir);
+    if (t < 0 || t > best) continue;
+    const perp = Math.abs(rel.x * dir.z - rel.z * dir.x);
+    if (perp < e.radius + 0.5) { best = t; hitE = e; }
+  }
+  for (const a of asteroids) {
+    const rx = a.x - from.x, rz = a.z - from.z;
+    const t = rx * dir.x + rz * dir.z;
+    if (t < 0 || t > best) continue;
+    const perp = Math.abs(rx * dir.z - rz * dir.x);
+    if (perp < a.r) { const tt = t - Math.sqrt(Math.max(0, a.r*a.r - perp*perp)); if (tt < best) { best = Math.max(2, tt); hitE = null; } }
+  }
+  return { len: best, enemy: hitE };
+}
 function fireBlaster() {
   if (player.blastCd > 0 || !player.alive) return;
   player.blastCd = player.subsystems.WEAPONS >= 2 ? 0.26 : 0.14;
   const dir = headingToDir(player.heading);
-  const side = (G.blastSide = -(G.blastSide || 1));
-  const right = new THREE.Vector3(Math.cos(player.heading), 0, Math.sin(player.heading));
-  const b = new THREE.Mesh(boltGeo, pBoltMat);
-  const p = player.pos.clone().addScaledVector(dir, 1.5).addScaledVector(right, side * 1.3); p.y = 0.3;
-  b.position.copy(p); b.rotation.y = -player.heading; scene.add(b);
-  const gl = glowSprite(0x7fe8ff, 1.1, 0.9); b.add(gl);
-  G.bolts.push({ obj: b, pos: p, vel: dir.clone().multiplyScalar(60), life: 1.4, dmg: 9 });
+  const tg = meltTarget(dir);
+  if (tg.enemy) {
+    const e = tg.enemy;
+    e.hp -= 9; e.hitFlash = 0.1; e.dmgShow = 1.0;
+    floatText(e.pos.clone().add(new THREE.Vector3(rand(-1, 1), 0, -2.2)), '-9', '#ffc24a', 14, 0.8);
+    if (e.hp <= 0) killEnemy(e, 1.0);
+  }
+}
+function updateMelt(dt, firing) {
+  const m = melt;
+  m.on = firing && player.alive ? 1 : Math.max(0, m.on - dt * 8);
+  if (m.on <= 0) { m.g.visible = false; m.hit.visible = m.hitCore.visible = false; return; }
+  const dir = headingToDir(player.heading);
+  const tg = meltTarget(dir);
+  const len = Math.max(2.5, tg.len - 1.2);
+  m.g.visible = true;
+  m.g.position.set(player.pos.x, 0.45, player.pos.z).addScaledVector(dir, 2.6);
+  m.g.rotation.y = -player.heading;
+  for (const q of [m.halo, m.mid, m.core]) { q.scale.y = len; q.position.z = -len / 2; }
+  const flick = 0.85 + Math.random() * 0.15;
+  m.halo.material.opacity = 0.22 * m.on; m.mid.material.opacity = 0.6 * m.on * flick; m.core.material.opacity = m.on;
+  m.muzzle.material.opacity = 0.9 * m.on; m.muzzle.scale.setScalar(2.2 + Math.random() * 0.5);
+  // bright dash pulses travel outward along the beam
+  m.phase = (m.phase + dt * 34) % 4.2;
+  m.dashes.forEach((d, i) => {
+    const z = (i * 4.2 + m.phase) % (m.dashes.length * 4.2);
+    d.visible = z < len - 0.6 && firing;
+    d.position.z = -z;
+    d.material.opacity = m.on;
+  });
+  const impact = tg.enemy || len < MELT_LEN - 1.5;
+  m.hit.visible = m.hitCore.visible = !!impact && firing;
+  if (impact) {
+    const ip = player.pos.clone().addScaledVector(dir, 2.6 + len);
+    m.hit.position.set(ip.x, 0.7, ip.z); m.hitCore.position.set(ip.x, 0.75, ip.z);
+    m.hit.scale.setScalar(2.8 + Math.random() * 0.8);
+    m.sparkT -= dt;
+    if (m.sparkT <= 0 && firing) {
+      m.sparkT = 0.05;
+      const s = fxSprite(glowTex, Math.random() < 0.5 ? 0xffd060 : 0xff9020, rand(0.3, 0.55), 1, true);
+      s.position.set(ip.x, 0.7, ip.z);
+      const a = Math.random() * Math.PI * 2, sp = rand(4, 11);
+      addParticle({ obj: s, t: 0, life: rand(0.2, 0.4), grow: 0, fade: 1, vel: new THREE.Vector3(Math.cos(a) * sp, 0, Math.sin(a) * sp), drag: 2.5 });
+    }
+  }
 }
 function fireEnemyBolt(e) {
   const dir = player.pos.clone().sub(e.pos); dir.y = 0; dir.normalize();
@@ -855,6 +938,7 @@ function updatePlayer(dt) {
   // weapons
   const wantBlast = mouseDown || btns.blast.down || input.keys['KeyJ'];
   if (wantBlast) fireBlaster();
+  updateMelt(dt, wantBlast);
   player.blastCd -= dt;
   const wantRail = rightDown || input.keys['Space'] || btns.rail.down;
   player.railCd = Math.max(0, player.railCd - dt);
