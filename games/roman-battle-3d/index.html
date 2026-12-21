@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Roman Battle 3D</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2728%27 fill=%27%23b3262d%27 stroke=%27%23e8b53a%27 stroke-width=%276%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="game.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head><body>
+<canvas id="c"></canvas>
+<div id="hud" class="hidden">
+  <div id="top">
+    <div id="bars">
+      <div class="bar you"><span class="lbl">Legion</span><i><b id="barYou"></b></i></div>
+      <div class="bar foe"><span class="lbl">Enemy</span><i><b id="barFoe"></b></i></div>
+    </div>
+    <div id="topbtns">
+      <button id="bPause" class="tb"><span class="ic"></span><em>Pause</em></button>
+      <button id="bMute" class="tb"><span class="ic"></span><em>Sound</em></button>
+      <button id="bView" class="tb"><span class="ic"></span><em>View</em></button>
+      <button id="bInfo" class="tb"><span class="ic"></span><em>Info</em></button>
+    </div>
+  </div>
+  <div id="toast"></div>
+  <div id="bottom">
+    <div id="orders"></div>
+    <div id="cards"></div>
+  </div>
+</div>
+<div id="title" class="screen"><div class="panel">
+  <div class="crest"></div>
+  <h1>Roman Battle 3D</h1>
+  <p class="sub">Command your cohorts. Hold the line. Win the day.</p>
+  <div id="loadwrap"><div id="loadbar"><b id="loadfill"></b></div><p id="loadtxt">Loading legions...</p></div>
+  <div id="battles" class="hidden"></div>
+  <p class="hint">Tap a cohort card, then tap an order. Tap the ground to march. Tap an enemy to attack it. Drag to pan, pinch to zoom.</p>
+  <p class="hint credits">3D models: Quaternius (CC0); Peter Gedeon, Icawfype, Alexandre Thomas, Poly by Google (CC BY) via Poly Pizza.</p>
+</div></div>
+<div id="result" class="screen hidden"><div class="panel">
+  <h2 id="resTitle"></h2><p id="resText"></p>
+  <div class="row"><button id="bNext" class="big gold"><em>Next Battle</em></button><button id="bReplay" class="big"><em>Replay</em></button><button id="bMenu" class="big"><em>Battles</em></button></div>
+</div></div>
+<div id="info" class="screen hidden"><div class="panel card">
+  <div id="infoPic"></div>
+  <div class="tag" id="infoTag"></div>
+  <h3 id="infoName"></h3>
+  <p id="infoDesc"></p>
+  <p class="for"><b>For you:</b> <span id="infoPro"></span></p>
+  <p class="against"><b>Against you:</b> <span id="infoCon"></span></p>
+  <div class="row">
+    <button id="iRead" class="big green"><span class="ic"></span><em>Read Aloud</em></button>
+  </div>
+  <div class="row small">
+    <button id="iPrev" class="big"><em>Previous</em></button>
+    <button id="iNext" class="big"><em>Next</em></button>
+    <button id="iClose" class="big gold"><em>Close</em></button>
+  </div>
+</div></div>
+<script type="module" src="js/main.js"></script>
+</body></html>
