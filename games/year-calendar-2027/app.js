@@ -1,4 +1,4 @@
-/* 2027 Big Calendar - shared wall planner for two people. Local-first, share by link. */
+/* 2027 Big Calendar - shared wall planner for two people. Local-first, live family sync through Firebase. */
 (function () {
 'use strict';
 
@@ -59,7 +59,9 @@ function normalize(d) {
   const out = defaults();
   if (!d || typeof d !== 'object') return out;
   if (d.legend && typeof d.legend === 'object') COLORS.forEach(c => { if (typeof d.legend[c.id] === 'string') out.legend[c.id] = d.legend[c.id].slice(0, 24); });
-  if (Array.isArray(d.events)) d.events.forEach(e => { const n = normEvent(e); if (n) out.events.push(n); });
+  const evs = Array.isArray(d.events) ? d.events : (d.events && typeof d.events === 'object' ? Object.values(d.events) : []);
+  evs.forEach(e => { const n = normEvent(e); if (n) out.events.push(n); });
+  out.legendUpdatedAt = Number(d.legendUpdatedAt) || 0;
   out.updatedAt = Number(d.updatedAt) || 0;
   return out;
 }
@@ -78,13 +80,15 @@ function normEvent(e) {
     category: String(e.category || '').slice(0, 24),
     demo: !!e.demo,
     updatedAt: Number(e.updatedAt) || 0,
+    deleted: !!e.deleted,
   };
 }
-function save() { data.updatedAt = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { toast('Could not save on this phone'); } }
+function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { toast('Could not save on this phone'); } }
+function save() { data.updatedAt = Date.now(); saveLocal(); schedulePush(); }
 function loadUI() { try { return JSON.parse(localStorage.getItem(UKEY)) || {}; } catch (e) { return {}; } }
 function saveUI() { try { localStorage.setItem(UKEY, JSON.stringify({ year: state.year, view: state.view, cursor: state.cursor, rot: state.rot, hidden: Array.from(state.hidden) })); } catch (e) {} }
 
-const visible = e => !state.hidden.has(e.color);
+const visible = e => !e.deleted && !state.hidden.has(e.color);
 function eventsOn(day) { return data.events.filter(e => visible(e) && e.start <= day && e.end >= day).sort((a, b) => a.start.localeCompare(b.start) || (b.end.localeCompare(a.end))); }
 function fmtDay(s, opts) { return parseISO(s).toLocaleDateString('en-US', opts || { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }); }
 function fmtRange(e) {
@@ -440,7 +444,7 @@ function renderView() {
   if (state.view === 'day') renderDay();
   if (isYear) { tuneRows(); renderYear(); if (state.fitted) fit(); else { clampPan(); applyT(); } }
   const hint = $('#hint');
-  hint.hidden = !(isYear && data.events.length === 0);
+  hint.hidden = !(isYear && !data.events.some(e => !e.deleted));
 }
 function renderAll() {
   fillYears();
@@ -517,7 +521,7 @@ $('#editSave').addEventListener('click', () => {
 $('#editForm').addEventListener('submit', e => { e.preventDefault(); $('#editSave').click(); });
 $('#editDelete').addEventListener('click', () => {
   if (!editing) return;
-  data.events = data.events.filter(e => e.id !== editing.id);
+  editing.deleted = true; editing.updatedAt = Date.now(); // kept as a hidden marker so the delete syncs to the other phone
   save(); closeSheet(); renderAll(); toast('Note deleted');
 });
 
@@ -525,7 +529,7 @@ function openLegendEdit() {
   $('#legendEdit').innerHTML = COLORS.map(c => '<div class="leg-row"><span class="dot" style="background:' + c.hex + '"></span><input maxlength="24" data-color="' + c.id + '" value="' + esc(data.legend[c.id] || c.name) + '" aria-label="Name for this color"></div>').join('');
   openSheet($('#legendSheet'));
 }
-$('#legendEdit').addEventListener('input', ev => { const i = ev.target.closest('input[data-color]'); if (!i) return; data.legend[i.dataset.color] = i.value.slice(0, 24); save(); renderLegend(); });
+$('#legendEdit').addEventListener('input', ev => { const i = ev.target.closest('input[data-color]'); if (!i) return; data.legend[i.dataset.color] = i.value.slice(0, 24); data.legendUpdatedAt = Date.now(); save(); renderLegend(); });
 
 /* month/week/day taps */
 function listTap(container, viewAfterDay) {
@@ -564,76 +568,236 @@ function demoEvents(y) {
   ];
 }
 function loadDemo() {
-  if (data.events.some(e => e.demo)) { toast('Demo already loaded'); return; }
+  if (data.events.some(e => e.demo && !e.deleted)) { toast('Demo already loaded'); return; }
   data.events.push(...demoEvents(state.year));
   save(); renderAll(); toast('Demo notes added');
 }
-function clearDemo() { data.events = data.events.filter(e => !e.demo); save(); renderAll(); toast('Demo notes removed'); }
+function clearDemo() { const now = Date.now(); data.events.forEach(e => { if (e.demo && !e.deleted) { e.deleted = true; e.updatedAt = now; } }); save(); renderAll(); toast('Demo notes removed'); }
 
-/* ---------------- share (link carries a copy) ---------------- */
-function b64url(bytes) { let s = ''; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
-function unb64url(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const bin = atob(s); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
-async function pack(obj) {
-  const json = JSON.stringify(obj);
-  if (window.CompressionStream) {
-    const cs = new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-    const buf = new Uint8Array(await new Response(cs).arrayBuffer());
-    return 'z' + b64url(buf);
+
+/* ---------------- live family sync (Firebase Realtime Database) ---------------- */
+const DB = 'https://chummy-games-default-rtdb.firebaseio.com/yearCalendar2027/';
+const BKEY = 'bigCalendar.board';
+const DKEY = 'bigCalendar.dirty';
+const BOARD_RE = /^[A-Za-z0-9_-]{16,64}$/;
+function newBoardId() {
+  const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
+  const r = new Uint8Array(22); crypto.getRandomValues(r);
+  return Array.from(r, b => a[b & 63]).join('');
+}
+let boardId = null;
+let dirty = false;
+try { dirty = localStorage.getItem(DKEY) === '1'; } catch (e) {}
+function setDirty(v) { dirty = v; try { localStorage.setItem(DKEY, v ? '1' : '0'); } catch (e) {} }
+function setBoard(id) { boardId = id; try { localStorage.setItem(BKEY, id); } catch (e) {} }
+
+let syncState = 'syncing';
+function setSync(st) {
+  syncState = st;
+  const el = $('#syncPill'); if (!el) return;
+  el.className = 'sync-pill ' + st;
+  el.textContent = st === 'synced' ? 'Synced' : st === 'offline' ? 'Offline' : 'Syncing…';
+}
+
+const boardUrl = () => DB + boardId + '.json';
+function toRemote() {
+  const events = {};
+  data.events.forEach(e => { events[e.id.replace(/[.#$\[\]\/]/g, '_')] = e; });
+  return { v: 2, updatedAt: Date.now(), legendUpdatedAt: data.legendUpdatedAt || 0, legend: data.legend, events };
+}
+// Merge remote board into local data, newest updatedAt wins per note (deletes are kept as hidden markers).
+function mergeRemote(remote) {
+  if (!remote || typeof remote !== 'object') return false;
+  let changed = false;
+  const localById = new Map(data.events.map(e => [e.id, e]));
+  const rev = remote.events && typeof remote.events === 'object' ? Object.values(remote.events) : [];
+  let localNewer = false;
+  rev.forEach(r => {
+    const n = normEvent(r); if (!n) return;
+    const cur = localById.get(n.id);
+    if (!cur) { data.events.push(n); localById.set(n.id, n); changed = true; }
+    else if ((n.updatedAt || 0) > (cur.updatedAt || 0)) { Object.assign(cur, n); changed = true; }
+    else if ((cur.updatedAt || 0) > (n.updatedAt || 0)) localNewer = true;
+  });
+  const remoteIds = new Set(rev.map(r => r && r.id));
+  data.events.forEach(e => { if (!remoteIds.has(e.id)) localNewer = true; });
+  if (remote.legend && typeof remote.legend === 'object') {
+    const rl = Number(remote.legendUpdatedAt) || 0;
+    if (rl > (data.legendUpdatedAt || 0)) {
+      COLORS.forEach(c => { if (typeof remote.legend[c.id] === 'string' && data.legend[c.id] !== remote.legend[c.id].slice(0, 24)) { data.legend[c.id] = remote.legend[c.id].slice(0, 24); changed = true; } });
+      data.legendUpdatedAt = rl;
+    } else if ((data.legendUpdatedAt || 0) > rl) localNewer = true;
   }
-  return 'j' + b64url(new TextEncoder().encode(json));
+  if (localNewer && !dirty) setDirty(true);
+  if (changed) { saveLocal(); renderAll(); }
+  return changed;
 }
-async function unpack(str) {
-  const kind = str[0], bytes = unb64url(str.slice(1));
-  if (kind === 'z') {
-    const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return JSON.parse(await new Response(ds).text());
+
+let pushTimer = null, pushing = false, pushAgain = false;
+function schedulePush() { setDirty(true); if (syncState !== 'offline') setSync('syncing'); clearTimeout(pushTimer); pushTimer = setTimeout(pushNow, 350); }
+async function pushNow() {
+  if (!boardId) return;
+  if (pushing) { pushAgain = true; return; }
+  if (!dirty) return;
+  pushing = true;
+  try {
+    // read current remote with ETag, merge, then write only if nobody changed it meanwhile
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const g = await fetch(boardUrl(), { headers: { 'X-Firebase-ETag': 'true' }, cache: 'no-store' });
+      if (!g.ok) throw new Error('get ' + g.status);
+      const etag = g.headers.get('ETag');
+      const remote = await g.json();
+      mergeRemote(remote);
+      const body = JSON.stringify(toRemote());
+      const headers = { 'Content-Type': 'application/json' };
+      if (etag) headers['if-match'] = etag;
+      const p = await fetch(boardUrl(), { method: 'PUT', headers, body });
+      if (p.status === 412) continue;
+      if (!p.ok) throw new Error('put ' + p.status);
+      setDirty(false);
+      setSync('synced');
+      break;
+    }
+  } catch (e) {
+    setSync(navigator.onLine === false ? 'offline' : 'offline');
+  } finally {
+    pushing = false;
+    if (pushAgain) { pushAgain = false; schedulePush(); }
   }
-  return JSON.parse(new TextDecoder().decode(bytes));
 }
-function sharePayload() { return { v: 1, events: data.events.filter(e => !e.demo || true).map(({ id, title, start, end, color, notes, category, updatedAt }) => ({ id, title, start, end, color, notes, category, updatedAt })), legend: data.legend }; }
-async function makeLink() {
-  const code = await pack(sharePayload());
-  const url = location.origin + location.pathname + '#cal=' + code;
-  $('#shareOut').value = url; $('#shareOut').hidden = false;
-  $('#shareCopy').hidden = false;
-  $('#shareSend').hidden = !(navigator.share);
-  return url;
+async function pullNow() {
+  if (!boardId) return;
+  try {
+    const g = await fetch(boardUrl(), { cache: 'no-store' });
+    if (!g.ok) throw new Error('get ' + g.status);
+    mergeRemote(await g.json());
+    if (dirty) await pushNow(); else setSync('synced');
+  } catch (e) { setSync('offline'); }
 }
+
+let es = null, pollTimer = null, reconnectTimer = null;
+function startPoll() { if (!pollTimer) pollTimer = setInterval(pullNow, 4000); }
+function stopPoll() { clearInterval(pollTimer); pollTimer = null; }
+function listen() {
+  if (es) { try { es.close(); } catch (e) {} es = null; }
+  if (!boardId || typeof EventSource === 'undefined') { startPoll(); return; }
+  try { es = new EventSource(boardUrl()); } catch (e) { startPoll(); return; }
+  const onData = ev => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (!msg) return;
+      if (msg.path === '/') { mergeRemote(msg.data); }
+      else {
+        // partial change: re-read the whole board
+        pullNow(); return;
+      }
+      if (dirty) schedulePush(); else setSync('synced');
+    } catch (e) {}
+  };
+  es.addEventListener('put', onData);
+  es.addEventListener('patch', onData);
+  es.addEventListener('cancel', () => { setSync('offline'); });
+  es.onopen = () => { stopPoll(); if (!dirty) setSync('synced'); };
+  es.onerror = () => {
+    setSync('offline');
+    startPoll();
+    if (es && es.readyState === 2) { clearTimeout(reconnectTimer); reconnectTimer = setTimeout(listen, 5000); }
+  };
+}
+async function startSync() {
+  setSync('syncing');
+  await pullNow();
+  listen();
+}
+function switchBoard(id, keepLocal) {
+  if (es) { try { es.close(); } catch (e) {} es = null; }
+  stopPoll();
+  setBoard(id);
+  if (!keepLocal) { data = defaults(); saveLocal(); }
+  setDirty(true); // push whatever is on this phone into the (new) board, merged with what's there
+  renderAll();
+  startSync();
+}
+
+// Family link handling: ?cal=<boardId> or #cal=<boardId>. Old r1 copy-links (#cal=z...) still import.
+function linkBoardId() {
+  const q = new URLSearchParams(location.search).get('cal');
+  if (q && BOARD_RE.test(q)) return q;
+  const m = /#cal=([A-Za-z0-9_-]+)/.exec(location.hash);
+  if (m && BOARD_RE.test(m[1]) && m[1].length <= 40) return m[1];
+  return null;
+}
+function familyLink() { return location.origin + location.pathname + '?cal=' + boardId; }
+function initBoard() {
+  let saved = null;
+  try { saved = localStorage.getItem(BKEY); } catch (e) {}
+  const fromLink = linkBoardId();
+  if (fromLink) {
+    history.replaceState(null, '', location.pathname);
+    if (saved && BOARD_RE.test(saved) && saved !== fromLink) {
+      // joining a different family calendar: bring this phone's own notes along (merged)
+      setBoard(fromLink); setDirty(true);
+      toast('Connected to the shared calendar');
+    } else { setBoard(fromLink); if (!saved) setDirty(data.events.length > 0 || dirty); }
+  } else if (saved && BOARD_RE.test(saved)) {
+    boardId = saved;
+  } else {
+    setBoard(newBoardId());
+    setDirty(true);
+  }
+}
+
+/* share sheet */
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
   try { const ta = $('#shareOut'); ta.hidden = false; ta.select(); return document.execCommand('copy'); } catch (e) { return false; }
 }
+function sharePayload() { return { v: 2, events: data.events.filter(e => !e.deleted).map(({ id, title, start, end, color, notes, category, updatedAt }) => ({ id, title, start, end, color, notes, category, updatedAt })), legend: data.legend, legendUpdatedAt: data.legendUpdatedAt || 0 }; }
 let pendingImport = null;
-async function offerImport(code) {
-  try {
-    const obj = await unpack(code);
-    const n = normalize(obj);
-    pendingImport = n;
-    $('#importInfo').textContent = 'This link holds ' + n.events.length + ' note' + (n.events.length === 1 ? '' : 's') + '. Merge adds them to your calendar. Replace swaps your calendar for this copy.';
-    openSheet($('#importSheet'));
-  } catch (e) { toast('That link could not be read'); }
-}
 function applyImport(mode) {
   if (!pendingImport) return;
-  if (mode === 'replace') { data = normalize(pendingImport); }
-  else {
-    const ids = new Map(data.events.map(e => [e.id, e]));
-    pendingImport.events.forEach(e => { const cur = ids.get(e.id); if (!cur) data.events.push(e); else if ((e.updatedAt || 0) >= (cur.updatedAt || 0)) Object.assign(cur, e); });
-    if (pendingImport.legend) data.legend = Object.assign({}, data.legend, pendingImport.legend);
+  if (mode === 'replace') {
+    const now = Date.now();
+    const keep = new Set(pendingImport.events.map(e => e.id));
+    data.events.forEach(e => { if (!keep.has(e.id) && !e.deleted) { e.deleted = true; e.updatedAt = now; } });
+    pendingImport.events.forEach(e => { e.updatedAt = now; });
   }
+  const ids = new Map(data.events.map(e => [e.id, e]));
+  pendingImport.events.forEach(e => { const cur = ids.get(e.id); if (!cur) data.events.push(e); else Object.assign(cur, e, { deleted: false }); });
+  if (pendingImport.legend) { data.legend = Object.assign({}, data.legend, pendingImport.legend); data.legendUpdatedAt = Date.now(); }
   pendingImport = null;
   save(); closeSheet(); renderAll(); toast(mode === 'replace' ? 'Calendar replaced' : 'Notes merged');
 }
-function checkHash() {
-  const m = /#cal=([A-Za-z0-9_-]+)/.exec(location.hash);
-  if (m) { history.replaceState(null, '', location.pathname + location.search); offerImport(m[1]); }
+// Old r1 copy links carried the whole calendar in the hash.
+async function unpackOld(str) {
+  const b64 = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const bin = atob(s); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
+  const kind = str[0], bytes = b64(str.slice(1));
+  if (kind === 'z') { const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')); return JSON.parse(await new Response(ds).text()); }
+  return JSON.parse(new TextDecoder().decode(bytes));
 }
-function extractCode(text) { const m = /#cal=([A-Za-z0-9_-]+)/.exec(text || ''); return m ? m[1] : ((text || '').trim().match(/^[zj][A-Za-z0-9_-]+$/) ? text.trim() : null); }
-
+async function checkOldHash() {
+  const m = /#cal=([A-Za-z0-9_-]+)/.exec(location.hash);
+  if (!m || (BOARD_RE.test(m[1]) && m[1].length <= 40)) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    pendingImport = normalize(await unpackOld(m[1]));
+    $('#importInfo').textContent = 'This old share link holds ' + pendingImport.events.length + ' notes. Merge adds them to your calendar. Replace swaps your calendar for this copy.';
+    openSheet($('#importSheet'));
+  } catch (e) { toast('That link could not be read'); }
+}
+function extractBoard(text) {
+  const t = (text || '').trim();
+  let m = /[?&#]cal=([A-Za-z0-9_-]+)/.exec(t);
+  if (m && BOARD_RE.test(m[1])) return m[1];
+  if (BOARD_RE.test(t)) return t;
+  return null;
+}
 function openShare() {
-  $('#shareOut').hidden = true; $('#shareCopy').hidden = true; $('#shareSend').hidden = true; $('#shareMsg').textContent = '';
-  $('#shareClearDemo').hidden = !data.events.some(e => e.demo);
-  $('#shareDemo').hidden = data.events.some(e => e.demo);
+  $('#shareOut').value = familyLink(); $('#shareOut').hidden = false;
+  $('#shareSend').hidden = false;
+  $('#shareMsg').textContent = '';
+  $('#shareClearDemo').hidden = !data.events.some(e => e.demo && !e.deleted);
+  $('#shareDemo').hidden = data.events.some(e => e.demo && !e.deleted);
   openSheet($('#shareSheet'));
 }
 
@@ -658,10 +822,6 @@ $('#btnDemo').addEventListener('click', loadDemo);
 $('#btnShare').addEventListener('click', openShare);
 $('#shareDemo').addEventListener('click', () => { loadDemo(); openShare(); });
 $('#shareClearDemo').addEventListener('click', () => { clearDemo(); openShare(); });
-$('#shareMake').addEventListener('click', async () => { await makeLink(); $('#shareMsg').textContent = 'Link ready. Copy it or send it.'; });
-$('#shareCopy').addEventListener('click', async () => { const ok = await copyText($('#shareOut').value); $('#shareMsg').textContent = ok ? 'Link copied.' : 'Copy failed. Select the link and copy it.'; });
-$('#shareSend').addEventListener('click', async () => { try { await navigator.share({ title: 'Big Calendar', url: $('#shareOut').value }); } catch (e) {} });
-$('#shareLoad').addEventListener('click', () => { const c = extractCode($('#shareIn').value); if (!c) { $('#shareMsg').textContent = 'Paste a full shared link first.'; return; } offerImport(c); });
 $('#shareFile').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(sharePayload(), null, 1)], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'big-calendar.json'; document.body.appendChild(a); a.click(); a.remove();
@@ -669,13 +829,34 @@ $('#shareFile').addEventListener('click', () => {
 });
 $('#shareFileIn').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
-  try { pendingImport = normalize(JSON.parse(await f.text())); $('#importInfo').textContent = 'This file holds ' + pendingImport.events.length + ' notes. Merge adds them to your calendar. Replace swaps your calendar for this copy.'; openSheet($('#importSheet')); }
+  try { pendingImport = normalize(JSON.parse(await f.text())); $('#importInfo').textContent = 'This file holds ' + pendingImport.events.filter(e => !e.deleted).length + ' notes. Merge adds them to your calendar. Replace swaps your calendar for this copy.'; openSheet($('#importSheet')); }
   catch (err) { toast('That file could not be read'); }
   e.target.value = '';
 });
+
+$('#shareCopy').addEventListener('click', async () => { const ok = await copyText(familyLink()); $('#shareMsg').textContent = ok ? 'Family Sync Link copied.' : 'Copy failed. Select the link and copy it.'; });
+$('#shareSend').addEventListener('click', async () => {
+  const url = familyLink();
+  if (navigator.share) { try { await navigator.share({ title: 'Big Calendar', text: 'Our family calendar', url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  const ok = await copyText(url); $('#shareMsg').textContent = ok ? 'Family Sync Link copied.' : 'Copy failed. Select the link and copy it.';
+});
+$('#shareOut').addEventListener('focus', e => e.target.select());
+$('#shareLoad').addEventListener('click', () => {
+  const id = extractBoard($('#shareIn').value);
+  if (!id) { $('#shareMsg').textContent = 'Paste a Family Sync Link first.'; return; }
+  if (id === boardId) { $('#shareMsg').textContent = 'This phone already uses that calendar.'; return; }
+  closeSheet(); switchBoard(id, true); toast('Connected to the shared calendar');
+});
+$('#shareNew').addEventListener('click', () => {
+  if (!confirm('Start a new private calendar on this phone? Your current notes stay saved in the old shared calendar.')) return;
+  closeSheet(); switchBoard(newBoardId(), false); toast('New private calendar started');
+});
+window.addEventListener('online', () => { setSync('syncing'); pullNow(); listen(); });
+window.addEventListener('offline', () => setSync('offline'));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pullNow(); });
+
 $('#importMerge').addEventListener('click', () => applyImport('merge'));
 $('#importReplace').addEventListener('click', () => applyImport('replace'));
-window.addEventListener('hashchange', checkHash);
 window.addEventListener('storage', e => { if (e.key === KEY) { data = load(); renderAll(); } });
 
 let rsT;
@@ -687,10 +868,12 @@ window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', onResize);
 
 // debug/testing hook (read-only helpers)
-window.BigCalendar = { state, getData: () => data, fit, b2s, s2b };
+window.BigCalendar = { state, getData: () => data, fit, b2s, s2b, board: () => boardId, sync: () => syncState };
 
+initBoard();
 renderAll();
-checkHash();
+checkOldHash();
+startSync();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }

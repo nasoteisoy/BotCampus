@@ -212,3 +212,18 @@ hr{border:0;border-top:1px solid #e1ddd1;margin:10px 0}
   .w-col .ev small{font-size:11px}
   .w-events{display:flex;flex-direction:column;justify-content:center;min-height:46px}
 }
+
+/* Sync status pill */
+.sync-pill{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;border-radius:999px;padding:3px 8px;border:1px solid transparent;white-space:nowrap;margin-right:2px}
+.sync-pill::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.sync-pill.synced{color:#1d7a36;background:#e3f5e7;border-color:#b7e2c1}
+.sync-pill.syncing{color:#1d55c4;background:#e6eefc;border-color:#c3d4f5}
+.sync-pill.offline{color:#8a5a00;background:#fff1d6;border-color:#f0d59a}
+#shareOut{width:100%;font-size:12px;word-break:break-all;border:1px solid #c3bfb3;border-radius:8px;padding:6px;background:#fff}
+@media (max-width:720px){
+  .tb-title{grid-template-columns:1fr auto auto;grid-template-areas:"title share add" "year year sync"}
+  #syncPill{grid-area:sync;justify-self:end;margin-right:0}
+}
+@media (max-height:480px) and (orientation:landscape){
+  .sync-pill{font-size:10px;padding:2px 6px}
+}

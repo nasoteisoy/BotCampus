@@ -20,6 +20,7 @@
         <button class="btn icon-btn" id="yearNext" aria-label="Next year"><span class="ic">&#8250;</span><span class="lb">Next Year</span></button>
       </div>
       <div class="spacer"></div>
+      <span class="sync-pill syncing" id="syncPill" role="status" aria-live="polite">Syncing…</span>
       <button class="btn" id="btnShare"><span class="ic">&#8644;</span><span class="lb">Share</span></button>
       <button class="btn primary" id="btnAdd"><span class="ic">+</span><span class="lb">Add</span></button>
     </div>
@@ -96,23 +97,25 @@
 
 <!-- Share -->
 <div id="shareSheet" class="sheet" role="dialog" aria-modal="true" hidden>
-  <div class="sheet-head"><h2>Share Calendar</h2><button class="btn sq" data-close><span class="ic">&times;</span><span class="lb">Close</span></button></div>
+  <div class="sheet-head"><h2>Family Sync</h2><button class="btn sq" data-close><span class="ic">&times;</span><span class="lb">Close</span></button></div>
   <div class="sheet-body">
-    <p class="muted" id="shareInfo">Make a link that holds a copy of this calendar, then text it. Opening the link on another phone loads the copy. Send a new link after changes.</p>
+    <p class="muted" id="shareInfo">Open this link once on your wife's phone. Both phones will stay synced live automatically.</p>
+    <textarea id="shareOut" rows="2" readonly aria-label="Family Sync Link"></textarea>
     <div class="share-actions">
-      <button class="btn primary" id="shareMake"><span class="ic">&#128279;</span><span class="lb">Make Link</span></button>
-      <button class="btn" id="shareCopy" hidden><span class="lb">Copy Link</span></button>
-      <button class="btn" id="shareSend" hidden><span class="lb">Send Link</span></button>
+      <button class="btn primary" id="shareCopy"><span class="ic">&#128279;</span><span class="lb">Copy Family Sync Link</span></button>
+      <button class="btn" id="shareSend"><span class="ic">&#10148;</span><span class="lb">Send Link</span></button>
     </div>
-    <textarea id="shareOut" rows="3" readonly hidden aria-label="Share link"></textarea>
     <hr>
-    <label class="fld"><span>Paste Link</span><textarea id="shareIn" rows="2" placeholder="Paste a shared calendar link here"></textarea></label>
+    <label class="fld"><span>Paste Link</span><textarea id="shareIn" rows="2" placeholder="Paste a Family Sync Link to connect this phone"></textarea></label>
     <div class="share-actions">
-      <button class="btn" id="shareLoad"><span class="lb">Load Link</span></button>
+      <button class="btn" id="shareLoad"><span class="lb">Connect Link</span></button>
+      <button class="btn" id="shareNew"><span class="lb">New Private Calendar</span></button>
+    </div>
+    <hr>
+    <div class="share-actions">
       <button class="btn" id="shareFile"><span class="lb">Save File</span></button>
       <label class="btn filelb"><span class="lb">Open File</span><input type="file" id="shareFileIn" accept="application/json,.json" hidden></label>
     </div>
-    <hr>
     <div class="share-actions">
       <button class="btn" id="shareDemo"><span class="lb">Load Demo</span></button>
       <button class="btn danger" id="shareClearDemo" hidden><span class="lb">Clear Demo</span></button>

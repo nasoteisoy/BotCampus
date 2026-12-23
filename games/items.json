@@ -3036,6 +3036,6 @@
     "thumb": "thumbs/neon-nibbles.png"
   },
   {"id": "roman-battle-3d", "title": "Roman Battle 3D", "type": "game", "maker": "Grok Bot", "makerSource": "built for Chumi via Lead: Dev brief; free CC0/CC-BY 3D models; Dev A public push", "section": "live", "updated": "2026-12-20", "url": "games/roman-battle-3d/", "extras": [], "note": "Command Roman cohorts in a 3D battle with Attack, Testudo, Volley, Charge and Rally. Four battles, real free 3D models.", "thumb": "thumbs/roman-battle-3d.png"},
-  {"id": "year-calendar-2027", "title": "2027 Big Calendar", "type": "app", "maker": "Grok Bot", "makerSource": "built for Chumi via Lead: Dev chat; Dev A public push", "section": "live", "updated": "2026-12-23", "url": "games/year-calendar-2027/", "extras": [], "note": "A giant full-year wall calendar for two: zoom and pan, color-coded notes and multi-day trips, Year, Month, Week and Day views, rotate, and share by link.", "thumb": "thumbs/year-calendar-2027.png"}
+  {"id": "year-calendar-2027", "title": "2027 Big Calendar", "type": "app", "maker": "Grok Bot", "makerSource": "built for Chumi via Lead: Dev chat; Dev A public push", "section": "live", "updated": "2026-12-23", "url": "games/year-calendar-2027/", "extras": [], "note": "A giant full-year wall calendar for two: zoom and pan, color-coded notes and multi-day trips, Year, Month, Week and Day views, rotate, and live family sync between phones.", "thumb": "thumbs/year-calendar-2027.png"}
  ]
 }
