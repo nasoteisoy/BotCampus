@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1d3f8f">
+<title>2027 Big Calendar</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="tb-row tb-title">
+      <h1 id="title"><span id="titleYear">2027</span> <span class="tw">BIG CALENDAR</span></h1>
+      <div class="yearpick" role="group" aria-label="Year">
+        <button class="btn icon-btn" id="yearPrev" aria-label="Previous year"><span class="ic">&#8249;</span><span class="lb">Prev Year</span></button>
+        <select id="yearSel" aria-label="Pick year"></select>
+        <button class="btn icon-btn" id="yearNext" aria-label="Next year"><span class="ic">&#8250;</span><span class="lb">Next Year</span></button>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn" id="btnShare"><span class="ic">&#8644;</span><span class="lb">Share</span></button>
+      <button class="btn primary" id="btnAdd"><span class="ic">+</span><span class="lb">Add</span></button>
+    </div>
+    <div class="tb-row tb-tools">
+      <div class="seg" role="tablist" aria-label="View">
+        <button class="seg-btn" data-view="year" role="tab">Year</button>
+        <button class="seg-btn" data-view="month" role="tab">Month</button>
+        <button class="seg-btn" data-view="week" role="tab">Week</button>
+        <button class="seg-btn" data-view="day" role="tab">Day</button>
+      </div>
+      <div class="navgrp" id="navgrp">
+        <button class="btn sq" id="navPrev" aria-label="Previous"><span class="ic">&#8249;</span><span class="lb">Prev</span></button>
+        <button class="btn today-btn" id="navToday"><span class="lb">Today</span></button>
+        <button class="btn sq" id="navNext" aria-label="Next"><span class="ic">&#8250;</span><span class="lb">Next</span></button>
+      </div>
+      <div class="zoomgrp" id="zoomgrp">
+        <button class="btn" id="zoomOut"><span class="ic">&minus;</span><span class="lb">Zoom &minus;</span></button>
+        <button class="btn" id="zoomIn"><span class="ic">+</span><span class="lb">Zoom +</span></button>
+        <button class="btn" id="zoomFit"><span class="ic">&#9974;</span><span class="lb">Fit</span></button>
+      </div>
+      <button class="btn" id="btnRotate"><span class="ic">&#8635;</span><span class="lb">Rotate</span></button>
+    </div>
+    <div class="tb-row tb-legend" id="legend" aria-label="Color legend"></div>
+  </header>
+
+  <main id="stage" tabindex="0">
+    <section class="view" id="viewYear"><div id="yearWrap"><div id="yearBoard"></div></div></section>
+    <section class="view" id="viewMonth" hidden></section>
+    <section class="view" id="viewWeek" hidden></section>
+    <section class="view" id="viewDay" hidden></section>
+    <div id="hint" class="hint" hidden><span>Tap any day to add a note</span><button class="btn small" id="btnDemo"><span class="lb">Load Demo</span></button></div>
+  </main>
+</div>
+
+<div id="sheetBack" class="sheet-back" hidden></div>
+
+<!-- Day card -->
+<div id="daySheet" class="sheet" role="dialog" aria-modal="true" hidden>
+  <div class="sheet-head"><h2 id="dayTitle">Day</h2><button class="btn sq" data-close><span class="ic">&times;</span><span class="lb">Close</span></button></div>
+  <div class="sheet-body" id="dayList"></div>
+  <div class="sheet-foot">
+    <button class="btn" id="dayOpenDay"><span class="lb">Day View</span></button>
+    <button class="btn primary" id="dayAdd"><span class="ic">+</span><span class="lb">Add Note</span></button>
+  </div>
+</div>
+
+<!-- Event editor -->
+<div id="editSheet" class="sheet" role="dialog" aria-modal="true" hidden>
+  <div class="sheet-head"><h2 id="editTitle">New Note</h2><button class="btn sq" data-close><span class="ic">&times;</span><span class="lb">Close</span></button></div>
+  <form class="sheet-body" id="editForm" autocomplete="off">
+    <label class="fld"><span>Title</span><input id="fTitle" maxlength="60" placeholder="e.g. Mexico trip" required></label>
+    <div class="fld-row">
+      <label class="fld"><span>Start Date</span><input type="date" id="fStart" required></label>
+      <label class="fld"><span>End Date</span><input type="date" id="fEnd" required></label>
+    </div>
+    <div class="fld"><span>Color</span><div class="swatches" id="fColors"></div></div>
+    <label class="fld"><span>Category</span><input id="fCat" maxlength="24" placeholder="Optional, e.g. Trips" list="catList"><datalist id="catList"></datalist></label>
+    <label class="fld"><span>Notes</span><textarea id="fNotes" maxlength="500" rows="2" placeholder="Optional details"></textarea></label>
+  </form>
+  <div class="sheet-foot">
+    <button class="btn danger" id="editDelete" hidden><span class="lb">Delete</span></button>
+    <span class="spacer"></span>
+    <button class="btn" data-close><span class="lb">Cancel</span></button>
+    <button class="btn primary" id="editSave"><span class="lb">Save</span></button>
+  </div>
+</div>
+
+<!-- Legend editor -->
+<div id="legendSheet" class="sheet" role="dialog" aria-modal="true" hidden>
+  <div class="sheet-head"><h2>Color Names</h2><button class="btn sq" data-close><span class="ic">&times;</span><span class="lb">Close</span></button></div>
+  <div class="sheet-body" id="legendEdit"></div>
+  <div class="sheet-foot"><span class="spacer"></span><button class="btn primary" data-close><span class="lb">Done</span></button></div>
+</div>
+
+<!-- Share -->
+<div id="shareSheet" class="sheet" role="dialog" aria-modal="true" hidden>
+  <div class="sheet-head"><h2>Share Calendar</h2><button class="btn sq" data-close><span class="ic">&times;</span><span class="lb">Close</span></button></div>
+  <div class="sheet-body">
+    <p class="muted" id="shareInfo">Make a link that holds a copy of this calendar, then text it. Opening the link on another phone loads the copy. Send a new link after changes.</p>
+    <div class="share-actions">
+      <button class="btn primary" id="shareMake"><span class="ic">&#128279;</span><span class="lb">Make Link</span></button>
+      <button class="btn" id="shareCopy" hidden><span class="lb">Copy Link</span></button>
+      <button class="btn" id="shareSend" hidden><span class="lb">Send Link</span></button>
+    </div>
+    <textarea id="shareOut" rows="3" readonly hidden aria-label="Share link"></textarea>
+    <hr>
+    <label class="fld"><span>Paste Link</span><textarea id="shareIn" rows="2" placeholder="Paste a shared calendar link here"></textarea></label>
+    <div class="share-actions">
+      <button class="btn" id="shareLoad"><span class="lb">Load Link</span></button>
+      <button class="btn" id="shareFile"><span class="lb">Save File</span></button>
+      <label class="btn filelb"><span class="lb">Open File</span><input type="file" id="shareFileIn" accept="application/json,.json" hidden></label>
+    </div>
+    <hr>
+    <div class="share-actions">
+      <button class="btn" id="shareDemo"><span class="lb">Load Demo</span></button>
+      <button class="btn danger" id="shareClearDemo" hidden><span class="lb">Clear Demo</span></button>
+    </div>
+    <p class="muted" id="shareMsg" role="status"></p>
+  </div>
+</div>
+
+<!-- Import confirm -->
+<div id="importSheet" class="sheet" role="dialog" aria-modal="true" hidden>
+  <div class="sheet-head"><h2>Shared Calendar</h2><button class="btn sq" data-close><span class="ic">&times;</span><span class="lb">Close</span></button></div>
+  <div class="sheet-body"><p id="importInfo"></p></div>
+  <div class="sheet-foot">
+    <button class="btn" data-close><span class="lb">Cancel</span></button>
+    <span class="spacer"></span>
+    <button class="btn" id="importMerge"><span class="lb">Merge</span></button>
+    <button class="btn primary" id="importReplace"><span class="lb">Replace</span></button>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
