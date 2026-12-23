@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Block Factory 3D</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect x=%276%27 y=%276%27 width=%2752%27 height=%2752%27 rx=%2710%27 fill=%27%232f7dff%27 stroke=%27%23f2c14e%27 stroke-width=%276%27/%3E%3Crect x=%2722%27 y=%2722%27 width=%2720%27 height=%2720%27 fill=%27%23fff%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="game.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head><body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="res">
+    <div class="chip" data-res="wood"><i class="sw wood"></i><b>0</b><em>Wood</em></div>
+    <div class="chip" data-res="stone"><i class="sw stone"></i><b>0</b><em>Stone</em></div>
+    <div class="chip" data-res="metal"><i class="sw metal"></i><b>0</b><em>Metal</em></div>
+    <div class="chip" data-res="gear"><i class="sw gear"></i><b>0</b><em>Gear</em></div>
+    <div class="chip" data-res="engine"><i class="sw engine"></i><b>0</b><em>Engine</em></div>
+  </div>
+  <div id="topbtns">
+    <button id="bRecipes" class="tb goldb"><span class="ic" data-ic="book"></span><em>Recipes</em></button>
+    <button id="bInfo" class="tb"><span class="ic" data-ic="info"></span><em>Info</em></button>
+    <button id="bSound" class="tb"><span class="ic" data-ic="sound"></span><em>Sound</em></button>
+  </div>
+  <div id="toast"></div>
+
+  <div id="joy"><div id="knob"></div></div>
+
+  <div id="actions">
+    <button id="aPlace" class="ab blue"><span class="ic" data-ic="place"></span><em>Place</em></button>
+    <button id="aRemove" class="ab red"><span class="ic" data-ic="remove"></span><em>Remove</em></button>
+    <button id="aHarvest" class="ab green"><span class="ic" data-ic="harvest"></span><em>Harvest</em></button>
+    <button id="aBuild" class="ab goldb hidden"><span class="ic" data-ic="vehicle"></span><em>Build Vehicle</em></button>
+    <button id="aDrive" class="ab blue hidden"><span class="ic" data-ic="drive"></span><em>Drive</em></button>
+  </div>
+
+  <div id="drivebar" class="hidden">
+    <button id="dBoost" class="ab goldb"><span class="ic" data-ic="boost"></span><em>Boost</em></button>
+    <button id="dAction" class="ab green"><span class="ic" data-ic="honk"></span><em>Honk</em></button>
+    <button id="dExit" class="ab blue"><span class="ic" data-ic="exit"></span><em>Exit</em></button>
+  </div>
+
+  <div id="blocks">
+    <button class="blk" data-type="wood"><span class="bic" data-ic="wood"></span><em>Wood</em><b class="cnt">0</b></button>
+    <button class="blk" data-type="stone"><span class="bic" data-ic="stone"></span><em>Stone</em><b class="cnt">0</b></button>
+    <button class="blk" data-type="metal"><span class="bic" data-ic="metal"></span><em>Metal</em><b class="cnt">0</b></button>
+    <button class="blk" data-type="gear"><span class="bic" data-ic="gear"></span><em>Gear</em><b class="cnt">0</b></button>
+    <button class="blk" data-type="engine"><span class="bic" data-ic="engine"></span><em>Engine</em><b class="cnt">0</b></button>
+  </div>
+</div>
+
+<div id="modal" class="hidden"><div id="sheet" role="dialog" aria-modal="true">
+  <div id="sheetHead"><h2 id="sheetTitle">Recipes</h2>
+    <button id="sheetClose" class="tb small"><span class="ic" data-ic="close"></span><em>Close</em></button></div>
+  <div id="sheetBody"></div>
+</div></div>
+
+<div id="title" class="screen"><div class="panel">
+  <div class="logo"><span class="cube c1"></span><span class="cube c2"></span><span class="cube c3"></span></div>
+  <h1>Block Factory 3D</h1>
+  <p>Walk the island, snap blocks together into factories, and drive the vehicles you build.</p>
+  <button id="bPlay" class="big blue"><span class="ic" data-ic="play"></span><em>Play</em></button>
+  <div class="hint">Thumbstick or WASD to walk · drag to turn the camera</div>
+</div></div>
+
+<script type="module" src="js/main.js"></script>
+</body></html>
