@@ -3045,10 +3045,10 @@
    "maker": "Grok Bot",
    "makerSource": "built for Chumi from his squad and tank request; Lead: Art",
    "section": "live",
-   "updated": "2026-12-24",
+   "updated": "2026-12-25",
    "url": "games/iron-squad-1c/",
    "extras": [],
-   "note": "Toy Pixel sprite-stacked Tank 1C with Armored Half-Track and Heavy Rocket Tank, plus two clear infantry squads, Alpha and Bravo, of ranked 37C Rifle, Heavy MG, Bazooka, and Medic soldiers. Zoom in and out with the −/+ buttons, pinch on phone, or the mouse wheel. Soldier ranks (PVT, CPL, SGT, LT, CPT) show on the battlefield and in the squad cards, and soldiers promote live in battle. Call in the Heavy Rocket Tank with +ROCKET. Phone touch and desktop click plus hotkeys.",
+   "note": "Big-map base and squad builder: a huge 3840x2880 scrollable battlefield with a corner minimap and zoom in/out. Peaceful sandbox with no auto-spawning enemies; you pick every fight with on-demand SPAWN FOE. Place Toy Pixel HQ, Barracks, Armor Factory and Bunker buildings, then spawn units straight out of them. Build custom squads of up to 9 infantry or 3 vehicles that march in formation, with visible soldier ranks (PVT, CPL, SGT, LT, CPT). Toy Pixel sprite-stacked Tank 1C, Half-Track, Rocket Tank and ranked 37C soldiers.",
    "thumb": "thumbs/iron-squad-1c.png"
   }
  ]

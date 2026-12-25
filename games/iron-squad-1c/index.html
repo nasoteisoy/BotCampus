@@ -3,116 +3,81 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Iron Squad 1C (39A) — Combined-Arms Toy Pixel</title>
   <link rel="icon" href="data:," />
+  <title>Iron Squad 1C — Base &amp; Squad Builder</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div id="app">
-    <header id="top-hud">
-      <div class="hud-left">
-        <span class="hud-pill wave-pill" id="hud-wave">WAVE 1/5</span>
-        <span class="hud-pill enemy-pill" id="hud-enemies">FOES: 8</span>
+    <header id="hud-top">
+      <div class="hud-group">
+        <div class="hud-pill pill-bldg" id="hud-bldg">BLDG: 1</div>
+        <div class="hud-pill pill-units" id="hud-units">UNITS: 0</div>
+        <div class="hud-pill pill-foes" id="hud-foes">FOES: 0</div>
       </div>
-      <div class="hud-right">
-        <span class="hud-pill req-pill" id="hud-req">REQ: 120</span>
-        <span class="hud-pill score-pill" id="hud-score">KILLS: 0</span>
-        <button class="hud-btn zoom-btn" id="btn-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
-        <button class="hud-btn zoom-btn" id="btn-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
-        <button class="hud-btn" id="btn-sfx" title="Toggle Sound">SFX ON</button>
+      <div class="hud-group">
+        <button class="hud-btn zoom-btn" id="btn-zoom-out" type="button" aria-label="Zoom out" title="Zoom out (-)">−</button>
+        <button class="hud-btn zoom-btn" id="btn-zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button>
+        <button class="hud-btn" id="btn-sfx" type="button" aria-label="Toggle sound">SFX ON</button>
       </div>
     </header>
 
     <main id="stage-wrap">
       <canvas id="game-canvas"></canvas>
 
-      <div id="banner-toast" class="hidden"></div>
+      <div id="minimap-wrap" aria-label="Tactical minimap">
+        <canvas id="minimap-canvas"></canvas>
+        <div class="minimap-label">MAP</div>
+      </div>
+
+      <div id="banner" class="hidden"></div>
+      <div id="mode-pill" class="hidden"></div>
+
+      <!-- Contextual Drawer (Build / Spawn Foe / Building Spawn Strip) -->
+      <div id="context-bar" class="hidden">
+        <div id="context-head">
+          <span id="context-title">BUILD</span>
+          <span id="context-sub"></span>
+          <button id="btn-context-close" type="button" aria-label="Close">✕</button>
+        </div>
+        <div id="context-buttons"></div>
+      </div>
 
       <!-- Start Overlay -->
       <div id="overlay-start" class="overlay">
-        <div class="overlay-card">
-          <div class="badge-tag">TOY PIXEL 39A • COMBINED ARMS</div>
+        <div class="panel">
+          <div class="panel-tag">TOY PIXEL 1C • 3840×2880 SANDBOX</div>
           <h1>IRON SQUAD 1C</h1>
-          <p class="subtitle">Command <strong>Tank 1C</strong>, <strong>Half-Track</strong>, and <strong>Rocket Tank</strong> armor alongside ranked <strong>Alpha</strong> &amp; <strong>Bravo</strong> specialist squads (Rifle, Heavy MG, Bazooka AT, Field Medic).</p>
-
-          <div class="rank-legend">
-            <div class="rank-chip"><span class="chev">^</span><b>PVT</b><span>Rookie</span></div>
-            <div class="rank-chip"><span class="chev">^^</span><b>CPL</b><span>+HP / +ROF</span></div>
-            <div class="rank-chip"><span class="chev">^^^</span><b>SGT</b><span>Squad Lead</span></div>
-            <div class="rank-chip"><span class="chev bar">▬</span><b>LT</b><span>+22% Aura</span></div>
-            <div class="rank-chip"><span class="chev bar">▬▬★</span><b>CPT</b><span>+32% Cmd</span></div>
+          <p class="panel-sub">
+            Huge scrollable battlefield. No auto-spawning enemies — you build the base, assemble squads, and pick every fight.
+          </p>
+          <div class="rank-preview">
+            <span class="rp">BUILD: HQ • BARRACKS • FACTORY</span>
+            <span class="rp">INFANTRY: UP TO 9 / SQUAD</span>
+            <span class="rp">ARMOR: UP TO 3 / SQUAD</span>
+            <span class="rp">SPAWN FOES ON DEMAND</span>
           </div>
-
-          <div class="controls-hint">
-            <span><b>Tap / Click Map:</b> Move or Focus-Fire enemy</span>
-            <span><b>Cards / A, 1-3:</b> Select All, Armor, Alpha, or Bravo</span>
-            <span><b>+ROCKET (100):</b> Call in Heavy Rocket Tank salvo support</span>
+          <div class="controls-note">
+            Drag to pan (or tap Minimap) • Pinch / Wheel / − + to zoom • Tap Barracks or Factory to deploy squads.
           </div>
-
-          <button id="btn-start" class="primary-btn">DEPLOY COMBINED ARMS</button>
-        </div>
-      </div>
-
-      <!-- End Overlay -->
-      <div id="overlay-end" class="overlay hidden">
-        <div class="overlay-card">
-          <div class="badge-tag" id="end-tag">MISSION REPORT</div>
-          <h1 id="end-title">VICTORY!</h1>
-          <p class="subtitle" id="end-summary"></p>
-          <div class="end-stats" id="end-stats"></div>
-          <button id="btn-restart" class="primary-btn">PLAY AGAIN</button>
+          <button id="btn-start" class="btn-primary" type="button">DEPLOY TO BASE</button>
         </div>
       </div>
     </main>
 
-    <section id="orders-bar">
-      <button class="order-btn" id="ord-escort" data-order="escort" title="Hotkey E">ESCORT</button>
-      <button class="order-btn" id="ord-cover" data-order="cover" title="Hotkey C">HOLD COVER</button>
-      <button class="order-btn" id="ord-advance" data-order="advance" title="Hotkey V">ADVANCE</button>
-      <button class="order-btn" id="ord-form" data-order="form" title="Hotkey F">WEDGE</button>
-      <button class="order-btn reinforce-btn" id="ord-reinforce" data-order="reinforce" title="Hotkey R">+TROOP (50)</button>
-      <button class="order-btn rocket-btn" id="ord-rocket" data-order="rocket" title="Hotkey T">+ROCKET (100)</button>
-    </section>
-
-    <footer id="squad-dock">
-      <button class="squad-card active" id="card-all" data-select="all">
-        <div class="card-head">
-          <span class="sq-dot all-dot"></span>
-          <span class="sq-name">ALL</span>
-          <span class="sq-key">A</span>
-        </div>
-        <div class="card-sub" id="all-summary">2 ARM + 8</div>
-      </button>
-
-      <button class="squad-card" id="card-armor" data-select="armor">
-        <div class="card-head">
-          <span class="sq-dot tank-dot"></span>
-          <span class="sq-name">ARMOR</span>
-          <span class="sq-key">1</span>
-        </div>
-        <div class="armor-list" id="armor-list"></div>
-      </button>
-
-      <button class="squad-card" id="card-alpha" data-select="alpha">
-        <div class="card-head">
-          <span class="sq-dot alpha-dot"></span>
-          <span class="sq-name">ALPHA</span>
-          <span class="sq-key">2</span>
-        </div>
-        <div class="member-grid" id="alpha-members"></div>
-      </button>
-
-      <button class="squad-card" id="card-bravo" data-select="bravo">
-        <div class="card-head">
-          <span class="sq-dot bravo-dot"></span>
-          <span class="sq-name">BRAVO</span>
-          <span class="sq-key">3</span>
-        </div>
-        <div class="member-grid" id="bravo-members"></div>
-      </button>
+    <footer id="dock">
+      <div id="orders-row">
+        <button class="ord-btn ord-build" id="btn-mode-build" type="button">BUILD</button>
+        <button class="ord-btn ord-foe" id="btn-mode-foe" type="button">SPAWN FOE</button>
+        <button class="ord-btn" id="btn-formation" type="button">BOX 3×3</button>
+        <button class="ord-btn" id="btn-ord-hold" type="button">HOLD</button>
+        <button class="ord-btn" id="btn-ord-escort" type="button">ESCORT</button>
+      </div>
+      <div id="squads-row">
+        <!-- Dynamically populated scrollable squad dock -->
+      </div>
     </footer>
   </div>
-
   <script src="game.js"></script>
 </body>
 </html>
