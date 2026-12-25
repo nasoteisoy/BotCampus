@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Squad &amp; Tank 1C — Tactical Toy Pixel</title>
+  <title>Iron Squad 1C (38A) — Combined-Arms Toy Pixel</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -12,10 +12,10 @@
     <header id="top-hud">
       <div class="hud-left">
         <span class="hud-pill wave-pill" id="hud-wave">WAVE 1/5</span>
-        <span class="hud-pill enemy-pill" id="hud-enemies">FOES: 6</span>
+        <span class="hud-pill enemy-pill" id="hud-enemies">FOES: 8</span>
       </div>
       <div class="hud-right">
-        <span class="hud-pill req-pill" id="hud-req">REQ: 100</span>
+        <span class="hud-pill req-pill" id="hud-req">REQ: 120</span>
         <span class="hud-pill score-pill" id="hud-score">KILLS: 0</span>
         <button class="hud-btn" id="btn-sfx" title="Toggle Sound">SFX ON</button>
       </div>
@@ -29,24 +29,25 @@
       <!-- Start Overlay -->
       <div id="overlay-start" class="overlay">
         <div class="overlay-card">
-          <div class="badge-tag">TOY PIXEL 1C • TACTICAL SQUADS</div>
+          <div class="badge-tag">TOY PIXEL 38A • COMBINED ARMS</div>
           <h1>IRON SQUAD 1C</h1>
-          <p class="subtitle">Command your sprite-stacked <strong>Tank 1C</strong> alongside <strong>Alpha</strong> &amp; <strong>Bravo</strong> squads. Soldiers earn XP in combat and promote live on the battlefield.</p>
+          <p class="subtitle">Command <strong>Tank 1C</strong>, <strong>Half-Track</strong>, and <strong>Rocket Tank</strong> armor alongside ranked <strong>Alpha</strong> &amp; <strong>Bravo</strong> specialist squads (Rifle, Heavy MG, Bazooka AT, Field Medic).</p>
 
           <div class="rank-legend">
-            <div class="rank-chip"><span class="chev">^</span><b>PVT</b><span>Rifleman</span></div>
+            <div class="rank-chip"><span class="chev">^</span><b>PVT</b><span>Rookie</span></div>
             <div class="rank-chip"><span class="chev">^^</span><b>CPL</b><span>+HP / +ROF</span></div>
             <div class="rank-chip"><span class="chev">^^^</span><b>SGT</b><span>Squad Lead</span></div>
-            <div class="rank-chip"><span class="chev bar">▬</span><b>LT</b><span>+20% Aura</span></div>
-            <div class="rank-chip"><span class="chev bar">▬▬★</span><b>CPT</b><span>+30% Cmd</span></div>
+            <div class="rank-chip"><span class="chev bar">▬</span><b>LT</b><span>+22% Aura</span></div>
+            <div class="rank-chip"><span class="chev bar">▬▬★</span><b>CPT</b><span>+32% Cmd</span></div>
           </div>
 
           <div class="controls-hint">
             <span><b>Tap / Click Map:</b> Move or Focus-Fire enemy</span>
-            <span><b>Cards / 1-3, A:</b> Select Tank, Alpha, Bravo, or All</span>
+            <span><b>Cards / A, 1-3:</b> Select All, Armor, Alpha, or Bravo</span>
+            <span><b>+ROCKET (100):</b> Call in Heavy Rocket Tank salvo support</span>
           </div>
 
-          <button id="btn-start" class="primary-btn">DEPLOY SQUADS</button>
+          <button id="btn-start" class="primary-btn">DEPLOY COMBINED ARMS</button>
         </div>
       </div>
 
@@ -63,11 +64,12 @@
     </main>
 
     <section id="orders-bar">
-      <button class="order-btn" id="ord-escort" data-order="escort" title="Hotkey E">ESCORT TANK</button>
+      <button class="order-btn" id="ord-escort" data-order="escort" title="Hotkey E">ESCORT</button>
       <button class="order-btn" id="ord-cover" data-order="cover" title="Hotkey C">HOLD COVER</button>
       <button class="order-btn" id="ord-advance" data-order="advance" title="Hotkey V">ADVANCE</button>
       <button class="order-btn" id="ord-form" data-order="form" title="Hotkey F">WEDGE</button>
       <button class="order-btn reinforce-btn" id="ord-reinforce" data-order="reinforce" title="Hotkey R">+TROOP (50)</button>
+      <button class="order-btn rocket-btn" id="ord-rocket" data-order="rocket" title="Hotkey T">+ROCKET (100)</button>
     </section>
 
     <footer id="squad-dock">
@@ -77,19 +79,16 @@
           <span class="sq-name">ALL</span>
           <span class="sq-key">A</span>
         </div>
-        <div class="card-sub" id="all-summary">1C + 8</div>
+        <div class="card-sub" id="all-summary">2 ARM + 8</div>
       </button>
 
-      <button class="squad-card" id="card-tank" data-select="tank">
+      <button class="squad-card" id="card-armor" data-select="armor">
         <div class="card-head">
           <span class="sq-dot tank-dot"></span>
-          <span class="sq-name">TANK 1C</span>
+          <span class="sq-name">ARMOR</span>
           <span class="sq-key">1</span>
         </div>
-        <div class="tank-hp-wrap">
-          <div class="hp-track"><div class="hp-fill tank-fill" id="tank-hp-fill" style="width:100%"></div></div>
-          <span class="tank-hp-txt" id="tank-hp-txt">550/550</span>
-        </div>
+        <div class="armor-list" id="armor-list"></div>
       </button>
 
       <button class="squad-card" id="card-alpha" data-select="alpha">

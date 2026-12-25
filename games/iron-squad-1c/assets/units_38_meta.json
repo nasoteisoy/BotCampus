@@ -1,0 +1,371 @@
+{
+  "pack": "38A",
+  "note": "Toy Pixel sprite-stacked voxel unit pack for Iron Squad 1C (KCAM=0.4, #050301 1px outline, 1C/37C palette).",
+  "vehicles": {
+    "halftrack": {
+      "headings": 32,
+      "hull_cell_px": [
+        79,
+        49
+      ],
+      "hull_anchor_px": [
+        39.5,
+        35.03
+      ],
+      "turret_cell_px": [
+        54,
+        27
+      ],
+      "turret_pivot_hull_voxel": [
+        20,
+        27,
+        20
+      ],
+      "turret_offset_px_by_hull_heading": [
+        [
+          13.0,
+          -11.317
+        ],
+        [
+          14.649,
+          -11.212
+        ],
+        [
+          16.215,
+          -10.981
+        ],
+        [
+          17.638,
+          -10.633
+        ],
+        [
+          18.864,
+          -10.179
+        ],
+        [
+          19.845,
+          -9.639
+        ],
+        [
+          20.544,
+          -9.033
+        ],
+        [
+          20.934,
+          -8.384
+        ],
+        [
+          21.0,
+          -7.717
+        ],
+        [
+          20.739,
+          -7.057
+        ],
+        [
+          20.162,
+          -6.431
+        ],
+        [
+          19.29,
+          -5.861
+        ],
+        [
+          18.157,
+          -5.371
+        ],
+        [
+          16.807,
+          -4.979
+        ],
+        [
+          15.291,
+          -4.699
+        ],
+        [
+          13.668,
+          -4.543
+        ],
+        [
+          12.0,
+          -4.517
+        ],
+        [
+          10.351,
+          -4.621
+        ],
+        [
+          8.785,
+          -4.852
+        ],
+        [
+          7.362,
+          -5.201
+        ],
+        [
+          6.136,
+          -5.654
+        ],
+        [
+          5.155,
+          -6.194
+        ],
+        [
+          4.456,
+          -6.8
+        ],
+        [
+          4.066,
+          -7.45
+        ],
+        [
+          4.0,
+          -8.117
+        ],
+        [
+          4.261,
+          -8.776
+        ],
+        [
+          4.838,
+          -9.403
+        ],
+        [
+          5.71,
+          -9.972
+        ],
+        [
+          6.843,
+          -10.462
+        ],
+        [
+          8.193,
+          -10.855
+        ],
+        [
+          9.709,
+          -11.134
+        ],
+        [
+          11.332,
+          -11.29
+        ]
+      ],
+      "sheets": {
+        "friendly_hull": "halftrack_friendly_hull_32.png",
+        "friendly_turret": "halftrack_friendly_turret_32.png",
+        "enemy_hull": "halftrack_enemy_hull_32.png",
+        "enemy_turret": "halftrack_enemy_turret_32.png"
+      }
+    },
+    "rocket_tank": {
+      "headings": 32,
+      "hull_cell_px": [
+        94,
+        64
+      ],
+      "hull_anchor_px": [
+        47.0,
+        47.08
+      ],
+      "turret_cell_px": [
+        48,
+        40
+      ],
+      "turret_pivot_hull_voxel": [
+        27,
+        34,
+        26
+      ],
+      "turret_offset_px_by_hull_heading": [
+        [
+          23.0,
+          -13.757
+        ],
+        [
+          24.073,
+          -13.715
+        ],
+        [
+          25.105,
+          -13.59
+        ],
+        [
+          26.056,
+          -13.386
+        ],
+        [
+          26.889,
+          -13.113
+        ],
+        [
+          27.573,
+          -12.779
+        ],
+        [
+          28.081,
+          -12.399
+        ],
+        [
+          28.394,
+          -11.986
+        ],
+        [
+          28.5,
+          -11.557
+        ],
+        [
+          28.394,
+          -11.128
+        ],
+        [
+          28.081,
+          -10.715
+        ],
+        [
+          27.573,
+          -10.335
+        ],
+        [
+          26.889,
+          -10.002
+        ],
+        [
+          26.056,
+          -9.728
+        ],
+        [
+          25.105,
+          -9.525
+        ],
+        [
+          24.073,
+          -9.399
+        ],
+        [
+          23.0,
+          -9.357
+        ],
+        [
+          21.927,
+          -9.399
+        ],
+        [
+          20.895,
+          -9.525
+        ],
+        [
+          19.944,
+          -9.728
+        ],
+        [
+          19.111,
+          -10.002
+        ],
+        [
+          18.427,
+          -10.335
+        ],
+        [
+          17.919,
+          -10.715
+        ],
+        [
+          17.606,
+          -11.128
+        ],
+        [
+          17.5,
+          -11.557
+        ],
+        [
+          17.606,
+          -11.986
+        ],
+        [
+          17.919,
+          -12.399
+        ],
+        [
+          18.427,
+          -12.779
+        ],
+        [
+          19.111,
+          -13.113
+        ],
+        [
+          19.944,
+          -13.386
+        ],
+        [
+          20.895,
+          -13.59
+        ],
+        [
+          21.927,
+          -13.715
+        ]
+      ],
+      "sheets": {
+        "friendly_hull": "rocket_tank_friendly_hull_32.png",
+        "friendly_turret": "rocket_tank_friendly_turret_32.png",
+        "enemy_hull": "rocket_tank_enemy_hull_32.png",
+        "enemy_turret": "rocket_tank_enemy_turret_32.png"
+      }
+    }
+  },
+  "soldiers": {
+    "at": {
+      "headings": 16,
+      "poses": 4,
+      "cell_px": [
+        46,
+        51
+      ],
+      "anchor_px": [
+        23.0,
+        45.92
+      ],
+      "idle_pose": 1,
+      "sheets": {
+        "friendly": "soldier_at_friendly_16x4.png",
+        "enemy": "soldier_at_enemy_16x4.png"
+      }
+    },
+    "medic": {
+      "headings": 16,
+      "poses": 4,
+      "cell_px": [
+        34,
+        51
+      ],
+      "anchor_px": [
+        17.0,
+        45.92
+      ],
+      "idle_pose": 1,
+      "sheets": {
+        "friendly": "soldier_medic_friendly_16x4.png",
+        "enemy": "soldier_medic_enemy_16x4.png"
+      }
+    },
+    "mg": {
+      "headings": 16,
+      "poses": 4,
+      "cell_px": [
+        50,
+        51
+      ],
+      "anchor_px": [
+        25.0,
+        45.92
+      ],
+      "idle_pose": 1,
+      "sheets": {
+        "friendly": "soldier_mg_friendly_16x4.png",
+        "enemy": "soldier_mg_enemy_16x4.png"
+      }
+    }
+  }
+}

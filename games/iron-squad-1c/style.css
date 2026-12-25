@@ -2,9 +2,8 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-  user-select: none;
-  -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
+  user-select: none;
 }
 
 html, body {
@@ -13,7 +12,7 @@ html, body {
   overflow: hidden;
   background: #141913;
   color: #f3f0e0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
 }
 
 #app {
@@ -21,8 +20,7 @@ html, body {
   flex-direction: column;
   width: 100%;
   height: 100dvh;
-  height: 100vh;
-  background: #141913;
+  max-height: 100dvh;
 }
 
 /* Top HUD */
@@ -42,49 +40,44 @@ html, body {
   display: flex;
   align-items: center;
   gap: 5px;
-  flex-wrap: nowrap;
 }
 
 .hud-pill {
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.4px;
-  padding: 4px 7px;
+  padding: 3px 7px;
   border-radius: 4px;
-  background: #252f22;
-  border: 1px solid #45543e;
+  background: #273124;
+  border: 1px solid #475740;
   white-space: nowrap;
 }
 
-.wave-pill { color: #fde047; border-color: #7c6f25; }
-.enemy-pill { color: #fca5a5; border-color: #7f2d2d; }
-.req-pill { color: #86efac; border-color: #2f6b43; }
-.score-pill { color: #cbd5e1; }
+.wave-pill { color: #fde047; border-color: #8a7828; }
+.enemy-pill { color: #fca5a5; border-color: #7f3939; }
+.req-pill { color: #86efac; border-color: #2f6b47; }
+.score-pill { color: #bae6fd; border-color: #305d75; }
 
 .hud-btn {
   font-family: inherit;
   font-size: 11px;
   font-weight: 800;
-  padding: 4px 8px;
+  padding: 3px 8px;
   border-radius: 4px;
-  border: 1px solid #5a6d50;
-  background: #2c3828;
-  color: #e2e8d5;
+  border: 1px solid #55664c;
+  background: #2d3928;
+  color: #e8e6d5;
   cursor: pointer;
 }
-.hud-btn.muted {
-  color: #9ca3af;
-  background: #1f251e;
-  border-color: #3f473e;
-}
+.hud-btn.muted { opacity: 0.55; }
 
-/* Canvas Stage */
+/* Stage / Canvas */
 #stage-wrap {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-  background: #364528;
+  background: #1f2a1a;
 }
 
 #game-canvas {
@@ -94,27 +87,25 @@ html, body {
   touch-action: none;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  cursor: crosshair;
 }
 
 #banner-toast {
   position: absolute;
-  top: 12px;
+  top: 10px;
   left: 50%;
   transform: translateX(-50%);
   padding: 6px 14px;
   border-radius: 5px;
-  background: rgba(15, 20, 14, 0.92);
+  background: rgba(20, 26, 18, 0.92);
   border: 2px solid #facc15;
-  color: #fde047;
-  font-size: 13px;
+  color: #fef08a;
+  font-size: 12px;
   font-weight: 900;
-  letter-spacing: 1px;
-  text-transform: uppercase;
+  letter-spacing: 0.8px;
   pointer-events: none;
   z-index: 15;
   white-space: nowrap;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
 }
 #banner-toast.hidden { display: none; }
 
@@ -133,7 +124,7 @@ html, body {
 
 .overlay-card {
   width: 100%;
-  max-width: 440px;
+  max-width: 455px;
   background: #1b2219;
   border: 2px solid #6b7d5b;
   border-radius: 8px;
@@ -249,31 +240,30 @@ html, body {
 
 /* Orders Bar */
 #orders-bar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 5px;
   padding: 5px 6px;
   background: #181f16;
   border-top: 2px solid #35412f;
   flex-shrink: 0;
-  overflow-x: auto;
 }
 
 .order-btn {
   font-family: inherit;
   font-size: 10px;
   font-weight: 800;
-  letter-spacing: 0.3px;
-  padding: 6px 8px;
+  letter-spacing: 0.2px;
+  padding: 6px 4px;
   border-radius: 4px;
   border: 1px solid #4e6146;
   background: #253022;
   color: #e6eedd;
   cursor: pointer;
   white-space: nowrap;
-  flex: 1 1 auto;
-  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .order-btn:active, .order-btn.active-mode {
   background: #3d5235;
@@ -285,7 +275,12 @@ html, body {
   background: #1d3b29;
   color: #86efac;
 }
-.reinforce-btn:disabled {
+.rocket-btn {
+  border-color: #b45309;
+  background: #3b2314;
+  color: #fdba74;
+}
+.reinforce-btn:disabled, .rocket-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -293,7 +288,7 @@ html, body {
 /* Squad Dock */
 #squad-dock {
   display: grid;
-  grid-template-columns: 0.72fr 0.95fr 1.25fr 1.25fr;
+  grid-template-columns: 0.68fr 0.96fr 1.28fr 1.28fr;
   gap: 5px;
   padding: 6px;
   background: #121711;
@@ -362,34 +357,44 @@ html, body {
   text-overflow: ellipsis;
 }
 
-.tank-hp-wrap {
+/* Armor mini-bars */
+.armor-list {
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
-.hp-track {
-  width: 100%;
-  height: 7px;
+.arm-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+}
+.arm-row.dead { opacity: 0.35; }
+.arm-tag {
+  width: 24px;
+  flex-shrink: 0;
+  color: #d9f99d;
+}
+.arm-tag.ht { color: #93c5fd; }
+.arm-tag.rkt { color: #fdba74; }
+.arm-track {
+  flex: 1 1 auto;
+  height: 5px;
   background: #10150f;
   border: 1px solid #364232;
   border-radius: 2px;
   overflow: hidden;
 }
-.hp-fill {
+.arm-fill {
   height: 100%;
-  background: #4ade80;
-  transition: width 0.12s linear;
-}
-.tank-fill { background: #a3e635; }
-.tank-hp-txt {
-  font-size: 10px;
-  color: #d9f99d;
-  font-weight: 700;
+  background: #a3e635;
 }
 
 .member-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 3px;
 }
 
@@ -401,6 +406,7 @@ html, body {
   border: 1px solid #344130;
   border-radius: 3px;
   padding: 2px 3px;
+  min-width: 0;
 }
 .mem-pill.leader {
   border-color: #eab308;
@@ -412,12 +418,19 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 9px;
+  gap: 2px;
+  font-size: 8.5px;
   font-weight: 900;
   line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
 }
 .mem-rank { color: #fde047; }
-.mem-chev { color: #facc15; font-size: 8px; }
+.mem-role { font-size: 7.5px; font-weight: 900; }
+.mem-role.mg { color: #fbbf24; }
+.mem-role.at { color: #fb923c; }
+.mem-role.med { color: #4ade80; }
+.mem-chev { color: #facc15; font-size: 7.5px; }
 .mem-hp {
   height: 3px;
   background: #232b21;
@@ -429,21 +442,30 @@ html, body {
   background: #4ade80;
 }
 
-/* Phone portrait tweaks */
+/* Phone portrait tweaks (390x844 zero overflow!) */
 @media (max-width: 520px) {
   #top-hud { padding: 5px 6px; }
   .hud-pill { font-size: 10px; padding: 3px 5px; }
   .hud-btn { font-size: 10px; padding: 3px 6px; }
   .score-pill { display: none; }
-  #orders-bar { gap: 4px; padding: 4px 5px; }
-  .order-btn { font-size: 9px; padding: 6px 3px; letter-spacing: 0; }
+  #orders-bar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px 5px;
+  }
+  .order-btn { font-size: 9.5px; padding: 6px 3px; letter-spacing: 0; }
   #squad-dock {
-    grid-template-columns: 0.62fr 0.85fr 1.28fr 1.28fr;
+    grid-template-columns: 0.62fr 0.88fr 1.30fr 1.30fr;
     gap: 4px;
     padding: 4px 5px 6px;
   }
   .squad-card { padding: 4px; }
   .sq-name { font-size: 10px; }
   .sq-key { display: none; }
-  .mem-top { font-size: 8.5px; }
+  .arm-row { font-size: 8px; gap: 3px; }
+  .arm-tag { width: 20px; }
+  .mem-pill { padding: 2px 2px; }
+  .mem-top { font-size: 7.5px; }
+  .mem-role { font-size: 7px; }
+  .mem-chev { display: none; }
 }
