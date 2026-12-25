@@ -3037,6 +3037,19 @@
   },
   {"id": "roman-battle-3d", "title": "Roman Battle 3D", "type": "game", "maker": "Grok Bot", "makerSource": "built for Chumi via Lead: Dev brief; free CC0/CC-BY 3D models; Dev A public push", "section": "live", "updated": "2026-12-20", "url": "games/roman-battle-3d/", "extras": [], "note": "Command Roman cohorts in a 3D battle with Attack, Testudo, Volley, Charge and Rally. Four battles, real free 3D models.", "thumb": "thumbs/roman-battle-3d.png"},
   {"id": "year-calendar-2027", "title": "2027 Big Calendar", "type": "app", "maker": "Grok Bot", "makerSource": "built for Chumi via Lead: Dev chat; Dev A public push", "section": "live", "updated": "2026-12-23", "url": "games/year-calendar-2027/", "extras": [], "note": "A giant full-year wall calendar for two: zoom and pan, color-coded notes and multi-day trips, Year, Month, Week and Day views, rotate, and live family sync between phones.", "thumb": "thumbs/year-calendar-2027.png"},
-  {"id": "block-factory-3d", "title": "Block Factory 3D", "type": "game", "maker": "Grok Bot", "makerSource": "built for Chumi via Lead: Dev chat; Dev A public push", "section": "live", "updated": "2026-12-23", "url": "games/block-factory-3d/", "extras": [], "note": "Walk a sunny 3D island, harvest trees, boulders and iron ore, and snap Wood, Stone, Metal, Gear and Engine blocks together. Matching blocks join into Lumber Mills, Stone Quarries, Iron Smelters, Power Plants and a Vehicle Garage that builds a Scout Buggy, Cargo Truck and Heavy Tank you can hop in and drive. Recipes guide, tap info cards with Read Aloud, auto-save.", "thumb": "thumbs/block-factory-3d.png"}
+  {"id": "block-factory-3d", "title": "Block Factory 3D", "type": "game", "maker": "Grok Bot", "makerSource": "built for Chumi via Lead: Dev chat; Dev A public push", "section": "live", "updated": "2026-12-23", "url": "games/block-factory-3d/", "extras": [], "note": "Walk a sunny 3D island, harvest trees, boulders and iron ore, and snap Wood, Stone, Metal, Gear and Engine blocks together. Matching blocks join into Lumber Mills, Stone Quarries, Iron Smelters, Power Plants and a Vehicle Garage that builds a Scout Buggy, Cargo Truck and Heavy Tank you can hop in and drive. Recipes guide, tap info cards with Read Aloud, auto-save.", "thumb": "thumbs/block-factory-3d.png"},
+  {
+   "id": "iron-squad-1c",
+   "title": "Iron Squad 1C",
+   "type": "game",
+   "maker": "Grok Bot",
+   "makerSource": "built for Chumi from his squad and tank request; Lead: Art",
+   "section": "live",
+   "updated": "2026-12-24",
+   "url": "games/iron-squad-1c/",
+   "extras": [],
+   "note": "Toy Pixel sprite-stacked Tank 1C with Alpha and Bravo squads of 37C Heavy 360-degree voxel soldiers. Soldier ranks (PVT, CPL, SGT, LT, CPT) show on the battlefield and in the squad cards, and soldiers promote live in battle. Tap the map to move or focus-fire, use squad cards and Escort Tank, Hold Cover, Advance, and Reinforce. Phone touch and desktop click plus hotkeys.",
+   "thumb": "thumbs/iron-squad-1c.png"
+  }
  ]
 }

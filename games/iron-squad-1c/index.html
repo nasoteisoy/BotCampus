@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Squad &amp; Tank 1C — Tactical Toy Pixel</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top-hud">
+      <div class="hud-left">
+        <span class="hud-pill wave-pill" id="hud-wave">WAVE 1/5</span>
+        <span class="hud-pill enemy-pill" id="hud-enemies">FOES: 6</span>
+      </div>
+      <div class="hud-right">
+        <span class="hud-pill req-pill" id="hud-req">REQ: 100</span>
+        <span class="hud-pill score-pill" id="hud-score">KILLS: 0</span>
+        <button class="hud-btn" id="btn-sfx" title="Toggle Sound">SFX ON</button>
+      </div>
+    </header>
+
+    <main id="stage-wrap">
+      <canvas id="game-canvas"></canvas>
+
+      <div id="banner-toast" class="hidden"></div>
+
+      <!-- Start Overlay -->
+      <div id="overlay-start" class="overlay">
+        <div class="overlay-card">
+          <div class="badge-tag">TOY PIXEL 1C • TACTICAL SQUADS</div>
+          <h1>IRON SQUAD 1C</h1>
+          <p class="subtitle">Command your sprite-stacked <strong>Tank 1C</strong> alongside <strong>Alpha</strong> &amp; <strong>Bravo</strong> squads. Soldiers earn XP in combat and promote live on the battlefield.</p>
+
+          <div class="rank-legend">
+            <div class="rank-chip"><span class="chev">^</span><b>PVT</b><span>Rifleman</span></div>
+            <div class="rank-chip"><span class="chev">^^</span><b>CPL</b><span>+HP / +ROF</span></div>
+            <div class="rank-chip"><span class="chev">^^^</span><b>SGT</b><span>Squad Lead</span></div>
+            <div class="rank-chip"><span class="chev bar">▬</span><b>LT</b><span>+20% Aura</span></div>
+            <div class="rank-chip"><span class="chev bar">▬▬★</span><b>CPT</b><span>+30% Cmd</span></div>
+          </div>
+
+          <div class="controls-hint">
+            <span><b>Tap / Click Map:</b> Move or Focus-Fire enemy</span>
+            <span><b>Cards / 1-3, A:</b> Select Tank, Alpha, Bravo, or All</span>
+          </div>
+
+          <button id="btn-start" class="primary-btn">DEPLOY SQUADS</button>
+        </div>
+      </div>
+
+      <!-- End Overlay -->
+      <div id="overlay-end" class="overlay hidden">
+        <div class="overlay-card">
+          <div class="badge-tag" id="end-tag">MISSION REPORT</div>
+          <h1 id="end-title">VICTORY!</h1>
+          <p class="subtitle" id="end-summary"></p>
+          <div class="end-stats" id="end-stats"></div>
+          <button id="btn-restart" class="primary-btn">PLAY AGAIN</button>
+        </div>
+      </div>
+    </main>
+
+    <section id="orders-bar">
+      <button class="order-btn" id="ord-escort" data-order="escort" title="Hotkey E">ESCORT TANK</button>
+      <button class="order-btn" id="ord-cover" data-order="cover" title="Hotkey C">HOLD COVER</button>
+      <button class="order-btn" id="ord-advance" data-order="advance" title="Hotkey V">ADVANCE</button>
+      <button class="order-btn" id="ord-form" data-order="form" title="Hotkey F">WEDGE</button>
+      <button class="order-btn reinforce-btn" id="ord-reinforce" data-order="reinforce" title="Hotkey R">+TROOP (50)</button>
+    </section>
+
+    <footer id="squad-dock">
+      <button class="squad-card active" id="card-all" data-select="all">
+        <div class="card-head">
+          <span class="sq-dot all-dot"></span>
+          <span class="sq-name">ALL</span>
+          <span class="sq-key">A</span>
+        </div>
+        <div class="card-sub" id="all-summary">1C + 8</div>
+      </button>
+
+      <button class="squad-card" id="card-tank" data-select="tank">
+        <div class="card-head">
+          <span class="sq-dot tank-dot"></span>
+          <span class="sq-name">TANK 1C</span>
+          <span class="sq-key">1</span>
+        </div>
+        <div class="tank-hp-wrap">
+          <div class="hp-track"><div class="hp-fill tank-fill" id="tank-hp-fill" style="width:100%"></div></div>
+          <span class="tank-hp-txt" id="tank-hp-txt">550/550</span>
+        </div>
+      </button>
+
+      <button class="squad-card" id="card-alpha" data-select="alpha">
+        <div class="card-head">
+          <span class="sq-dot alpha-dot"></span>
+          <span class="sq-name">ALPHA</span>
+          <span class="sq-key">2</span>
+        </div>
+        <div class="member-grid" id="alpha-members"></div>
+      </button>
+
+      <button class="squad-card" id="card-bravo" data-select="bravo">
+        <div class="card-head">
+          <span class="sq-dot bravo-dot"></span>
+          <span class="sq-name">BRAVO</span>
+          <span class="sq-key">3</span>
+        </div>
+        <div class="member-grid" id="bravo-members"></div>
+      </button>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
