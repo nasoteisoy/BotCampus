@@ -384,7 +384,7 @@
     floatTexts: [],
     screenShake: 0,
     nextEntityId: 1,
-    cam: { x: 560, y: 445, zoom: 1.12 }
+    cam: { x: 560, y: 445, zoom: 0.64, zoomTarget: 0.64 }
   };
 
   // =========================================================================
@@ -1355,8 +1355,9 @@
         for (const other of state.soldiers) {
           if (other === s || !other.alive) continue;
           const od = dist(s.x, s.y, other.x, other.y);
-          if (od > 0.1 && od < 32) {
-            const push = (32 - od) * 2.1 * dt;
+          const minD = other.squad !== s.squad ? 40 : 32;
+          if (od > 0.1 && od < minD) {
+            const push = (minD - od) * (other.squad !== s.squad ? 3.2 : 2.1) * dt;
             s.x = clamp(s.x + ((s.x - other.x) / od) * push, 34, WORLD_W - 34);
             s.y = clamp(s.y + ((s.y - other.y) / od) * push, 34, WORLD_H - 34);
           }
@@ -1524,15 +1525,32 @@
         e.walkPhase = 1;
       }
 
-      // Soft separation among enemies
+      // Soft separation among enemies; different infantry squads push apart harder
       for (const other of state.enemies) {
         if (other === e || !other.alive) continue;
         const od = dist(e.x, e.y, other.x, other.y);
-        const minD = (e.kind === "vehicle" || other.kind === "vehicle") ? 58 : 30;
+        const bothInf = e.kind === "soldier" && other.kind === "soldier";
+        const otherSquad = bothInf && other.squadId !== e.squadId;
+        const minD = (e.kind === "vehicle" || other.kind === "vehicle") ? 58 : (otherSquad ? 46 : 30);
         if (od > 0.1 && od < minD) {
-          const push = (minD - od) * 1.5 * dt;
+          const push = (minD - od) * (otherSquad ? 2.4 : 1.5) * dt;
           e.x = clamp(e.x + ((e.x - other.x) / od) * push, 36, WORLD_W - 36);
           e.y = clamp(e.y + ((e.y - other.y) / od) * push, 36, WORLD_H - 36);
+        }
+      }
+
+      // Keep enemy infantry grouped with its own squad centroid
+      if (e.kind === "soldier") {
+        const mates = state.enemies.filter(o => o.alive && o.kind === "soldier" && o.squadId === e.squadId);
+        if (mates.length > 1) {
+          const cx = mates.reduce((a, o) => a + o.x, 0) / mates.length;
+          const cy = mates.reduce((a, o) => a + o.y, 0) / mates.length;
+          const cd = dist(e.x, e.y, cx, cy);
+          if (cd > 62) {
+            const pull = Math.min(cd - 62, 46 * dt);
+            e.x = clamp(e.x + ((cx - e.x) / cd) * pull, 34, WORLD_W - 34);
+            e.y = clamp(e.y + ((cy - e.y) / cd) * pull, 34, WORLD_H - 34);
+          }
         }
       }
 
@@ -1758,7 +1776,34 @@
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    state.cam.zoom = w < 520 ? 0.90 : 1.15;
+    const layout = w < 520 ? "phone" : "desktop";
+    if (zoomLayout !== layout) {
+      zoomLayout = layout;
+      const z = defaultZoom();
+      state.cam.zoom = z;
+      state.cam.zoomTarget = z;
+    }
+  }
+
+  // 39A zoom: wide tactical default, player can zoom in/out
+  const ZOOM_MIN = 0.50;
+  const ZOOM_MAX = 1.25;
+  let zoomLayout = null;
+  function defaultZoom() {
+    const w = canvas.clientWidth || window.innerWidth;
+    return w < 520 ? 0.64 : 0.85;
+  }
+  function setZoomTarget(z) {
+    state.cam.zoomTarget = clamp(z, ZOOM_MIN, ZOOM_MAX);
+  }
+  function stepZoom(dir) {
+    // dir +1 = zoom in, -1 = zoom out
+    const base = state.cam.zoomTarget || state.cam.zoom;
+    setZoomTarget(base * (dir > 0 ? 1.16 : 1 / 1.16));
+  }
+  // Keep rank badges / labels readable on screen when zoomed out
+  function labelScale() {
+    return clamp(0.92 / state.cam.zoom, 0.9, 1.7);
   }
 
   function updateCamera(dt) {
@@ -1787,6 +1832,10 @@
     tx = clamp(tx, halfW, WORLD_W - halfW);
     ty = clamp(ty, halfH, WORLD_H - halfH);
 
+    const zk = Math.min(1, dt * 12);
+    state.cam.zoom += (state.cam.zoomTarget - state.cam.zoom) * zk;
+    if (Math.abs(state.cam.zoomTarget - state.cam.zoom) < 0.002) state.cam.zoom = state.cam.zoomTarget;
+
     const k = Math.min(1, dt * 4.5);
     state.cam.x += (tx - state.cam.x) * k;
     state.cam.y += (ty - state.cam.y) * k;
@@ -1805,6 +1854,19 @@
   // RENDERING (TOY PIXEL 38A BATTLEFIELD)
   // =========================================================================
   function drawTerrain() {
+    // Outer ground (same grass) so a wide zoom never shows a black void past the map edge
+    const PAD = 1400;
+    ctx.fillStyle = "#52643e";
+    ctx.fillRect(-PAD, -PAD, WORLD_W + PAD * 2, WORLD_H + PAD * 2);
+    ctx.fillStyle = "rgba(30, 40, 22, 0.18)";
+    for (let gx = -PAD; gx < WORLD_W + PAD; gx += 64) {
+      for (let gy = -PAD; gy < WORLD_H + PAD; gy += 64) {
+        const inside = gx >= 0 && gy >= 0 && gx < WORLD_W && gy < WORLD_H;
+        if (inside) continue;
+        if (((Math.floor(gx / 64) + Math.floor(gy / 64)) % 2) === 0) ctx.fillRect(gx, gy, 64, 64);
+      }
+    }
+
     ctx.fillStyle = "#5c6f46";
     ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
@@ -1901,8 +1963,92 @@
     }
 
     ctx.strokeStyle = "#2b3622";
-    ctx.lineWidth = 6;
-    ctx.strokeRect(3, 3, WORLD_W - 6, WORLD_H - 6);
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, WORLD_W - 8, WORLD_H - 8);
+    ctx.strokeStyle = "#8a7858";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(10, 10, WORLD_W - 20, WORLD_H - 20);
+  }
+
+
+  function drawSquadBanners() {
+    const ls = labelScale();
+
+    // Friendly ALPHA (blue) and BRAVO (teal) leader banners
+    for (const sq of ["alpha", "bravo"]) {
+      const meta = SQUAD_META[sq];
+      const members = state.soldiers.filter(s => s.squad === sq && s.alive);
+      if (!members.length) continue;
+      const leader = members.find(m => m.isLeader) || members[0];
+      const label = sq === "alpha" ? "ALPHA" : "BRAVO";
+      const selected = state.selection === sq || state.selection === "all";
+      ctx.save();
+      ctx.translate(leader.x, leader.y - 64);
+      ctx.scale(ls, ls);
+      const tw = 46;
+      const th = 13;
+      const top = -22;
+      ctx.fillStyle = "rgba(8, 12, 8, 0.92)";
+      ctx.fillRect(-tw / 2 - 1, top - 1, tw + 2, th + 2);
+      ctx.fillStyle = meta.dark;
+      ctx.fillRect(-tw / 2, top, tw, th);
+      ctx.strokeStyle = selected ? "#fef08a" : meta.color;
+      ctx.lineWidth = selected && state.selection === sq ? 2 : 1.4;
+      ctx.strokeRect(-tw / 2 + 0.5, top + 0.5, tw - 1, th - 1);
+      // small pointer down to the leader badge
+      ctx.fillStyle = meta.color;
+      ctx.fillRect(-3, top + th, 6, 3);
+      ctx.fillStyle = meta.light;
+      ctx.font = "bold 9px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(label, 0, top + 10);
+      ctx.restore();
+    }
+
+    // Enemy infantry squad tags (crimson), one per distinct squad
+    const groups = new Map();
+    for (const e of state.enemies) {
+      if (!e.alive || e.kind !== "soldier") continue;
+      if (!groups.has(e.squadId)) groups.set(e.squadId, []);
+      groups.get(e.squadId).push(e);
+    }
+    for (const [sid, members] of groups) {
+      const cx = members.reduce((a, o) => a + o.x, 0) / members.length;
+      const topY = Math.min(...members.map(o => o.y)) - 62;
+      const label = "FOE " + (Number(sid) + 1);
+      ctx.save();
+      ctx.translate(cx, topY);
+      ctx.scale(ls, ls);
+      const tw = 40;
+      const th = 12;
+      ctx.fillStyle = "rgba(18, 8, 8, 0.92)";
+      ctx.fillRect(-tw / 2 - 1, -th - 1, tw + 2, th + 2);
+      ctx.fillStyle = "#5a1d1d";
+      ctx.fillRect(-tw / 2, -th, tw, th);
+      ctx.strokeStyle = "#f87171";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-tw / 2 + 0.5, -th + 0.5, tw - 1, th - 1);
+      ctx.fillStyle = "#fecaca";
+      ctx.font = "bold 8px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(label, 0, -3);
+      ctx.restore();
+
+      // faint squad ring so the group reads as one squad
+      if (members.length >= 2) {
+        let rad = 28;
+        const cy = members.reduce((a, o) => a + o.y, 0) / members.length;
+        for (const m of members) rad = Math.max(rad, dist(cx, cy, m.x, m.y) + 18);
+        ctx.save();
+        ctx.strokeStyle = "rgba(248, 113, 113, 0.38)";
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 4, rad, rad * 0.55, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
   }
 
   function drawCohesionAndWaypoints() {
@@ -1926,6 +2072,8 @@
       }
       ctx.restore();
     }
+
+    drawSquadBanners();
 
     // Active vehicle movement lines
     for (const v of state.vehicles) {
@@ -2069,9 +2217,14 @@
       ctx.fill();
     }
 
-    // Vehicle label + HP bar
+    // Vehicle label + HP bar (screen-readable when zoomed out)
     const label = isPlayer ? spec.labelPlayer : spec.labelEnemy;
     const bw = Math.max(54, label.length * 6 + 8);
+    const ls = labelScale();
+    ctx.save();
+    ctx.translate(v.x, v.y + spec.labelYOff);
+    ctx.scale(ls, ls);
+    ctx.translate(-v.x, -(v.y + spec.labelYOff));
     const bx = Math.round(v.x - bw / 2);
     const by = Math.round(v.y + spec.labelYOff);
     ctx.fillStyle = "rgba(12, 16, 12, 0.88)";
@@ -2086,6 +2239,7 @@
     ctx.fillRect(bx + 1, by, bw - 2, 4);
     ctx.fillStyle = isPlayer ? "#84cc16" : "#ef4444";
     ctx.fillRect(bx + 1, by, Math.round((bw - 2) * clamp(v.hp / v.maxHp, 0, 1)), 4);
+    ctx.restore();
   }
 
   function drawSoldierEntity(s) {
@@ -2151,6 +2305,11 @@
       const hasTag = rm.tag.length > 0;
       const pillW = hasTag ? 58 : 40;
       const pillH = 14;
+      const ls = labelScale();
+      ctx.save();
+      ctx.translate(sx, sy - 64);
+      ctx.scale(ls, ls);
+      ctx.translate(-sx, -(sy - 64));
       const px = Math.round(sx - pillW / 2);
       const py = Math.round(sy - 64);
 
@@ -2194,9 +2353,15 @@
         ctx.fillStyle = "#eab308";
         ctx.fillRect(px, py + pillH + 4, Math.round(pillW * xpRatio), 1);
       }
+      ctx.restore();
     } else {
       // Compact enemy HP bar + specialist role/pinned tag
       const bw = 26;
+      const lsE = labelScale();
+      ctx.save();
+      ctx.translate(sx, sy - 52);
+      ctx.scale(lsE, lsE);
+      ctx.translate(-sx, -(sy - 52));
       const bx = Math.round(sx - bw / 2);
       const by = Math.round(sy - 52);
       if (rm.tag) {
@@ -2217,6 +2382,7 @@
         ctx.textAlign = "center";
         ctx.fillText("PIN", sx, by - (rm.tag ? 12 : 3));
       }
+      ctx.restore();
     }
   }
 
@@ -2365,11 +2531,80 @@
   // =========================================================================
   // EVENT WIRING
   // =========================================================================
+  // Tap issues a map order on release. A two-finger pinch zooms and never issues an order.
+  const activePointers = new Map();
+  let pinchState = null;
+  let gesturePinched = false;
+  let tapStart = null;
+
+  function pointerDist() {
+    const pts = [...activePointers.values()];
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+
   canvas.addEventListener("pointerdown", (e) => {
     if (state.mode !== "play") return;
     e.preventDefault();
-    const w = screenToWorld(e.clientX, e.clientY);
-    issueMapCommand(w.x, w.y);
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size === 1) {
+      gesturePinched = false;
+      tapStart = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    }
+    if (activePointers.size >= 2) {
+      gesturePinched = true;
+      tapStart = null;
+      pinchState = { dist: pointerDist(), zoom: state.cam.zoomTarget };
+    }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size >= 2 && pinchState && pinchState.dist > 8) {
+      gesturePinched = true;
+      const d = pointerDist();
+      setZoomTarget(pinchState.zoom * (d / pinchState.dist));
+      // follow the pinch live so it feels immediate
+      state.cam.zoom = state.cam.zoomTarget;
+    }
+  });
+
+  function endPointer(e) {
+    if (!activePointers.has(e.pointerId)) return;
+    const singleTap = activePointers.size === 1 && !gesturePinched && tapStart && tapStart.id === e.pointerId;
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) pinchState = null;
+    if (singleTap && state.mode === "play" && e.type !== "pointercancel") {
+      const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y);
+      if (moved < 22) {
+        const w = screenToWorld(e.clientX, e.clientY);
+        issueMapCommand(w.x, w.y);
+      }
+    }
+    if (activePointers.size === 0) {
+      tapStart = null;
+      gesturePinched = false;
+    }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+
+  canvas.addEventListener("wheel", (e) => {
+    if (state.mode !== "play") return;
+    e.preventDefault();
+    const factor = Math.exp(-e.deltaY * 0.0016);
+    setZoomTarget(state.cam.zoomTarget * factor);
+  }, { passive: false });
+
+  document.getElementById("btn-zoom-out").addEventListener("click", (e) => {
+    e.preventDefault();
+    stepZoom(-1);
+  });
+  document.getElementById("btn-zoom-in").addEventListener("click", (e) => {
+    e.preventDefault();
+    stepZoom(1);
   });
 
   document.querySelectorAll(".squad-card").forEach(btn => {
@@ -2413,6 +2648,8 @@
     else if (k === "f") handleQuickOrder("form");
     else if (k === "r") handleQuickOrder("reinforce");
     else if (k === "t") handleQuickOrder("rocket");
+    else if (k === "-" || k === "_" ) stepZoom(-1);
+    else if (k === "+" || k === "=") stepZoom(1);
   });
 
   window.addEventListener("resize", resizeCanvas);

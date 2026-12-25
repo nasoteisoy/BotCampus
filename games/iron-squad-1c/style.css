@@ -469,3 +469,25 @@ html, body {
   .mem-role { font-size: 7px; }
   .mem-chev { display: none; }
 }
+
+
+/* 39A zoom controls */
+.zoom-btn {
+  min-width: 26px;
+  padding: 2px 7px;
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 900;
+  color: #fef08a;
+  border-color: #8a7828;
+  background: #2b3424;
+}
+.zoom-btn:active { background: #3d5235; }
+@media (max-width: 520px) {
+  .zoom-btn {
+    min-width: 24px;
+    padding: 2px 6px;
+    font-size: 13px;
+  }
+  .hud-left, .hud-right { gap: 4px; }
+}
