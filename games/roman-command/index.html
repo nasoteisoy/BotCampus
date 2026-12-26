@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Roman Command — 10,000-Soldier Battlefield</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%231f1b17' stroke='%23eab308' stroke-width='2'/%3E%3Cpath d='M8 18 L16 8 L24 18 L19 18 L21 24 L16 21 L11 24 L13 18 Z' fill='%23eab308'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="game.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="battleCanvas" aria-label="Roman Command Battlefield"></canvas>
+
+    <!-- Top Tactical HUD -->
+    <header id="topHud" class="hud-bar hidden">
+      <div class="hud-group hud-counts">
+        <div class="count-pill pill-blue" title="Roman soldiers alive">
+          <span class="dot dot-blue"></span>
+          <span class="pill-label">Rome</span>
+          <strong id="romanCount">10,080</strong>
+        </div>
+        <div class="count-pill pill-red" title="Enemy soldiers alive">
+          <span class="dot dot-red"></span>
+          <span class="pill-label">Enemy</span>
+          <strong id="enemyCount">10,000</strong>
+        </div>
+        <div class="count-pill pill-gold" title="Available dispatch messengers">
+          <span class="dot dot-gold"></span>
+          <span class="pill-label">Riders</span>
+          <strong id="riderCount">6/6</strong>
+        </div>
+      </div>
+
+      <div class="hud-group hud-controls">
+        <button id="btnPause" class="hud-btn" type="button" aria-label="Pause">
+          <span class="btn-ico">⏸</span><span class="btn-txt">Pause</span>
+        </button>
+        <button id="btnSpeed" class="hud-btn" type="button" aria-label="Speed">
+          <span class="btn-ico">▶</span><span class="btn-txt" id="speedLabel">1×</span>
+        </button>
+        <div class="zoom-cluster" role="group" aria-label="Zoom">
+          <button id="btnZoomOut" class="hud-btn zoom-btn" type="button" aria-label="Zoom Out">−</button>
+          <span id="zoomPct" class="zoom-pct">45%</span>
+          <button id="btnZoomIn" class="hud-btn zoom-btn" type="button" aria-label="Zoom In">+</button>
+        </div>
+        <button id="btnGeneral" class="hud-btn btn-accent-blue" type="button" aria-label="Find General">
+          <span class="btn-ico">🐎</span><span class="btn-txt">General</span>
+        </button>
+        <button id="btnSound" class="hud-btn" type="button" aria-label="Sound">
+          <span class="btn-ico" id="soundIco">🔊</span><span class="btn-txt">Sound</span>
+        </button>
+        <button id="btnGuide" class="hud-btn" type="button" aria-label="Info">
+          <span class="btn-ico">ℹ</span><span class="btn-txt">Info</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Subtle Dispatch Toast (non-cluttering bottom-top notice) -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Contextual Bottom Command Dock -->
+    <footer id="bottomDock" class="bottom-dock hidden">
+      <div id="unitStrip" class="unit-strip">
+        <div class="unit-meta">
+          <span id="unitBadge" class="unit-badge badge-blue">Cohort</span>
+          <strong id="unitName">Tap any Roman square to send a messenger</strong>
+          <span id="unitMen" class="unit-men"></span>
+        </div>
+        <div id="unitMeters" class="unit-meters hidden">
+          <div class="meter-wrap">
+            <span class="meter-lbl">Courage</span>
+            <div class="meter-track"><div id="courageFill" class="meter-fill"></div></div>
+            <span id="courageVal" class="meter-val">62</span>
+          </div>
+          <span id="unitStatePill" class="state-pill">Ready</span>
+        </div>
+      </div>
+
+      <div id="orderBar" class="order-bar">
+        <button class="ord-btn ord-blue" data-order="ADVANCE" type="button">
+          <span class="ord-ico">⬆</span><span class="ord-lbl">Advance</span>
+        </button>
+        <button class="ord-btn ord-green" data-order="ENGAGE" type="button">
+          <span class="ord-ico">⚔</span><span class="ord-lbl">Engage</span>
+        </button>
+        <button class="ord-btn ord-blue" data-order="HOLD" type="button">
+          <span class="ord-ico">🛡</span><span class="ord-lbl">Hold</span>
+        </button>
+        <button class="ord-btn ord-red" data-order="FALLBACK" type="button">
+          <span class="ord-ico">⬇</span><span class="ord-lbl">Fallback</span>
+        </button>
+        <button class="ord-btn ord-gold" data-order="RALLY" type="button">
+          <span class="ord-ico">📯</span><span class="ord-lbl">Rally</span>
+        </button>
+        <button class="ord-btn ord-blue hidden" id="btnRide" data-order="RIDE" type="button">
+          <span class="ord-ico">🐎</span><span class="ord-lbl">Ride</span>
+        </button>
+        <button class="ord-btn ord-neutral" id="btnUnitInfo" type="button">
+          <span class="ord-ico">ℹ</span><span class="ord-lbl">Info</span>
+        </button>
+      </div>
+    </footer>
+
+    <!-- Title / Battle Picker Overlay -->
+    <section id="titleOverlay" class="overlay">
+      <div class="title-card">
+        <div class="title-crest" aria-hidden="true">🦅</div>
+        <h1>Roman Command</h1>
+        <p class="title-sub">
+          Command <strong>10,080 Roman soldiers</strong> in slow, heavy squares.
+          Regular cohorts hesitate to die until <strong>Leaders</strong> and <strong>Brave units</strong> push in.
+          You ride far behind the line—every order travels by <strong>galloping messenger</strong>.
+        </p>
+
+        <div class="battle-picker" role="radiogroup" aria-label="Choose Battle">
+          <button class="battle-opt active" data-battle="trebia" type="button">
+            <strong>Valley of Trebia</strong>
+            <span>Classic wide valley · 10,080 vs 10,000</span>
+          </button>
+          <button class="battle-opt" data-battle="cannae" type="button">
+            <strong>Cannae Ridge</strong>
+            <span>Strong enemy flanks · hold the center</span>
+          </button>
+          <button class="battle-opt" data-battle="river" type="button">
+            <strong>River Crossing</strong>
+            <span>Shallow central river · fight for the fords</span>
+          </button>
+        </div>
+
+        <div class="legend-row">
+          <span class="leg-chip"><i class="dot dot-blue"></i>Blue: You &amp; Messengers</span>
+          <span class="leg-chip"><i class="dot dot-green"></i>Green: Encouraged</span>
+          <span class="leg-chip"><i class="dot dot-gold"></i>Gold: Leaders &amp; Braves</span>
+          <span class="leg-chip"><i class="dot dot-red"></i>Red: Enemy &amp; Hesitating</span>
+        </div>
+
+        <button id="btnStartBattle" class="start-btn" type="button">Start Battle</button>
+      </div>
+    </section>
+
+    <!-- Info Card Modal (Chumi Clarity Standard) -->
+    <section id="infoModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="infoTitle">
+      <div class="info-card">
+        <div class="info-head">
+          <h2 id="infoTitle">Legionary Cohort</h2>
+          <button id="btnCloseInfo" class="icon-close" type="button" aria-label="Close">✕</button>
+        </div>
+        <div id="infoArt" class="info-art"></div>
+        <p id="infoSentence" class="info-sentence"></p>
+        <div class="info-effects">
+          <div class="eff-box eff-good">
+            <span class="eff-tag">For You</span>
+            <p id="infoFor"></p>
+          </div>
+          <div class="eff-box eff-bad">
+            <span class="eff-tag">Watch Out</span>
+            <p id="infoAgainst"></p>
+          </div>
+        </div>
+        <div class="info-tabs" id="infoTabs"></div>
+        <div class="info-actions">
+          <button id="btnReadAloud" class="read-btn" type="button">
+            <span>🔊</span><span>Read Aloud</span>
+          </button>
+          <button id="btnDoneInfo" class="done-btn" type="button">Close</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Victory / Defeat Modal -->
+    <section id="endModal" class="overlay hidden" role="dialog" aria-modal="true">
+      <div class="title-card end-card">
+        <div id="endCrest" class="title-crest">🦅</div>
+        <h2 id="endTitle">Victory for Rome</h2>
+        <p id="endSummary" class="title-sub"></p>
+        <div id="endStats" class="end-stats"></div>
+        <button id="btnPlayAgain" class="start-btn" type="button">New Battle</button>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

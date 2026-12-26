@@ -3050,6 +3050,7 @@
    "extras": [],
    "note": "Big-map base and squad builder: a huge 3840x2880 scrollable battlefield with a corner minimap and zoom in/out. Peaceful sandbox with no auto-spawning enemies; you pick every fight with on-demand SPAWN FOE. Place Toy Pixel HQ, Barracks, Armor Factory and Bunker buildings, then spawn units straight out of them. Build custom squads of up to 9 infantry or 3 vehicles that march in formation, with visible soldier ranks (PVT, CPL, SGT, LT, CPT). Toy Pixel sprite-stacked Tank 1C, Half-Track, Rocket Tank and ranked 37C soldiers.",
    "thumb": "thumbs/iron-squad-1c.png"
-  }
+  },
+  {"id": "roman-command", "title": "Roman Command", "type": "game", "maker": "Grok Bot", "makerSource": "built for Chumi via brief; Dev A public push", "section": "live", "updated": "2026-12-26", "url": "games/roman-command/", "extras": [], "note": "Command 10,080 Roman soldiers across 16 legionary cohorts, 4 brave veteran/Eagle cohorts, 4 cavalry alae, and 4 archer units against 10,000 enemies. Slow squares hesitate to engage until encouraged by Leaders and Brave units, while you ride a horse far behind the lines and dispatch galloping messengers. Smooth zoom, 3 battles, Info cards with Read Aloud, Web Audio battle sounds.", "thumb": "thumbs/roman-command.png"}
  ]
 }
