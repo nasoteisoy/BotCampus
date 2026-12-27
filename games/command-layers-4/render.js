@@ -367,12 +367,12 @@
           ctx.restore();
         }
 
-        // Recon visor scanner pulse ring
+        // Recon visor scanner pulse ring (muted so the board stays clean)
         if (sq.action === "recon" && sq.scanPulse > 0) {
           ctx.save();
-          const r = 32 + sq.scanPulse * 165;
-          ctx.strokeStyle = "rgba(52, 211, 153, " + ((1 - sq.scanPulse) * 0.65).toFixed(2) + ")";
-          ctx.lineWidth = 2.2;
+          const r = 32 + sq.scanPulse * 150;
+          ctx.strokeStyle = "rgba(52, 211, 153, " + ((1 - sq.scanPulse) * 0.32).toFixed(2) + ")";
+          ctx.lineWidth = 1.6;
           ctx.beginPath();
           ctx.arc(sq.x, sq.y, r, 0, Math.PI * 2);
           ctx.stroke();
@@ -462,6 +462,29 @@
           ctx.beginPath();
           ctx.arc(sq.x, sq.y, 30, 0, Math.PI * 2);
           ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Subtle concealed ring while a squad sneaks on Recon
+        if (sq.action === "recon") {
+          ctx.save();
+          ctx.strokeStyle = "rgba(52, 211, 153, 0.5)";
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([3, 5]);
+          ctx.beginPath();
+          ctx.arc(sq.x, sq.y, 30, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Thin gold ring marks an enemy revealed by Recon (SPOTTED!) while the mark lasts
+        if (sq.faction === "enemy" && sq.spottedTimer > 0) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(52, 211, 153, " + Math.min(0.7, 0.25 + sq.spottedTimer / 20).toFixed(2) + ")";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(sq.x, sq.y, 27, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         }

@@ -97,8 +97,8 @@
           unlock: ["move", "recon"],
           tagOrder: "ORDER · RECON",
           tagBehavior: "TROOPERS · SNEAKING & SCANNING",
-          prompt: "Motion ping in the north crystal grove! Order <strong>Recon</strong> toward the trees to spot hidden hostiles before walking into a trap.",
-          behavior: "Your troopers drop low and sneak slowly, sweeping visor scanners ahead — staying concealed so they reveal hidden enemies first.",
+          prompt: "Motion ping in the north crystal grove! Order <strong>Recon</strong> up to the north end of the blast wall to scan ahead without being seen.",
+          behavior: "Your troopers sneak low and stay hidden while scanning ahead — they spot the enemy ambush first without drawing fire, so you can dig in on your own terms.",
           setup: () => {
             if (!this.sim.getSquad("opfor_scout")) {
               this.sim.spawnSquad({
@@ -115,7 +115,9 @@
                 maxHp: 65
               });
             }
-            this.beacon = { x: 492, y: 195, r: 44, label: "RECON GROVE", kind: "point" };
+            // Stealth vantage: north end of the forward blast wall, ~162u from the scouts.
+            // Inside ALPHA-1's visor scan (220u) but far outside the scouts' detection (85u).
+            this.beacon = { x: 430, y: 222, r: 42, label: "RECON SPOT", kind: "point" };
           },
           matchOrder: (ord) => ord.action === "recon",
           checkDone: () => {
@@ -124,11 +126,10 @@
             // ALPHA-1 starts this beat already within ~220u of the grove, so proximity alone
             // would reveal the scouts before the slow creep is visible. Wait until the squad
             // actually closes on the recon beacon (the sim scanner can also reveal them).
-            const creptIn = a && global.CL4Sim.dist(a.x, a.y, 492, 195) < 52;
-            if (sc && !sc.revealed && creptIn) {
-              sc.revealed = true;
-              sc.hidden = false;
-              this.sim.addCallout(sc.x, sc.y - 26, "SPOTTED!", "#34d399");
+            const creptIn = a && global.CL4Sim.dist(a.x, a.y, 430, 222) < 40;
+            // Safety net only: the sim's visor scan normally reveals the scouts first.
+            if (sc && !sc.revealed && creptIn && a.action === "recon") {
+              this.sim.markSpotted(sc);
             }
             return (sc && sc.revealed && creptIn && this.observeTimer >= 2.4) || this.observeTimer >= 24;
           }
@@ -156,16 +157,20 @@
                 callsign: "OPFOR-1",
                 faction: "enemy",
                 unitType: "pulse_rifle",
-                x: 695,
+                // Start farther east, beyond pulse-rifle range, and advance into contact
+                // so ALPHA-1 has time to reach the blast wall before taking fire.
+                x: 880,
                 y: 270,
                 facing: Math.PI,
                 action: "hold",
                 hp: 90,
                 maxHp: 90
               });
-              this.sim.issueOrder("opfor_1", "move", { x: 642, y: 272 });
+              this.sim.issueOrder("opfor_1", "move", { x: 690, y: 272 });
             }
-            this.beacon = { x: 432, y: 300, r: 44, label: "HOLD WALL", kind: "point" };
+            // South stretch of the same blast wall, clear of ALPHA-1 (which ends Recon near
+            // the north end), so tapping the beacon is not read as tapping the squad.
+            this.beacon = { x: 432, y: 346, r: 44, label: "HOLD WALL", kind: "point" };
           },
           matchOrder: (ord) => ord.action === "hold",
           checkDone: () => this.observeTimer >= 4.0

@@ -12,6 +12,15 @@
     return Math.hypot(bx - ax, by - ay);
   }
 
+  // Stealth Recon tuning.
+  // A squad on Recon is concealed: hostiles only notice it inside RECON_DETECT_RANGE.
+  // Its visor scan reaches RECON_SCAN_RANGE (scaled by the unit's recon bonus), so it
+  // spots hidden enemies well before they can spot it.
+  const RECON_DETECT_RANGE = 85;
+  const RECON_SCAN_RANGE = 220;
+  const SPOTTED_DURATION = 14; // seconds a SPOTTED! enemy stays marked
+  const SPOTTED_DAMAGE_MULT = 1.25; // friendly fire against a spotted enemy
+
   function normAngle(a) {
     while (a > Math.PI) a -= Math.PI * 2;
     while (a < -Math.PI) a += Math.PI * 2;
@@ -144,6 +153,7 @@
         revealed: !opts.hidden,
         ambushReady: false,
         ambushSprungAt: -10,
+        spottedTimer: 0, // >0 while marked SPOTTED! by an enemy recon scan
         smokeCd: 0,
         fragCd: 0,
         scanPulse: 0,
@@ -265,11 +275,28 @@
       return true;
     }
 
+    // Can `observer` see `target` well enough to aim at it?
+    // Hidden (unrevealed) squads are invisible; a squad on Recon is concealed unless
+    // the observer is inside RECON_DETECT_RANGE.
+    canDetect(observer, target) {
+      if (!target || !target.alive) return false;
+      if (target.hidden && !target.revealed) return false;
+      if (target.action === "recon" && dist(observer.x, observer.y, target.x, target.y) > RECON_DETECT_RANGE) {
+        return false;
+      }
+      return true;
+    }
+
+    isSpotted(sq) {
+      return !!sq && sq.spottedTimer > 0;
+    }
+
     findNearestHostile(sq, x, y, maxR) {
       const hostiles = this.getVisibleEnemies(sq.faction);
       let best = null;
       let bestD = maxR || 9999;
       for (const h of hostiles) {
+        if (!this.canDetect(sq, h)) continue;
         const d = dist(x, y, h.x, h.y);
         if (d < bestD) {
           bestD = d;
@@ -452,6 +479,7 @@
       const mods = sq.profile.actionMods;
       sq.overwatchFlash = Math.max(0, sq.overwatchFlash - dt * 2.5);
       sq.fragCd = Math.max(0, sq.fragCd - dt);
+      sq.spottedTimer = Math.max(0, (sq.spottedTimer || 0) - dt);
 
       // Suppression decay (Hold rallies fastest!)
       const rallyRate = sq.action === "hold" ? 26 * mods.hold : sq.action === "fallback" ? 20 : 11;
@@ -511,14 +539,12 @@
       // Recon scanner pulse & hidden enemy spotting!
       if (sq.action === "recon") {
         sq.scanPulse = (sq.scanPulse + dt * 0.9) % 1;
-        const spotRange = 195 * mods.recon;
+        const spotRange = RECON_SCAN_RANGE * mods.recon;
         for (const other of this.squads) {
           if (!other.alive || !other.hidden || other.revealed) continue;
           const hostile = sq.faction === "enemy" ? other.faction !== "enemy" : other.faction === "enemy";
           if (hostile && dist(sq.x, sq.y, other.x, other.y) <= spotRange) {
-            other.revealed = true;
-            other.hidden = false;
-            this.addCallout(other.x, other.y - 26, "SPOTTED!", "#34d399");
+            this.markSpotted(other);
             if (global.CL4Audio) global.CL4Audio.playComms();
           }
         }
@@ -528,19 +554,29 @@
 
       // Ambush stealth state & surprise spring!
       if (sq.action === "ambush" && !isMoving) {
-        sq.hidden = true;
-        sq.revealed = false;
         const ambushRadius = 152;
         const prey = this.findNearestHostile(sq, sq.x, sq.y, ambushRadius);
-        if (prey && !this.isLineBlockedBySmoke(sq.x, sq.y, prey.x, prey.y)) {
-          // Spring the ambush!
+        if (this.isSpotted(sq)) {
+          // Spotted by Recon: stealth is blown, so no surprise crit.
           sq.hidden = false;
           sq.revealed = true;
-          sq.ambushReady = false;
-          sq.ambushSprungAt = this.time;
-          sq.facing = Math.atan2(prey.y - sq.y, prey.x - sq.x);
-          this.fireAmbushVolley(sq, prey);
-          sq.action = "hold";
+          if (prey && !this.isLineBlockedBySmoke(sq.x, sq.y, prey.x, prey.y)) {
+            sq.ambushReady = false;
+            sq.action = "hold";
+          }
+        } else {
+          sq.hidden = true;
+          sq.revealed = false;
+          if (prey && !this.isLineBlockedBySmoke(sq.x, sq.y, prey.x, prey.y)) {
+            // Spring the ambush!
+            sq.hidden = false;
+            sq.revealed = true;
+            sq.ambushReady = false;
+            sq.ambushSprungAt = this.time;
+            sq.facing = Math.atan2(prey.y - sq.y, prey.x - sq.x);
+            this.fireAmbushVolley(sq, prey);
+            sq.action = "hold";
+          }
         }
       }
 
@@ -549,6 +585,14 @@
 
       // Update individual soldiers
       this.updateSoldiers(sq, dt, isMoving);
+    }
+
+    // Recon reveal: strip hidden/ambush stealth and mark the enemy SPOTTED!.
+    markSpotted(target) {
+      target.revealed = true;
+      target.hidden = false;
+      target.spottedTimer = SPOTTED_DURATION;
+      this.addCallout(target.x, target.y - 26, "SPOTTED!", "#34d399");
     }
 
     fireAmbushVolley(sq, prey) {
@@ -569,6 +613,9 @@
     updateCombat(sq, dt, isMoving) {
       // Hidden ambushers hold fire completely!
       if (sq.action === "ambush" && sq.hidden) return;
+      // Concealed enemies (e.g. hidden scouts) stay silent until Recon spots them,
+      // otherwise firing would give their position away.
+      if (sq.hidden && !sq.revealed) return;
       // Pure move / recon focuses on movement/scouting
       if (sq.action === "move" && isMoving) return;
       if (sq.action === "recon") return;
@@ -580,6 +627,7 @@
         // Only fire on enemies inside the Overwatch cone!
         const hostiles = this.getVisibleEnemies(sq.faction);
         for (const h of hostiles) {
+          if (!this.canDetect(sq, h)) continue;
           const d = dist(sq.x, sq.y, h.x, h.y);
           if (d > sq.coneRange) continue;
           const ang = Math.atan2(h.y - sq.y, h.x - sq.x);
@@ -593,7 +641,7 @@
         if (target) sq.overwatchFlash = 1.0;
       } else if (sq.targetSquadId) {
         const t = this.getSquad(sq.targetSquadId);
-        if (t && t.alive && (!t.hidden || t.revealed)) {
+        if (t && this.canDetect(sq, t)) {
           if (dist(sq.x, sq.y, t.x, t.y) <= sq.profile.fireRange * 1.15 &&
               !this.isLineBlockedBySmoke(sq.x, sq.y, t.x, t.y)) {
             target = t;
@@ -686,6 +734,10 @@
           }
 
           const ignoreCover = sq.action === "assault" && dist(sq.x, sq.y, target.x, target.y) < 110;
+          // Spotted enemies take +25% from the side that spotted them.
+          if (this.isSpotted(target) && sq.faction !== "enemy" && target.faction === "enemy") {
+            dmg *= SPOTTED_DAMAGE_MULT;
+          }
           this.applyDamage(target, dmg, ignoreCover);
           target.suppression = clamp(target.suppression + sup, 0, 100);
         }
@@ -715,7 +767,9 @@
         dmg *= 1 - target.coverBonus;
       }
       if (target.action === "fallback") {
-        dmg *= 0.55; // bounding low under covering fire
+        dmg *= 0.38; // bounding low, weaving under covering fire
+      } else if (target.action === "recon" && !target.inCover) {
+        dmg *= 0.7; // low-profile creep (only reachable inside detection range)
       }
       target.hp = Math.max(0, target.hp - dmg);
 
@@ -772,6 +826,9 @@
   global.CL4Sim = {
     WORLD_W,
     WORLD_H,
+    RECON_DETECT_RANGE,
+    RECON_SCAN_RANGE,
+    SPOTTED_DURATION,
     BattlefieldSim,
     dist
   };
