@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Blind Wire — 3-Player Asymmetric Bomb Defusal</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ef4444'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='38'%3E%E2%9A%A1%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">⚡</span>
+        <div>
+          <h1 class="brand-title">BLIND WIRE</h1>
+          <span class="brand-sub" id="headerSub">3-Player Asymmetric Defusal</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="btnSoundToggle" title="Toggle Sound" aria-label="Toggle Sound">
+          <span class="btn-ico" id="soundIcon">🔊</span>
+          <span class="btn-lbl">Sound</span>
+        </button>
+        <button class="icon-btn" id="btnLobby" title="Menu" aria-label="Menu">
+          <span class="btn-ico">🏠</span>
+          <span class="btn-lbl">Menu</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- LOBBY SCREEN -->
+    <main id="screenLobby" class="screen screen-lobby">
+      <section class="hero-card">
+        <div class="hero-badge">3 ROLES · 1 BOMB · ZERO FULL PICTURE</div>
+        <h2 class="hero-title">Defuse Together — Without Seeing or Hearing Everything</h2>
+        <p class="hero-desc">
+          Every level adds new modules. Tap any role below to inspect what it can see, hear, and do.
+        </p>
+
+        <div class="role-cards-preview">
+          <button class="role-chip role-defuser" data-info="role-defuser">
+            <span class="chip-ico">🖐️</span>
+            <span class="chip-name">Defuser</span>
+            <span class="chip-tag">B&amp;W · Hands</span>
+          </button>
+          <button class="role-chip role-spotter" data-info="role-spotter">
+            <span class="chip-ico">👁️</span>
+            <span class="chip-name">Spotter</span>
+            <span class="chip-tag">Color · Audio</span>
+          </button>
+          <button class="role-chip role-expert" data-info="role-expert">
+            <span class="chip-ico">📘</span>
+            <span class="chip-name">Expert</span>
+            <span class="chip-tag">Silent · Rules</span>
+          </button>
+        </div>
+      </section>
+
+      <div class="lobby-grid">
+        <!-- Single Play / Local Role-Switch -->
+        <section class="panel-card">
+          <div class="panel-head">
+            <h3>🎮 Single Play</h3>
+            <span class="pill pill-blue">Switch Roles Live</span>
+          </div>
+          <p class="panel-copy">
+            Play solo or pass-and-play locally by switching between Defuser, Spotter, and Expert anytime. Progress auto-saves.
+          </p>
+          <div class="level-picker-row">
+            <label for="singleLevelSelect" class="field-label">Start Level</label>
+            <select id="singleLevelSelect" class="select-input">
+              <option value="1">Level 1 — Wires (4)</option>
+              <option value="2">Level 2 — Wires + Big Button</option>
+              <option value="3">Level 3 — + Audio Tone Keypad</option>
+              <option value="4">Level 4 — + Toggle Switches</option>
+              <option value="5">Level 5 — All 5 Modules (+ Dial)</option>
+              <option value="6">Level 6 — Expert Speed</option>
+            </select>
+          </div>
+          <div class="btn-row">
+            <button id="btnStartSingle" class="btn btn-primary">
+              <span>▶</span><span>Start Mission</span>
+            </button>
+            <button id="btnResumeSingle" class="btn btn-gold hidden">
+              <span>↺</span><span id="resumeLabel">Resume Lv 1</span>
+            </button>
+          </div>
+          <div class="saved-meta" id="savedProgressMeta">Highest Cleared: None yet</div>
+        </section>
+
+        <!-- Public Online Multiplayer -->
+        <section class="panel-card">
+          <div class="panel-head">
+            <h3>🌐 Public Online Game</h3>
+            <span class="pill pill-gold" id="onlineStatusPill">Checking…</span>
+          </div>
+          <p class="panel-copy">
+            No room numbers — tap any open game below to join an empty seat, or host a new public game (password optional).
+          </p>
+
+          <div id="onlineBanner" class="notice-banner hidden"></div>
+
+          <div class="host-form">
+            <div class="host-row">
+              <input id="hostGameName" class="text-input" type="text" maxlength="24" placeholder="Game name (e.g. Vault Bravo)" />
+              <input id="hostGamePass" class="text-input text-input-sm" type="password" maxlength="16" placeholder="Password (opt)" />
+            </div>
+            <div class="host-row">
+              <select id="hostRoleSelect" class="select-input">
+                <option value="defuser">Play as Defuser (B&amp;W)</option>
+                <option value="spotter">Play as Spotter (Color)</option>
+                <option value="expert">Play as Expert (Rules)</option>
+              </select>
+              <button id="btnHostOnline" class="btn btn-blue">
+                <span>＋</span><span>Host Game</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="open-games-head">
+            <span class="field-label">Open Games</span>
+            <button id="btnRefreshGames" class="btn-mini">↻ Refresh</button>
+          </div>
+          <div id="openGamesList" class="open-games-list">
+            <div class="empty-list">Loading open games…</div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- GAME SCREEN -->
+    <main id="screenGame" class="screen screen-game hidden">
+      <!-- Mission Status Strip -->
+      <section class="hud-strip">
+        <div class="hud-item">
+          <span class="hud-lbl">Level</span>
+          <span class="hud-val hud-gold" id="hudLevel">LV 1</span>
+        </div>
+        <div class="hud-item hud-timer-box">
+          <span class="hud-lbl">Timer</span>
+          <span class="hud-val hud-timer" id="hudTimer">02:30</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-lbl">Strikes</span>
+          <div class="strike-leds" id="hudStrikes" aria-label="Strikes">
+            <span class="strike-led"></span>
+            <span class="strike-led"></span>
+            <span class="strike-led"></span>
+          </div>
+        </div>
+        <div class="hud-item">
+          <span class="hud-lbl">Solved</span>
+          <span class="hud-val hud-green" id="hudSolved">0 / 1</span>
+        </div>
+      </section>
+
+      <!-- Role Switcher (Single Play) or Role Badge (Online) -->
+      <section class="role-bar" id="roleBar">
+        <div class="role-tabs" id="roleTabs">
+          <button class="role-tab active" data-role="defuser">
+            <span>🖐️</span><span>Defuser</span><small>B&amp;W</small>
+          </button>
+          <button class="role-tab" data-role="spotter">
+            <span>👁️</span><span>Spotter</span><small>Color</small>
+          </button>
+          <button class="role-tab" data-role="expert">
+            <span>📘</span><span>Expert</span><small>Rules</small>
+          </button>
+        </div>
+        <button class="info-pill" id="btnRoleInfo" data-info="role-defuser">
+          <span>ℹ️</span><span>Role Info</span>
+        </button>
+      </section>
+
+      <!-- Active Role Constraint Banner -->
+      <div class="role-banner" id="roleBanner"></div>
+
+      <!-- SPOTTER: Live Expert Signal Strip (visible only in Spotter role) -->
+      <section id="spotterSignalStrip" class="signal-strip hidden">
+        <div class="signal-strip-head">
+          <span class="signal-dot"></span>
+          <strong>EXPERT SILENT SIGNALS</strong>
+          <span class="signal-hint" id="spotterFocusTag">No module pointed</span>
+        </div>
+        <div id="spotterSignalsFeed" class="signal-feed">
+          <span class="signal-empty">Waiting for Expert signal…</span>
+        </div>
+      </section>
+
+      <!-- BOMB VIEW (Defuser = strict B&W interactive; Spotter = full color read-only) -->
+      <section id="bombStage" class="bomb-stage">
+        <div id="bombChassis" class="bomb-chassis">
+          <!-- Steel Plate Header: Serial + Batteries + Audio Beacon -->
+          <div class="chassis-plate">
+            <div class="plate-group">
+              <button class="plate-badge" data-info="meta-serial" title="Serial Number">
+                <span class="plate-lbl">SERIAL #</span>
+                <span class="plate-val" id="bombSerial">K4-7B9</span>
+              </button>
+              <button class="plate-badge" data-info="meta-batteries" title="Batteries">
+                <span class="plate-lbl">BATTERIES</span>
+                <span class="plate-val" id="bombBatteries">🔋🔋 (2)</span>
+              </button>
+            </div>
+            <div class="plate-group">
+              <div class="chassis-timer" id="chassisTimer">02:30</div>
+              <div class="chassis-strikes" id="chassisStrikes">
+                <span class="c-led"></span>
+                <span class="c-led"></span>
+                <span class="c-led"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Modules Grid -->
+          <div id="modulesGrid" class="modules-grid"></div>
+        </div>
+      </section>
+
+      <!-- EXPERT VIEW: Rulebook + Non-Verbal Signal Pad -->
+      <section id="expertStage" class="expert-stage hidden">
+        <div class="expert-layout">
+          <!-- Interactive Rulebook -->
+          <div class="rulebook-panel">
+            <div class="rulebook-head">
+              <div>
+                <h3 class="rulebook-title">📘 Defusal Rulebook</h3>
+                <span class="rulebook-sub">Silent Role · Tap any rule to highlight it</span>
+              </div>
+              <button class="btn-mini" data-info="role-expert">ℹ️ Rules</button>
+            </div>
+            <div class="manual-tabs" id="manualTabs">
+              <button class="manual-tab active" data-tab="wires">⚡ Wires</button>
+              <button class="manual-tab" data-tab="button">🔴 Button</button>
+              <button class="manual-tab" data-tab="tones">🔊 Tones</button>
+              <button class="manual-tab" data-tab="switches">🎚️ Switches</button>
+              <button class="manual-tab" data-tab="dial">🧭 Dial</button>
+            </div>
+            <div id="manualContent" class="manual-content"></div>
+          </div>
+
+          <!-- Non-Verbal Signal Pad -->
+          <div class="signal-pad-panel">
+            <div class="signal-pad-head">
+              <h4>✋ Non-Verbal Signal Pad</h4>
+              <span class="pill pill-gold">Flashes on Spotter's Screen</span>
+            </div>
+
+            <div class="pad-section-lbl">Point to Module</div>
+            <div class="pad-grid pad-modules" id="padModules">
+              <button class="pad-btn pad-mod" data-point="wires">⚡ Wires</button>
+              <button class="pad-btn pad-mod" data-point="button">🔴 Button</button>
+              <button class="pad-btn pad-mod" data-point="tones">🔊 Tones</button>
+              <button class="pad-btn pad-mod" data-point="switches">🎚️ Switches</button>
+              <button class="pad-btn pad-mod" data-point="dial">🧭 Dial</button>
+            </div>
+
+            <div class="pad-section-lbl">Action Signals</div>
+            <div class="pad-grid pad-actions" id="padActions">
+              <button class="pad-btn pad-green" data-sig="YES">✓ YES</button>
+              <button class="pad-btn pad-red" data-sig="NO">✕ NO</button>
+              <button class="pad-btn pad-gold" data-sig="WAIT">✋ WAIT</button>
+              <button class="pad-btn pad-blue" data-sig="TAP">👆 TAP</button>
+              <button class="pad-btn pad-blue" data-sig="HOLD">✊ HOLD</button>
+              <button class="pad-btn pad-gold" data-sig="RELEASE">🖐️ RELEASE</button>
+              <button class="pad-btn pad-red" data-sig="CUT">✂️ CUT</button>
+              <button class="pad-btn pad-green" data-sig="ARM / LOCK">🔒 ARM</button>
+            </div>
+
+            <div class="pad-section-lbl">Numbers &amp; Keys</div>
+            <div class="pad-grid pad-nums" id="padNums">
+              <button class="pad-btn" data-sig="#1">#1</button>
+              <button class="pad-btn" data-sig="#2">#2</button>
+              <button class="pad-btn" data-sig="#3">#3</button>
+              <button class="pad-btn" data-sig="#4">#4</button>
+              <button class="pad-btn" data-sig="#5">#5</button>
+              <button class="pad-btn" data-sig="#6">#6</button>
+              <button class="pad-btn" data-sig="A">A</button>
+              <button class="pad-btn" data-sig="B">B</button>
+              <button class="pad-btn" data-sig="C">C</button>
+              <button class="pad-btn" data-sig="D">D</button>
+              <button class="pad-btn" data-sig="UP">⬆ UP</button>
+              <button class="pad-btn" data-sig="DOWN">⬇ DOWN</button>
+            </div>
+
+            <div class="pad-last" id="padLastSent">Last signal: None yet</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- CLARITY DETAIL CARD MODAL -->
+    <div id="infoModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-top">
+          <div class="modal-icon" id="infoIcon">⚡</div>
+          <div class="modal-head-text">
+            <h3 id="infoTitle">Module</h3>
+            <span class="pill pill-blue" id="infoTag">Info</span>
+          </div>
+          <button class="modal-close" id="btnCloseInfo" aria-label="Close">✕</button>
+        </div>
+        <p class="modal-sentence" id="infoSentence"></p>
+        <div class="modal-effect" id="infoEffect"></div>
+        <div class="modal-footer">
+          <button class="btn btn-blue" id="btnReadAloud">
+            <span>🔊</span><span>Read Aloud</span>
+          </button>
+          <button class="btn btn-ghost" id="btnOkInfo">Got It</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- LEVEL CLEAR / BOOM RESULT OVERLAY -->
+    <div id="resultModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card result-card">
+        <div class="result-ico" id="resultIcon">✅</div>
+        <h2 class="result-title" id="resultTitle">BOMB DEFUSED!</h2>
+        <p class="result-desc" id="resultDesc"></p>
+        <div class="result-stats" id="resultStats"></div>
+        <div class="btn-row result-btns">
+          <button class="btn btn-primary" id="btnNextLevel">▶ Next Level</button>
+          <button class="btn btn-ghost" id="btnRetryLevel">↻ Retry Level</button>
+          <button class="btn btn-ghost" id="btnResultMenu">🏠 Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PASSWORD PROMPT MODAL (for password-protected public games) -->
+    <div id="passModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h3 style="margin:0 0 8px">🔒 Enter Game Password</h3>
+        <p class="panel-copy" id="passModalDesc">This public game requires a password.</p>
+        <input id="joinPassInput" class="text-input" type="password" placeholder="Password" />
+        <div class="btn-row" style="margin-top:12px">
+          <button class="btn btn-primary" id="btnConfirmPass">Join</button>
+          <button class="btn btn-ghost" id="btnCancelPass">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast feedback -->
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="rules.js"></script>
+  <script src="sync.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
