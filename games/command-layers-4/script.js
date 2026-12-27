@@ -62,7 +62,9 @@
           matchOrder: (ord) => ord.action === "move" && global.CL4Sim.dist(ord.x, ord.y, 325, 300) < 150,
           checkDone: (dt) => {
             const a = this.sim.getSquad("alpha1");
-            return this.observeTimer >= 3.2 || (a && global.CL4Sim.dist(a.x, a.y, 325, 300) < 34 && this.observeTimer >= 1.5);
+            const arrived = a && global.CL4Sim.dist(a.x, a.y, 325, 300) < 34;
+            // Wait until the slower patrol actually reaches the staging zone.
+            return (arrived && this.observeTimer >= 1.6) || this.observeTimer >= 16;
           }
         },
 
@@ -82,7 +84,8 @@
           matchOrder: (ord) => ord.action === "move" && global.CL4Sim.dist(ord.x, ord.y, 432, 300) < 140,
           checkDone: () => {
             const a = this.sim.getSquad("alpha1");
-            return this.observeTimer >= 3.0 || (a && a.inCover && global.CL4Sim.dist(a.x, a.y, 432, 300) < 36 && this.observeTimer >= 1.4);
+            const arrived = a && a.inCover && global.CL4Sim.dist(a.x, a.y, 432, 300) < 36;
+            return (arrived && this.observeTimer >= 1.5) || this.observeTimer >= 16;
           }
         },
 
@@ -118,12 +121,16 @@
           checkDone: () => {
             const sc = this.sim.getSquad("opfor_scout");
             const a = this.sim.getSquad("alpha1");
-            if (sc && !sc.revealed && a && global.CL4Sim.dist(a.x, a.y, sc.x, sc.y) < 220) {
+            // ALPHA-1 starts this beat already within ~220u of the grove, so proximity alone
+            // would reveal the scouts before the slow creep is visible. Wait until the squad
+            // actually closes on the recon beacon (the sim scanner can also reveal them).
+            const creptIn = a && global.CL4Sim.dist(a.x, a.y, 492, 195) < 52;
+            if (sc && !sc.revealed && creptIn) {
               sc.revealed = true;
               sc.hidden = false;
               this.sim.addCallout(sc.x, sc.y - 26, "SPOTTED!", "#34d399");
             }
-            return (sc && sc.revealed && this.observeTimer >= 2.2) || this.observeTimer >= 5.2;
+            return (sc && sc.revealed && creptIn && this.observeTimer >= 2.4) || this.observeTimer >= 24;
           }
         },
 
@@ -229,7 +236,8 @@
           matchOrder: (ord) => ord.action === "fallback",
           checkDone: () => {
             const a = this.sim.getSquad("alpha1");
-            return this.observeTimer >= 3.6 || (a && global.CL4Sim.dist(a.x, a.y, 196, 310) < 42 && this.observeTimer >= 1.8);
+            const arrived = a && global.CL4Sim.dist(a.x, a.y, 196, 310) < 42;
+            return (arrived && this.observeTimer >= 1.8) || this.observeTimer >= 20;
           }
         },
 
@@ -266,8 +274,9 @@
             if (a && br && br.alive && this.observeTimer > 1.0) {
               this.sim.issueOrder("opfor_breach", "move", { x: a.x + 28, y: a.y });
             }
-            const sprung = a && (this.sim.time - a.ambushSprungAt) < 4.0 && a.ambushSprungAt > 0;
-            return (sprung && this.observeTimer >= 3.0) || this.observeTimer >= 7.5;
+            const sprung = a && (this.sim.time - a.ambushSprungAt) < 6.0 && a.ambushSprungAt > 0;
+            // Breachers now walk at the slower ground pace; wait for the trap, with a long safety.
+            return (sprung && this.observeTimer >= 3.0) || this.observeTimer >= 28;
           }
         },
 
@@ -334,7 +343,7 @@
           matchOrder: (ord) => ord.action === "overwatch",
           checkDone: () => {
             const fl = this.sim.getSquad("opfor_flank");
-            return (fl && (!fl.alive || fl.hp < 42) && this.observeTimer >= 2.8) || this.observeTimer >= 5.2;
+            return (fl && (!fl.alive || fl.hp < 42) && this.observeTimer >= 2.8) || this.observeTimer >= 22;
           }
         },
 
@@ -388,7 +397,7 @@
             if (b2 && mg && mg.alive && this.observeTimer > 0.6) {
               this.sim.issueOrder("bravo2", "assault", { x: mg.x, y: mg.y, enemyId: mg.id });
             }
-            return (mg && (!mg.alive || mg.suppression >= 55) && this.observeTimer >= 3.6) || this.observeTimer >= 5.5;
+            return (mg && (!mg.alive || mg.suppression >= 55) && this.observeTimer >= 3.6) || this.observeTimer >= 16;
           }
         },
 
@@ -453,7 +462,10 @@
           matchOrder: (ord) => ord.action === "assault",
           checkDone: () => {
             const bk = this.sim.getSquad("opfor_bunker");
-            return (bk && !bk.alive && this.observeTimer >= 1.8) || this.observeTimer >= 7.5;
+            const a = this.sim.getSquad("alpha1");
+            const closed = a && bk && global.CL4Sim.dist(a.x, a.y, bk.x, bk.y) < 120;
+            // Let the slower assault sprint reach the bunker before a safety advance.
+            return (bk && !bk.alive && this.observeTimer >= 1.8) || (closed && this.observeTimer >= 16) || this.observeTimer >= 26;
           }
         }
       ];

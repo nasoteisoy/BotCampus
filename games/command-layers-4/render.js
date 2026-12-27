@@ -32,16 +32,26 @@
       const rotated = h > w * 1.15;
       const effW = rotated ? WORLD_H : WORLD_W;
       const effH = rotated ? WORLD_W : WORLD_H;
-      const scale = Math.min(w / effW, h / effH);
+      let scale = Math.min(w / effW, h / effH);
+      let offsetY = null;
+      // Short portrait phones (e.g. 360x640): keep ALPHA-1 above the bottom-right Captain panel.
+      // Player starts at low world-x, which sits at the bottom of the rotated map.
+      if (rotated && h < 600) {
+        const reserve = 100;
+        const usableH = Math.max(220, h - reserve);
+        scale = Math.min(w / effW, usableH / effH);
+        offsetY = 0;
+      }
       const drawW = effW * scale;
       const drawH = effH * scale;
+      if (offsetY == null) offsetY = (h - drawH) * 0.5;
 
       this.view = {
         width: w,
         height: h,
         scale,
         offsetX: (w - drawW) * 0.5,
-        offsetY: (h - drawH) * 0.5,
+        offsetY,
         rotated,
         drawW,
         drawH

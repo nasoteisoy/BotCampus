@@ -457,12 +457,15 @@
       const rallyRate = sq.action === "hold" ? 26 * mods.hold : sq.action === "fallback" ? 20 : 11;
       sq.suppression = Math.max(0, sq.suppression - rallyRate * dt);
 
-      // Movement logic
-      let speed = sq.profile.moveSpeed;
-      if (sq.action === "recon") speed *= 0.56 * mods.recon;
-      else if (sq.action === "fallback") speed *= 1.18 * mods.fallback;
-      else if (sq.action === "assault") speed *= 1.24 * Math.min(1.25, mods.assault);
-      else if (sq.action === "ambush") speed *= 0.72;
+      // Movement logic — r2 ground pace: ~38% of r1 so infantry walk/jog is readable.
+      // Recon creeps at ~48% of Move; Fall Back bounds a bit slower than Move;
+      // Assault sprints at ~1.25x Move. Same pace for player, allies, and enemies.
+      const GROUND_PACE = 0.38;
+      let speed = sq.profile.moveSpeed * GROUND_PACE;
+      if (sq.action === "recon") speed *= 0.48 * mods.recon;
+      else if (sq.action === "fallback") speed *= 0.88 * mods.fallback;
+      else if (sq.action === "assault") speed *= 1.25 * Math.min(1.15, mods.assault);
+      else if (sq.action === "ambush") speed *= 0.62;
       else speed *= mods.move;
 
       // Suppression slows normal move, NOT fallback!
