@@ -373,10 +373,10 @@
     ctx.restore();
   }
 
-  function drawOrdersAndSectors(ctx, state, selectedSquadId, time) {
+  function drawOrdersAndSectors(ctx, state, selectedSquadId, time, selectedIds) {
     state.squads.forEach((sq) => {
       if (sq.team !== "blue" || aliveCount(sq) === 0 || !sq.order) return;
-      const isSel = sq.id === selectedSquadId;
+      const isSel = selectedIds ? selectedIds.indexOf(sq.id) !== -1 : sq.id === selectedSquadId;
       const ord = sq.order;
       const alpha = isSel ? 1 : 0.62;
 
@@ -526,25 +526,57 @@
     ctx.restore();
   }
 
-  function drawSquads(ctx, state, selectedSquadId, time) {
+  function drawSquads(ctx, state, selectedSquadId, time, view) {
+    const selectedIds = (view && view.selectedIds) || (selectedSquadId ? [selectedSquadId] : []);
+    const noneSelected = selectedIds.length === 0;
     state.squads.forEach((sq) => {
       const alive = aliveCount(sq);
       if (alive === 0) return;
 
       const isBlue = sq.team === "blue";
-      const isSel = isBlue && sq.id === selectedSquadId;
+      const isSel = isBlue && selectedIds.indexOf(sq.id) !== -1;
 
       ctx.save();
 
       // Subtle tactical base ring
       const baseR = 26;
       if (isSel) {
+        // RTS selection: bright blue pulsing ring + tactical corner brackets
         const pulse = 2 + Math.sin(time * 5) * 1.5;
-        ctx.strokeStyle = "rgba(96, 165, 250, 0.95)";
-        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = "rgba(147, 197, 253, 0.35)";
+        ctx.lineWidth = 7;
         ctx.beginPath();
-        ctx.arc(sq.x, sq.y, baseR + 4 + pulse * 0.4, 0, Math.PI * 2);
+        ctx.arc(sq.x, sq.y, baseR + 5 + pulse * 0.4, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.strokeStyle = "#60a5fa";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(sq.x, sq.y, baseR + 5 + pulse * 0.4, 0, Math.PI * 2);
+        ctx.stroke();
+        upright(ctx, sq.x, sq.y, () => {
+          const h = baseR + 13;
+          const L = 10;
+          ctx.strokeStyle = "#dbeafe";
+          ctx.lineWidth = 2.6;
+          ctx.lineCap = "round";
+          [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy]) => {
+            ctx.beginPath();
+            ctx.moveTo(sx * h, sy * h - sy * L);
+            ctx.lineTo(sx * h, sy * h);
+            ctx.lineTo(sx * h - sx * L, sy * h);
+            ctx.stroke();
+          });
+        });
+      } else if (isBlue && noneSelected && !state.result) {
+        // Nothing selected yet: soft pulsing blue ready rings invite a tap on the map
+        const k = 0.5 + 0.5 * Math.sin(time * 3.2);
+        ctx.strokeStyle = "rgba(96, 165, 250, " + (0.35 + 0.45 * k).toFixed(3) + ")";
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.arc(sq.x, sq.y, baseR + 6 + k * 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
 
       // Base ring fill & rim
@@ -675,6 +707,22 @@
         ctx.textBaseline = "middle";
         ctx.fillText(String(sq.index + 1), sq.x, sq.y + baseR + 1.5);
         ctx.restore();
+        if (isSel) {
+          // Minimal strength bar right under the ring / number pip (no text)
+          upright(ctx, sq.x, sq.y, () => {
+            const bw = 34, bh = 4.5;
+            const by = baseR + 14;
+            const frac = Math.max(0, Math.min(1, alive / sq.maxSoldiers));
+            ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
+            roundRect(ctx, -bw / 2 - 1, by - 1, bw + 2, bh + 2, 3);
+            ctx.fill();
+            ctx.fillStyle = frac > 0.5 ? "#22c55e" : frac > 0.25 ? "#eab308" : "#ef4444";
+            if (frac > 0) {
+              roundRect(ctx, -bw / 2, by, Math.max(2, bw * frac), bh, 2.2);
+              ctx.fill();
+            }
+          });
+        }
       } else if (sq.role === "mg") {
         ctx.fillStyle = "#7f1d1d";
         ctx.strokeStyle = "#fca5a5";
@@ -892,13 +940,28 @@
     // Dynamic tactical layers
     drawObjectives(ctx, state, nowSec);
     drawTargetHints(ctx, state, view, nowSec);
-    drawOrdersAndSectors(ctx, state, selectedSquadId, nowSec);
-    drawSquads(ctx, state, selectedSquadId, nowSec);
+    drawOrdersAndSectors(ctx, state, selectedSquadId, nowSec, view && view.selectedIds);
+    drawSquads(ctx, state, selectedSquadId, nowSec, view);
     drawPreview(ctx, state, view, nowSec);
     drawHintCues(ctx, view, nowSec);
     drawVFX(ctx, state);
 
     ctx.restore();
+
+    // RTS selection box (screen space)
+    const box = view && view.box;
+    if (box) {
+      ctx.save();
+      const x = Math.min(box.x0, box.x1), y = Math.min(box.y0, box.y1);
+      const w = Math.abs(box.x1 - box.x0), h = Math.abs(box.y1 - box.y0);
+      ctx.fillStyle = "rgba(59, 130, 246, 0.16)";
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = "rgba(147, 197, 253, 0.95)";
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([7, 4]);
+      ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+      ctx.restore();
+    }
   }
 
   global.CL3_RENDER = { renderBattle };

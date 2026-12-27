@@ -55,8 +55,10 @@
   let progress = loadProgress();
   let state = null;
   let currentLevelIdx = 0;
-  let selectedSquadId = "blue_0";
+  let selectedSquadId = null; // primary selected squad (null = none)
+  let selectedIds = []; // all selected friendly squads (RTS multi-select)
   let selectedAction = "move";
+  let actionArmed = true; // an action is ready to be placed by tapping the map
   let debriefShown = false;
 
   // Camera state
@@ -82,7 +84,6 @@
   const pauseBanner = document.getElementById("pause-banner");
   const comboToast = document.getElementById("combo-toast");
 
-  const squadBar = document.getElementById("squad-bar");
   const actionButtons = Array.from(document.querySelectorAll(".action-btn"));
 
   const btnPlayPause = document.getElementById("btn-play-pause");
@@ -202,6 +203,11 @@
     camera.maxScale = camera.scale * 3.2;
     camera.panX = 0;
     camera.panY = 0;
+    camera.fitScale = camera.scale;
+  }
+
+  function isZoomedIn() {
+    return camera.scale > (camera.fitScale || camera.scale) * 1.15;
   }
 
   function worldToCanvasPoint(wx, wy) {
@@ -228,7 +234,7 @@
     };
   }
 
-  // Generous touch radius: at least ~50 world units, and at least ~40 screen px.
+  // Generous touch radius: at least ~50 world units, and at least ~44 screen px.
   function touchRadius(worldUnits, screenPx) {
     return Math.max(worldUnits, screenPx / Math.max(0.05, camera.scale));
   }
@@ -331,12 +337,39 @@
   }
 
   function placeOrder(squadId, action, x, y) {
+    return placeGroupOrder([squadId], action, x, y);
+  }
+
+  // Order every squad in ids. Move/Hold/Overwatch spread destinations so squads
+  // don't stack; Suppress/Assault focus every squad on the same tapped target.
+  function placeGroupOrder(ids, action, x, y) {
+    const squads = ids
+      .map((id) => state.squads.find((s) => s.id === id))
+      .filter((sq) => sq && sq.team === "blue" && aliveCount(sq) > 0);
+    if (!squads.length) return false;
     const snap = snapTarget(action, x, y);
-    const ok = issueOrder(state, squadId, action, snap.x, snap.y);
-    if (!ok) return false;
+    const spread = squads.length > 1 && action !== "suppress" && action !== "assault";
+    const ordered = squads.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+    let okAny = false;
+    ordered.forEach((sq, i) => {
+      let tx = snap.x;
+      let ty = snap.y;
+      if (spread) {
+        const off = (i - (ordered.length - 1) / 2) * 54;
+        // Spread sideways relative to the group's approach direction
+        let cx = 0, cy = 0;
+        ordered.forEach((o) => { cx += o.x; cy += o.y; });
+        cx /= ordered.length; cy /= ordered.length;
+        const ang = Math.atan2(snap.y - cy, snap.x - cx) + Math.PI / 2;
+        tx += Math.cos(ang) * off;
+        ty += Math.sin(ang) * off;
+      }
+      if (issueOrder(state, sq.id, action, tx, ty)) okAny = true;
+    });
+    if (!okAny) return false;
     audio.order();
-    const sq = state.squads.find((s) => s.id === squadId);
-    if (sq) showToast(sq.name + " → " + ACTION_META[action].label);
+    const who = squads.length === 1 ? squads[0].name : squads.length + " Squads";
+    showToast(who + " → " + ACTION_META[action].label);
     if (action === "assault" && state.level.id >= 4) {
       const e = snap.enemy || nearestEnemy(snap.x, snap.y, 80);
       if (e && (e.inBuilding || e.role === "garrison" || e.role === "mg") && e.suppression < 65) showAssaultTip();
@@ -346,11 +379,29 @@
     return true;
   }
 
+  function setSelection(ids) {
+    selectedIds = ids.filter((id, i) => ids.indexOf(id) === i).filter((id) => {
+      const sq = state && state.squads.find((s) => s.id === id);
+      return sq && sq.team === "blue" && aliveCount(sq) > 0;
+    });
+    selectedSquadId = selectedIds.length ? selectedIds[0] : null;
+  }
+
+  function pruneSelection() {
+    if (!state) return;
+    const keep = selectedIds.filter((id) => {
+      const sq = state.squads.find((s) => s.id === id);
+      return sq && aliveCount(sq) > 0;
+    });
+    if (keep.length !== selectedIds.length) setSelection(keep);
+  }
+
   function startLevel(idx) {
     currentLevelIdx = idx;
     const lvl = LEVELS[idx];
     state = createBattleState(lvl);
-    selectedSquadId = "blue_0";
+    setSelection([]);
+    actionArmed = true;
     selectedAction = idx === 1 ? "suppress" : idx === 2 ? "overwatch" : "move";
     debriefShown = false;
 
@@ -447,68 +498,37 @@
       hudObjective.textContent = state.level.objectiveText + " · Hostiles: " + redAlive;
     }
 
-    // Squad pills
-    const blueSquads = state.squads.filter((s) => s.team === "blue");
-    if (squadBar.children.length !== blueSquads.length) {
-      squadBar.innerHTML = "";
-      blueSquads.forEach((sq) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "squad-pill";
-        btn.dataset.squadId = sq.id;
-        btn.innerHTML =
-          '<div class="squad-pill-top">' +
-            '<span class="squad-num"><i class="squad-dot"></i><span>' + sq.name + "</span></span>" +
-            '<span class="squad-count"></span>' +
-          "</div>" +
-          '<div class="squad-pill-sub">' +
-            '<span class="squad-order-tag"></span>' +
-            '<span class="supp-track"><span class="supp-fill"></span></span>' +
-          "</div>";
-        btn.addEventListener("click", () => {
-          audio.unlock();
-          audio.select();
-          selectedSquadId = sq.id;
-          enterSlowMoIfLive();
-          syncHud();
-        });
-        squadBar.appendChild(btn);
-      });
-    }
+    // Drop squads that were wiped out from the selection
+    pruneSelection();
 
-    blueSquads.forEach((sq, idx) => {
-      const pill = squadBar.children[idx];
-      const alive = aliveCount(sq);
-      pill.classList.toggle("selected", sq.id === selectedSquadId);
-      pill.classList.toggle("dead", alive === 0);
-
-      const cnt = pill.querySelector(".squad-count");
-      cnt.textContent = alive + "/" + sq.maxSoldiers;
-      cnt.classList.toggle("low", alive <= 3);
-
-      const tag = pill.querySelector(".squad-order-tag");
-      const actLabel = sq.order ? sq.order.action : sq.dugIn ? "hold" : "ready";
-      tag.textContent = alive === 0 ? "LOST" : actLabel;
-
-      const fill = pill.querySelector(".supp-fill");
-      fill.style.width = Math.round(sq.suppression) + "%";
-    });
-
-    // Action buttons active state
+    // Action buttons active state (dim until a squad is picked on the map)
+    const hasSel = selectedIds.length > 0;
     actionButtons.forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.action === selectedAction);
+      btn.classList.toggle("active", hasSel && actionArmed && btn.dataset.action === selectedAction);
     });
+    document.getElementById("action-bar").classList.toggle("needs-squad", !hasSel);
 
-    // Prompt line + always-visible plain-English action description
-    const selSq = state.squads.find((s) => s.id === selectedSquadId);
+    // Compact selected-unit status line
     const meta = ACTION_META[selectedAction];
-    if (selSq) {
-      orderPrompt.innerHTML =
-        "<strong>" + selSq.name + " → " + meta.label + "</strong> · tap the map, or drag from the squad";
+    const deselectBtn = document.getElementById("btn-deselect");
+    deselectBtn.classList.toggle("hidden", !hasSel);
+    orderPrompt.classList.toggle("needs-select", !hasSel);
+    if (!hasSel) {
+      orderPrompt.textContent = "Tap a squad on the map (or drag a box) to command";
+    } else if (selectedIds.length === 1) {
+      const selSq = state.squads.find((q) => q.id === selectedSquadId);
+      const strength = " (" + aliveCount(selSq) + "/" + selSq.maxSoldiers + ")";
+      orderPrompt.innerHTML = actionArmed
+        ? "<strong>" + selSq.name + strength + " · " + meta.label + "</strong> · tap the map"
+        : "<strong>" + selSq.name + strength + "</strong> · Select an action or tap map";
+    } else {
+      orderPrompt.innerHTML = actionArmed
+        ? "<strong>" + selectedIds.length + " Squads Selected · " + meta.label + "</strong> · tap the map"
+        : "<strong>" + selectedIds.length + " Squads Selected</strong> · Select an action or tap map";
     }
     const desc = document.getElementById("action-desc");
-    desc.textContent = meta.desc;
-    desc.dataset.action = selectedAction;
+    desc.textContent = hasSel ? meta.desc : "Tap a blue squad on the battlefield, then choose one of the 5 actions.";
+    desc.dataset.action = hasSel ? selectedAction : "";
     if (slowMo) pauseBanner.classList.add("hidden");
   }
 
@@ -568,13 +588,26 @@
   }
 
   // ==================== INPUT & CANVAS INTERACTION ====================
+  // Classic RTS controls (Empire at War feel):
+  //  - tap a friendly squad on the map to select it (tap another to switch)
+  //  - drag on empty map at Fit zoom draws a selection box
+  //  - drag on empty map while zoomed in pans the camera
+  //  - press on a friendly squad and drag to a spot to order it in one gesture
+  //  - two fingers pan / pinch-zoom
   let pointerDown = false;
   let dragStartX = 0;
   let dragStartY = 0;
+  let dragStartScreen = { sx: 0, sy: 0 };
   let camStartPanX = 0;
   let camStartPanY = 0;
   let wasDragged = false;
   let dragSquadId = null;
+  let dragMode = null; // "squad" | "box" | "pan"
+  let boxRect = null; // screen-space selection rectangle while dragging
+  let activePointerId = null;
+  const activePointers = new Map();
+  let multiTouch = false;
+  let pinch = null;
 
   function canvasPoint(e) {
     const rect = canvas.getBoundingClientRect();
@@ -584,7 +617,7 @@
   function updatePreview(squadId, sx, sy) {
     const w = screenToWorld(sx, sy);
     const snap = snapTarget(selectedAction, w.x, w.y);
-    let watchAngle = Math.atan2(snap.y - 0, snap.x - 0);
+    let watchAngle = 0;
     if (selectedAction === "overwatch") {
       const near = nearestEnemy(snap.x, snap.y, 1e9);
       watchAngle = near ? Math.atan2(near.y - snap.y, near.x - snap.x) : 0;
@@ -592,74 +625,175 @@
     preview = { squadId, x: snap.x, y: snap.y, action: selectedAction, snapped: snap.snapped, watchAngle };
   }
 
+  function pinchInfo() {
+    const pts = Array.from(activePointers.values());
+    const rect = canvas.getBoundingClientRect();
+    return {
+      dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1,
+      mx: (pts[0].x + pts[1].x) / 2 - rect.left,
+      my: (pts[0].y + pts[1].y) / 2 - rect.top
+    };
+  }
+
+  function zoomAt(mx, my, newScale) {
+    newScale = Math.max(camera.minScale, Math.min(camera.maxScale, newScale));
+    const ratio = newScale / camera.scale;
+    const ox = mx - canvasW / 2;
+    const oy = my - canvasH / 2;
+    camera.panX = ox - (ox - camera.panX) * ratio;
+    camera.panY = oy - (oy - camera.panY) * ratio;
+    camera.scale = newScale;
+  }
+
+  function cancelGesture() {
+    pointerDown = false;
+    dragSquadId = null;
+    dragMode = null;
+    boxRect = null;
+    preview = null;
+  }
+
   canvas.addEventListener("pointerdown", (e) => {
     if (!state || !briefModal.classList.contains("hidden")) return;
     audio.unlock();
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size >= 2) {
+      // Second finger: switch to two-finger pan / pinch, drop any single-finger gesture
+      cancelGesture();
+      multiTouch = true;
+      pinch = pinchInfo();
+      return;
+    }
+    multiTouch = false;
+    activePointerId = e.pointerId;
     pointerDown = true;
     wasDragged = false;
     dragStartX = e.clientX;
     dragStartY = e.clientY;
+    dragStartScreen = canvasPoint(e);
     camStartPanX = camera.panX;
     camStartPanY = camera.panY;
     dragSquadId = null;
+    dragMode = null;
+    boxRect = null;
     preview = null;
     if (!state.result) {
-      const p = canvasPoint(e);
-      const sq = findFriendlyAt(screenToWorld(p.sx, p.sy), touchRadius(34, 30));
-      if (sq) dragSquadId = sq.id;
+      const p = dragStartScreen;
+      const sq = findFriendlyAt(screenToWorld(p.sx, p.sy), touchRadius(34, 44));
+      if (sq) {
+        dragSquadId = sq.id;
+        dragMode = "squad";
+      } else {
+        dragMode = isZoomedIn() ? "pan" : "box";
+      }
     }
-    canvas.setPointerCapture(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   });
 
   canvas.addEventListener("pointermove", (e) => {
-    if (!pointerDown) return;
+    if (activePointers.has(e.pointerId)) activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (multiTouch && activePointers.size >= 2 && pinch) {
+      const now = pinchInfo();
+      zoomAt(pinch.mx, pinch.my, camera.scale * (now.dist / pinch.dist));
+      camera.panX += now.mx - pinch.mx;
+      camera.panY += now.my - pinch.my;
+      pinch = now;
+      return;
+    }
+    if (!pointerDown || e.pointerId !== activePointerId) return;
     const dx = e.clientX - dragStartX;
     const dy = e.clientY - dragStartY;
     if (Math.hypot(dx, dy) > 9) wasDragged = true;
     if (!wasDragged) return;
-    if (dragSquadId) {
+    if (dragMode === "squad") {
       const p = canvasPoint(e);
       updatePreview(dragSquadId, p.sx, p.sy);
-    } else {
+    } else if (dragMode === "box") {
+      const p = canvasPoint(e);
+      boxRect = {
+        x0: Math.min(dragStartScreen.sx, p.sx), y0: Math.min(dragStartScreen.sy, p.sy),
+        x1: Math.max(dragStartScreen.sx, p.sx), y1: Math.max(dragStartScreen.sy, p.sy)
+      };
+    } else if (dragMode === "pan") {
       camera.panX = camStartPanX + dx;
       camera.panY = camStartPanY + dy;
     }
   });
 
+  function squadsInBox(rect) {
+    return state.squads
+      .filter((sq) => {
+        if (sq.team !== "blue" || aliveCount(sq) === 0) return false;
+        const c = worldToCanvasPoint(sq.x, sq.y);
+        const m = 14; // small margin so a squad whose ring touches the box counts
+        return c.x >= rect.x0 - m && c.x <= rect.x1 + m && c.y >= rect.y0 - m && c.y <= rect.y1 + m;
+      })
+      .map((sq) => sq.id);
+  }
+
   function endPointer(e, cancelled) {
-    if (!pointerDown) return;
+    activePointers.delete(e.pointerId);
+    if (multiTouch) {
+      if (activePointers.size < 2) pinch = null;
+      if (activePointers.size === 0) multiTouch = false;
+      return;
+    }
+    if (!pointerDown || e.pointerId !== activePointerId) return;
     pointerDown = false;
     const startedOn = dragSquadId;
+    const mode = dragMode;
     const dragged = wasDragged;
     const pv = preview;
+    const box = boxRect;
     dragSquadId = null;
+    dragMode = null;
+    boxRect = null;
     preview = null;
     if (cancelled || !state || state.result) return;
 
     const p = canvasPoint(e);
     const w = screenToWorld(p.sx, p.sy);
 
-    // Drag-from-squad: issue the selected action where the thumb lifts
+    // Drag-from-squad: issue the chosen action where the finger lifts
     if (startedOn && dragged) {
-      selectedSquadId = startedOn;
+      if (selectedIds.indexOf(startedOn) === -1) setSelection([startedOn]);
       const end = pv || snapTarget(selectedAction, w.x, w.y);
-      placeOrder(startedOn, selectedAction, end.x, end.y);
+      actionArmed = true;
+      placeGroupOrder(selectedIds, selectedAction, end.x, end.y);
       return;
     }
-    if (dragged) return; // camera pan
 
-    // Tap on a friendly squad selects it (generous radius)
-    const tapped = findFriendlyAt(w, touchRadius(34, 30));
-    if (tapped && tapped.id !== selectedSquadId) {
-      selectedSquadId = tapped.id;
+    // RTS box-select on empty map at Fit zoom
+    if (mode === "box" && dragged && box) {
+      const ids = squadsInBox(box);
+      setSelection(ids);
+      if (ids.length) {
+        audio.select();
+        enterSlowMoIfLive();
+      }
+      syncHud();
+      return;
+    }
+    if (dragged) return; // camera pan while zoomed in
+
+    // Tap on a friendly squad selects it (generous 44px+ radius) and never orders onto it
+    const tapped = findFriendlyAt(w, touchRadius(34, 44));
+    if (tapped) {
+      setSelection([tapped.id]);
       audio.select();
       enterSlowMoIfLive();
       syncHud();
       return;
     }
 
-    // Tap on the map issues the selected action (with magnetic snap)
-    placeOrder(selectedSquadId, selectedAction, w.x, w.y);
+    // Tap empty map
+    if (!selectedIds.length) return;
+    if (!actionArmed) {
+      setSelection([]);
+      syncHud();
+      return;
+    }
+    placeGroupOrder(selectedIds, selectedAction, w.x, w.y);
   }
 
   canvas.addEventListener("pointerup", (e) => endPointer(e, false));
@@ -671,14 +805,15 @@
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    const newScale = Math.max(camera.minScale, Math.min(camera.maxScale, camera.scale * factor));
-    const ratio = newScale / camera.scale;
-    const ox = mx - canvasW / 2;
-    const oy = my - canvasH / 2;
-    camera.panX = ox - (ox - camera.panX) * ratio;
-    camera.panY = oy - (oy - camera.panY) * ratio;
-    camera.scale = newScale;
+    zoomAt(mx, my, camera.scale * factor);
   }, { passive: false });
+
+  // Deselect (×) next to the selected status
+  document.getElementById("btn-deselect").addEventListener("click", () => {
+    setSelection([]);
+    setSlowMo(false);
+    syncHud();
+  });
 
   // Action buttons
   actionButtons.forEach((btn) => {
@@ -686,6 +821,7 @@
       audio.unlock();
       audio.select();
       selectedAction = btn.dataset.action;
+      actionArmed = true;
       enterSlowMoIfLive();
       syncHud();
     });
@@ -746,14 +882,15 @@
   // Desktop keyboard shortcuts
   window.addEventListener("keydown", (e) => {
     if (!state || !briefModal.classList.contains("hidden")) return;
-    if (e.key === "1") { selectedSquadId = "blue_0"; enterSlowMoIfLive(); syncHud(); }
-    else if (e.key === "2") { selectedSquadId = "blue_1"; enterSlowMoIfLive(); syncHud(); }
-    else if (e.key === "3") { selectedSquadId = "blue_2"; enterSlowMoIfLive(); syncHud(); }
-    else if (e.key.toLowerCase() === "q") { selectedAction = "move"; enterSlowMoIfLive(); syncHud(); }
-    else if (e.key.toLowerCase() === "w") { selectedAction = "hold"; enterSlowMoIfLive(); syncHud(); }
-    else if (e.key.toLowerCase() === "e") { selectedAction = "suppress"; enterSlowMoIfLive(); syncHud(); }
-    else if (e.key.toLowerCase() === "r") { selectedAction = "overwatch"; enterSlowMoIfLive(); syncHud(); }
-    else if (e.key.toLowerCase() === "t") { selectedAction = "assault"; enterSlowMoIfLive(); syncHud(); }
+    if (e.key === "1") { setSelection(["blue_0"]); enterSlowMoIfLive(); syncHud(); }
+    else if (e.key === "2") { setSelection(["blue_1"]); enterSlowMoIfLive(); syncHud(); }
+    else if (e.key === "3") { setSelection(["blue_2"]); enterSlowMoIfLive(); syncHud(); }
+    else if (e.key === "Escape") { setSelection([]); syncHud(); }
+    else if (e.key.toLowerCase() === "q") { selectedAction = "move"; actionArmed = true; enterSlowMoIfLive(); syncHud(); }
+    else if (e.key.toLowerCase() === "w") { selectedAction = "hold"; actionArmed = true; enterSlowMoIfLive(); syncHud(); }
+    else if (e.key.toLowerCase() === "e") { selectedAction = "suppress"; actionArmed = true; enterSlowMoIfLive(); syncHud(); }
+    else if (e.key.toLowerCase() === "r") { selectedAction = "overwatch"; actionArmed = true; enterSlowMoIfLive(); syncHud(); }
+    else if (e.key.toLowerCase() === "t") { selectedAction = "assault"; actionArmed = true; enterSlowMoIfLive(); syncHud(); }
     else if (e.code === "Space") { e.preventDefault(); setPaused(!state.paused); }
   });
 
@@ -793,6 +930,8 @@
       if (hintUntil && ts / 1000 > hintUntil) hintUntil = 0;
       renderBattle(ctx, canvasW, canvasH, camera, state, selectedSquadId, ts / 1000, {
         action: selectedAction,
+        selectedIds,
+        box: boxRect,
         showTargets: !state.result,
         coverSpots: coverSpots(),
         preview,
@@ -816,7 +955,7 @@
     },
     worldToCanvasPoint,
     getCamera: () => ({ scale: camera.scale, rot: camera.rot, panX: camera.panX, panY: camera.panY, w: canvasW, h: canvasH }),
-    getUi: () => ({ selectedSquadId, selectedAction, slowMo, speed: state ? state.speed : null, hintUntil }),
+    getUi: () => ({ selectedSquadId, selectedIds: selectedIds.slice(), selectedAction, actionArmed, slowMo, speed: state ? state.speed : null, hintUntil, zoomedIn: isZoomedIn() }),
     snapTarget,
     coverSpots
   };

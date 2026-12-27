@@ -90,11 +90,10 @@
       <!-- BOTTOM COMMAND DOCK -->
       <footer class="command-dock">
         <div class="dock-status-line">
-          <span id="order-prompt" class="order-prompt">1st Squad · Pick an action, then tap the map</span>
+          <span id="order-prompt" class="order-prompt">Tap a squad on the map (or drag a box) to command</span>
+          <button id="btn-deselect" class="btn-deselect hidden" type="button" aria-label="Deselect squads">×</button>
           <span id="hud-clock" class="hud-clock">00:00</span>
         </div>
-
-        <div id="squad-bar" class="squad-bar" role="tablist" aria-label="Platoon Squads"></div>
 
         <div id="action-desc" class="action-desc" aria-live="polite">Move fast to a spot — low fire while running, use cover.</div>
 
