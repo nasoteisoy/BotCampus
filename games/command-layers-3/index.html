@@ -65,7 +65,8 @@
             <span id="play-icon" class="play-icon">▶</span>
             <span id="play-label" class="play-label">Play</span>
           </button>
-          <button id="btn-speed" class="btn-chip" type="button" title="Simulation Speed">1x</button>
+          <button id="btn-speed" class="btn-chip" type="button" title="Simulation Speed" aria-label="Simulation Speed">1x</button>
+          <button id="btn-hint" class="btn-chip btn-hint" type="button" title="Show this level's combo" aria-label="Hint">Hint</button>
           <button id="btn-fit" class="btn-icon" type="button" title="Fit Map" aria-label="Fit Map">
             <svg viewBox="0 0 24 24" width="17" height="17"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
@@ -82,6 +83,8 @@
         <canvas id="battle-canvas"></canvas>
         <div id="pause-banner" class="pause-banner">TACTICAL PAUSE — Set squad orders, then press Play</div>
         <div id="combo-toast" class="combo-toast hidden"></div>
+        <div id="slowmo-banner" class="slowmo-banner hidden">SLOW-MO · Tap map to order</div>
+        <div id="assault-tip" class="assault-tip hidden">Tip: Suppress the target first so Assault doesn't get cut down</div>
       </main>
 
       <!-- BOTTOM COMMAND DOCK -->
@@ -92,6 +95,8 @@
         </div>
 
         <div id="squad-bar" class="squad-bar" role="tablist" aria-label="Platoon Squads"></div>
+
+        <div id="action-desc" class="action-desc" aria-live="polite">Move fast to a spot — low fire while running, use cover.</div>
 
         <div id="action-bar" class="action-bar" role="group" aria-label="Squad Actions">
           <button class="action-btn" data-action="move" type="button">

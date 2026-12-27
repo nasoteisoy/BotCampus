@@ -6,6 +6,43 @@
 
   let staticCanvas = null;
   let cachedLevelId = -1;
+  let viewRot = 0;
+
+  // Draw text/pills upright even when the portrait camera rotates the map.
+  function upright(ctx, x, y, fn) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-viewRot);
+    fn();
+    ctx.restore();
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function pill(ctx, x, y, text, bg, fg) {
+    upright(ctx, x, y, () => {
+      ctx.font = "800 10px -apple-system, BlinkMacSystemFont, sans-serif";
+      const w = ctx.measureText(text).width + 12;
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = "rgba(15,18,24,0.85)";
+      ctx.lineWidth = 1.4;
+      roundRect(ctx, -w / 2, -8, w, 16, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = fg;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, 0, 0.5);
+    });
+  }
 
   // Deterministic pseudo-random for painterly olive trees & sandstone speckles
   function mulberry32(seed) {
@@ -307,103 +344,186 @@
     });
   }
 
+  function drawCone(ctx, ox, oy, ang, range, half, fill, stroke, lw) {
+    ctx.save();
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    ctx.arc(ox, oy, range, ang - half, ang + half);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawArrowHead(ctx, x, y, ang, size, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(size, 0);
+    ctx.lineTo(-size * 0.7, size * 0.62);
+    ctx.lineTo(-size * 0.35, 0);
+    ctx.lineTo(-size * 0.7, -size * 0.62);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawOrdersAndSectors(ctx, state, selectedSquadId, time) {
     state.squads.forEach((sq) => {
-      if (sq.team !== "blue" || aliveCount(sq) === 0) return;
+      if (sq.team !== "blue" || aliveCount(sq) === 0 || !sq.order) return;
       const isSel = sq.id === selectedSquadId;
+      const ord = sq.order;
+      const alpha = isSel ? 1 : 0.62;
 
-      // Overwatch sight cone
-      if (sq.action === "overwatch" && (sq.overwatchReady || sq.order)) {
-        const ox = sq.overwatchReady ? sq.x : sq.order.x;
-        const oy = sq.overwatchReady ? sq.y : sq.order.y;
-        const ang = sq.overwatchAngle;
-        const range = 290;
-        const half = 0.88;
-
-        ctx.save();
-        const flashAlpha = sq.overwatchFlash > 0 ? 0.28 : sq.overwatchReady ? 0.14 : 0.07;
-        ctx.fillStyle = sq.overwatchFlash > 0
-          ? "rgba(250, 204, 21, " + flashAlpha + ")"
-          : "rgba(59, 130, 246, " + flashAlpha + ")";
-        ctx.beginPath();
-        ctx.moveTo(ox, oy);
-        ctx.arc(ox, oy, range, ang - half, ang + half);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = sq.overwatchFlash > 0 ? "rgba(250,204,21,0.85)" : "rgba(234,179,8,0.48)";
-        ctx.lineWidth = isSel ? 1.8 : 1.2;
-        ctx.setLineDash([7, 5]);
-        ctx.stroke();
-        ctx.restore();
+      // OVERWATCH: gold/blue vision cone over the watched lane
+      if (ord.action === "overwatch") {
+        const ox = sq.overwatchReady ? sq.x : ord.x;
+        const oy = sq.overwatchReady ? sq.y : ord.y;
+        const flash = sq.overwatchFlash > 0;
+        drawCone(ctx, ox, oy, sq.overwatchAngle, 300, 0.9,
+          flash ? "rgba(250, 204, 21, 0.42)" : sq.overwatchReady ? "rgba(234, 179, 8, 0.20)" : "rgba(59, 130, 246, 0.14)",
+          flash ? "rgba(253, 224, 71, 0.95)" : "rgba(234, 179, 8, 0.75)", isSel ? 2.2 : 1.5);
+        if (!sq.overwatchReady) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(234, 179, 8, 0.7)";
+          ctx.setLineDash([6, 5]);
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.moveTo(sq.x, sq.y); ctx.lineTo(ord.x, ord.y); ctx.stroke();
+          ctx.restore();
+        }
+        if (flash) {
+          const k = sq.overwatchFlash / 0.65;
+          ctx.save();
+          ctx.strokeStyle = "rgba(253, 224, 71, " + Math.min(1, k + 0.2) + ")";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(ox, oy, 30 + (1 - k) * 40, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        return;
       }
 
-      // Suppress lane & target zone
-      if (sq.action === "suppress" && sq.order) {
-        ctx.save();
+      // SUPPRESS: pulsing red-amber beam/cone toward the target
+      if (ord.action === "suppress") {
         const tx = sq.suppressTargetX;
         const ty = sq.suppressTargetY;
-        const pulse = 0.5 + 0.5 * Math.sin(time * 7);
-
-        ctx.fillStyle = "rgba(239, 68, 68, " + (0.12 + pulse * 0.08) + ")";
+        const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+        const ang = Math.atan2(ty - sq.y, tx - sq.x);
+        const d = Math.hypot(tx - sq.x, ty - sq.y);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const g = ctx.createLinearGradient(sq.x, sq.y, tx, ty);
+        g.addColorStop(0, "rgba(251, 146, 60, 0.10)");
+        g.addColorStop(1, "rgba(239, 68, 68, " + (0.28 + pulse * 0.14) + ")");
+        ctx.fillStyle = g;
+        // cone widening toward target
         ctx.beginPath();
-        ctx.arc(tx, ty, 44, 0, Math.PI * 2);
+        ctx.moveTo(sq.x + Math.cos(ang + Math.PI / 2) * 6, sq.y + Math.sin(ang + Math.PI / 2) * 6);
+        ctx.lineTo(tx + Math.cos(ang + Math.PI / 2) * 34, ty + Math.sin(ang + Math.PI / 2) * 34);
+        ctx.arc(tx, ty, 34, ang + Math.PI / 2, ang - Math.PI / 2, true);
+        ctx.lineTo(sq.x + Math.cos(ang - Math.PI / 2) * 6, sq.y + Math.sin(ang - Math.PI / 2) * 6);
+        ctx.closePath();
         ctx.fill();
-
-        ctx.strokeStyle = "rgba(239, 68, 68, 0.78)";
-        ctx.lineWidth = isSel ? 2.2 : 1.5;
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        ctx.arc(tx, ty, 44, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Suppression vector line
-        ctx.strokeStyle = "rgba(248, 113, 113, 0.65)";
-        ctx.lineWidth = isSel ? 2.2 : 1.5;
-        ctx.beginPath();
-        ctx.moveTo(sq.x, sq.y);
-        ctx.lineTo(tx, ty);
-        ctx.stroke();
+        ctx.strokeStyle = "rgba(251, 146, 60, " + (0.7 + pulse * 0.3) + ")";
+        ctx.lineWidth = isSel ? 3 : 2.2;
+        ctx.beginPath(); ctx.moveTo(sq.x, sq.y); ctx.lineTo(tx, ty); ctx.stroke();
+        ctx.strokeStyle = "rgba(239, 68, 68, " + (0.65 + pulse * 0.3) + ")";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(tx, ty, 40 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
         return;
       }
 
-      // Standard movement / hold / assault order line
-      if (sq.order && !sq.order.arrived) {
-        const ord = sq.order;
+      // ASSAULT: bold animated chevrons marching to the target
+      if (ord.action === "assault") {
+        const ang = Math.atan2(ord.y - sq.y, ord.x - sq.x);
+        const d = Math.hypot(ord.x - sq.x, ord.y - sq.y);
         ctx.save();
-        const col = ord.action === "hold"
-          ? "#22c55e"
-          : ord.action === "overwatch"
-            ? "#eab308"
-            : ord.action === "assault"
-              ? "#60a5fa"
-              : "#3b82f6";
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = "rgba(147, 197, 253, 0.55)";
+        ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(sq.x, sq.y); ctx.lineTo(ord.x, ord.y); ctx.stroke();
+        const gap = 26;
+        const off = (time * 40) % gap;
+        ctx.strokeStyle = "#dbeafe";
+        ctx.lineWidth = 3.4;
+        ctx.lineCap = "round";
+        for (let t = 22 + off; t < d - 8 && d > 30; t += gap) {
+          const cx = sq.x + Math.cos(ang) * t;
+          const cy = sq.y + Math.sin(ang) * t;
+          ctx.beginPath();
+          ctx.moveTo(cx - Math.cos(ang - 0.7) * 11, cy - Math.sin(ang - 0.7) * 11);
+          ctx.lineTo(cx, cy);
+          ctx.lineTo(cx - Math.cos(ang + 0.7) * 11, cy - Math.sin(ang + 0.7) * 11);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = "#93c5fd";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(ord.x, ord.y, 30, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+        return;
+      }
 
-        ctx.strokeStyle = col;
-        ctx.globalAlpha = isSel ? 0.92 : 0.52;
-        ctx.lineWidth = isSel ? 2.6 : 1.8;
-        ctx.setLineDash([7, 5]);
+      // HOLD: green dashed route to the dig-in spot + shield marker
+      if (ord.action === "hold") {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        if (!ord.arrived) {
+          ctx.strokeStyle = "#22c55e";
+          ctx.lineWidth = isSel ? 2.6 : 1.8;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath(); ctx.moveTo(sq.x, sq.y); ctx.lineTo(ord.x, ord.y); ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        drawShield(ctx, ord.x, ord.y - (ord.arrived ? 40 : 0), 9, "#22c55e");
+        ctx.restore();
+        return;
+      }
+
+      // MOVE: crisp dashed blue route arrow + arrival waypoint ring
+      {
+        const ang = Math.atan2(ord.y - sq.y, ord.x - sq.x);
+        ctx.save();
+        ctx.globalAlpha = ord.arrived ? 0.35 : alpha;
+        ctx.strokeStyle = "#3b82f6";
+        ctx.lineWidth = isSel ? 3 : 2;
+        ctx.setLineDash([9, 6]);
         ctx.lineDashOffset = -time * 22;
-        ctx.beginPath();
-        ctx.moveTo(sq.x, sq.y);
-        ctx.lineTo(ord.x, ord.y);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(sq.x, sq.y); ctx.lineTo(ord.x, ord.y); ctx.stroke();
         ctx.setLineDash([]);
-
-        // Target ring at destination
-        ctx.beginPath();
-        ctx.arc(ord.x, ord.y, isSel ? 12 : 9, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Small center dot
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.arc(ord.x, ord.y, 3.2, 0, Math.PI * 2);
-        ctx.fill();
+        if (!ord.arrived) drawArrowHead(ctx, ord.x - Math.cos(ang) * 12, ord.y - Math.sin(ang) * 12, ang, 9, "#60a5fa");
+        ctx.beginPath(); ctx.arc(ord.x, ord.y, isSel ? 13 : 10, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "#60a5fa";
+        ctx.beginPath(); ctx.arc(ord.x, ord.y, 3.2, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
     });
+  }
+
+  function drawShield(ctx, x, y, s, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-viewRot);
+    ctx.beginPath();
+    ctx.moveTo(0, -s);
+    ctx.lineTo(s * 0.85, -s * 0.55);
+    ctx.lineTo(s * 0.85, s * 0.15);
+    ctx.quadraticCurveTo(s * 0.7, s * 0.85, 0, s * 1.15);
+    ctx.quadraticCurveTo(-s * 0.7, s * 0.85, -s * 0.85, s * 0.15);
+    ctx.lineTo(-s * 0.85, -s * 0.55);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(20, 83, 45, 0.9)";
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
   }
 
   function drawSquads(ctx, state, selectedSquadId, time) {
@@ -436,8 +556,23 @@
       ctx.fill();
       ctx.stroke();
 
-      // Green cover/hold arc glint when in cover or dug in
-      if (sq.dugIn || sq.coverVal >= 0.38) {
+      // HOLD: crisp green tactical shield arc on the facing side when dug in
+      if (isBlue && sq.dugIn) {
+        ctx.strokeStyle = "#16a34a";
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(sq.x, sq.y, baseR + 6, sq.facing - 0.95, sq.facing + 0.95);
+        ctx.stroke();
+        ctx.strokeStyle = "#bbf7d0";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(sq.x, sq.y, baseR + 6, sq.facing - 0.9, sq.facing + 0.9);
+        ctx.stroke();
+        const hx = sq.x + Math.cos(sq.facing) * (baseR + 17);
+        const hy = sq.y + Math.sin(sq.facing) * (baseR + 17);
+        drawShield(ctx, hx, hy, 6.5, "#4ade80");
+      } else if (sq.dugIn || sq.coverVal >= 0.38) {
         ctx.strokeStyle = sq.dugIn ? "#22c55e" : "rgba(34, 197, 94, 0.72)";
         ctx.lineWidth = 2.6;
         ctx.beginPath();
@@ -445,11 +580,16 @@
         ctx.stroke();
       }
 
-      // Red suppression ring when suppressed/pinned
+      // Suppression fill ring (clear enemy suppression state)
       if (sq.suppression > 12) {
         const ratio = Math.min(1, sq.suppression / 100);
-        ctx.strokeStyle = sq.suppression >= 70 ? "#ef4444" : "#f59e0b";
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(30, 24, 18, 0.35)";
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(sq.x, sq.y, baseR - 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = sq.suppression >= 65 ? "#ef4444" : "#f59e0b";
+        ctx.lineWidth = 4.5;
         ctx.beginPath();
         ctx.arc(sq.x, sq.y, baseR - 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
         ctx.stroke();
@@ -512,7 +652,15 @@
       }
 
       // Tiny clean squad number pip (1/2/3) on friendly rim, or MG diamond on red MG
+      if (!isBlue && sq.suppression >= 65) {
+        pill(ctx, sq.x, sq.y - baseR - 14, "PINNED", "#b91c1c", "#ffffff");
+      }
+
       if (isBlue) {
+        ctx.save();
+        ctx.translate(sq.x, sq.y + baseR + 1);
+        ctx.rotate(-viewRot);
+        ctx.translate(-(sq.x), -(sq.y + baseR + 1));
         ctx.fillStyle = isSel ? "#2563eb" : "#171c24";
         ctx.strokeStyle = "#93c5fd";
         ctx.lineWidth = 1.4;
@@ -526,6 +674,7 @@
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(sq.index + 1), sq.x, sq.y + baseR + 1.5);
+        ctx.restore();
       } else if (sq.role === "mg") {
         ctx.fillStyle = "#7f1d1d";
         ctx.strokeStyle = "#fca5a5";
@@ -585,26 +734,148 @@
       ctx.textAlign = "center";
       ctx.lineWidth = 3;
       ctx.strokeStyle = "rgba(18, 22, 28, 0.9)";
-      ctx.strokeText(c.text, c.x, c.y);
-      ctx.fillStyle = c.color;
-      ctx.fillText(c.text, c.x, c.y);
+      upright(ctx, c.x, c.y, () => {
+        ctx.font = "800 12px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.textAlign = "center";
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(18, 22, 28, 0.9)";
+        ctx.strokeText(c.text, 0, 0);
+        ctx.fillStyle = c.color;
+        ctx.fillText(c.text, 0, 0);
+      });
       ctx.restore();
     }
   }
 
-  function renderBattle(ctx, canvasW, canvasH, camera, state, selectedSquadId, nowSec) {
+  function drawTargetHints(ctx, state, view, time) {
+    if (!view || !view.showTargets || state.result) return;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 4.2);
+    const act = view.action;
+    ctx.save();
+    if (act === "move" || act === "hold" || act === "overwatch") {
+      (view.coverSpots || []).forEach((c) => {
+        ctx.fillStyle = "rgba(34, 197, 94, " + (0.08 + pulse * 0.08) + ")";
+        ctx.beginPath(); ctx.arc(c.x, c.y, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(74, 222, 128, " + (0.45 + pulse * 0.4) + ")";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(c.x, c.y, 22 + pulse * 3, 0, Math.PI * 2); ctx.stroke();
+      });
+    } else if (act === "suppress" || act === "assault") {
+      state.squads.forEach((e) => {
+        if (e.team !== "red" || aliveCount(e) === 0) return;
+        if (e.aiDelay > state.elapsed) return;
+        const fortified = e.inBuilding || e.role === "garrison";
+        const col = fortified ? "250, 204, 21" : "248, 113, 113";
+        ctx.fillStyle = "rgba(" + col + ", " + (0.08 + pulse * 0.08) + ")";
+        ctx.beginPath(); ctx.arc(e.x, e.y, 36, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(" + col + ", " + (0.55 + pulse * 0.4) + ")";
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath(); ctx.arc(e.x, e.y, 36 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+      });
+    }
+    ctx.restore();
+  }
+
+  function drawPreview(ctx, state, view, time) {
+    const pv = view && view.preview;
+    if (!pv) return;
+    const sq = state.squads.find((s) => s.id === pv.squadId);
+    if (!sq) return;
+    const ang = Math.atan2(pv.y - sq.y, pv.x - sq.x);
+    ctx.save();
+    if (pv.action === "overwatch") {
+      drawCone(ctx, pv.x, pv.y, pv.watchAngle, 300, 0.9, "rgba(234, 179, 8, 0.22)", "rgba(250, 204, 21, 0.9)", 2);
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.8)";
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(sq.x, sq.y); ctx.lineTo(pv.x, pv.y); ctx.stroke();
+    } else if (pv.action === "suppress") {
+      ctx.strokeStyle = "rgba(251, 146, 60, 0.95)";
+      ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.moveTo(sq.x, sq.y); ctx.lineTo(pv.x, pv.y); ctx.stroke();
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(pv.x, pv.y, 40, 0, Math.PI * 2); ctx.stroke();
+    } else if (pv.action === "assault") {
+      ctx.strokeStyle = "rgba(219, 234, 254, 0.95)";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([10, 7]);
+      ctx.beginPath(); ctx.moveTo(sq.x, sq.y); ctx.lineTo(pv.x, pv.y); ctx.stroke();
+      ctx.setLineDash([]);
+      drawArrowHead(ctx, pv.x, pv.y, ang, 13, "#dbeafe");
+    } else {
+      const col = pv.action === "hold" ? "#22c55e" : "#3b82f6";
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([9, 6]);
+      ctx.beginPath(); ctx.moveTo(sq.x, sq.y); ctx.lineTo(pv.x, pv.y); ctx.stroke();
+      ctx.setLineDash([]);
+      if (pv.action === "hold") drawShield(ctx, pv.x, pv.y, 10, "#4ade80");
+      else {
+        drawArrowHead(ctx, pv.x, pv.y, ang, 11, "#60a5fa");
+        ctx.beginPath(); ctx.arc(pv.x, pv.y, 14, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+    if (pv.snapped) {
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(pv.x, pv.y, 48, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawHintCues(ctx, view, time) {
+    const h = view && view.hint;
+    if (!h || time > h.until) return;
+    const left = h.until - time;
+    const fade = Math.min(1, left / 0.6);
+    const pulse = 0.5 + 0.5 * Math.sin(time * 7);
+    const colors = { red: "239, 68, 68", blue: "59, 130, 246", green: "34, 197, 94", gold: "234, 179, 8" };
+    h.cues.forEach((c) => {
+      const col = colors[c.color] || colors.gold;
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = "rgba(" + col + ", " + (0.12 + pulse * 0.1) + ")";
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(" + col + ", 0.95)";
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.r + pulse * 6, 0, Math.PI * 2); ctx.stroke();
+      // numbered step badge
+      const bx = c.x;
+      const by = c.y - c.r - 12;
+      upright(ctx, bx, by, () => {
+        ctx.fillStyle = "rgb(" + col + ")";
+        ctx.strokeStyle = "#111827";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = c.color === "gold" ? "#111827" : "#ffffff";
+        ctx.font = "900 13px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(c.step), 0, 0.5);
+      });
+      ctx.restore();
+    });
+  }
+
+  function renderBattle(ctx, canvasW, canvasH, camera, state, selectedSquadId, nowSec, view) {
     if (!staticCanvas || cachedLevelId !== state.level.id) {
       staticCanvas = buildStaticTerrain(state.level);
       cachedLevelId = state.level.id;
     }
+    viewRot = camera.rot || 0;
 
     ctx.save();
     ctx.fillStyle = "#bda980";
     ctx.fillRect(0, 0, canvasW, canvasH);
 
-    // Apply camera transform
-    ctx.translate(camera.tx, camera.ty);
+    // Apply camera transform (supports portrait rotation)
+    ctx.translate(canvasW / 2 + (camera.panX || 0), canvasH / 2 + (camera.panY || 0));
+    ctx.rotate(viewRot);
     ctx.scale(camera.scale, camera.scale);
+    ctx.translate(-WORLD_W / 2, -WORLD_H / 2);
 
     // Subtle tabletop drop shadow around map board
     ctx.fillStyle = "rgba(24, 20, 14, 0.25)";
@@ -620,8 +891,11 @@
 
     // Dynamic tactical layers
     drawObjectives(ctx, state, nowSec);
+    drawTargetHints(ctx, state, view, nowSec);
     drawOrdersAndSectors(ctx, state, selectedSquadId, nowSec);
     drawSquads(ctx, state, selectedSquadId, nowSec);
+    drawPreview(ctx, state, view, nowSec);
+    drawHintCues(ctx, view, nowSec);
     drawVFX(ctx, state);
 
     ctx.restore();

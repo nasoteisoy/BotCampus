@@ -446,8 +446,13 @@
     }
   }
 
+  // r2: calmer default pacing. Every rate (movement, fire, suppression, capture,
+  // AI delays) runs on the same scaled clock, so tactical ratios are unchanged.
+  const PACE = 0.57;
+
   function stepSim(state, dt) {
     if (state.paused || state.result) return;
+    dt *= PACE;
     state.elapsed += dt;
 
     const level = state.level;

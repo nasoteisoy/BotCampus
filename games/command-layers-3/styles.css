@@ -906,3 +906,75 @@ button {
   .supp-track { width: 28px; }
   .level-grid { grid-template-columns: 1fr; }
 }
+
+/* ==================== R2: CLARITY & PACING ==================== */
+.btn-hint {
+  border-color: rgba(250, 204, 21, 0.55);
+  color: var(--gold-bright);
+  padding: 0 9px;
+}
+.btn-hint.active {
+  background: rgba(234, 179, 8, 0.28);
+}
+.action-desc {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.05);
+  border-left: 3px solid var(--blue-bright);
+  border-radius: 6px;
+  padding: 5px 9px;
+  min-height: 26px;
+}
+.action-desc[data-action="hold"] { border-left-color: var(--green-bright); }
+.action-desc[data-action="suppress"] { border-left-color: var(--red-bright); }
+.action-desc[data-action="overwatch"] { border-left-color: var(--gold-bright); }
+.action-desc[data-action="assault"] { border-left-color: #93c5fd; }
+
+.slowmo-banner {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(30, 58, 138, 0.92);
+  border: 1px solid #93c5fd;
+  color: #dbeafe;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 5px 12px;
+  border-radius: 999px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.assault-tip {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 16px);
+  background: rgba(69, 26, 3, 0.92);
+  border: 1px solid var(--gold-bright);
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 8px;
+  pointer-events: none;
+  text-align: center;
+}
+@media (min-width: 900px) {
+  .action-desc { max-width: 920px; width: 100%; margin: 0 auto; font-size: 13.5px; }
+}
+@media (max-width: 420px) {
+  .action-desc { font-size: 12px; padding: 4px 7px; }
+  .btn-hint { padding: 0 7px; font-size: 11.5px; }
+  .top-right { gap: 4px; }
+}
+@media (max-width: 560px) {
+  .top-bar { flex-wrap: wrap; row-gap: 5px; }
+  .top-left { flex: 1 1 100%; }
+  .top-right { width: 100%; justify-content: flex-end; }
+  .mission-name, .mission-obj { overflow: visible; text-overflow: clip; }
+}
