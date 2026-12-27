@@ -18,6 +18,7 @@
   // DOM refs
   const $ = (id) => document.getElementById(id);
   const screenLobby = $("screenLobby");
+  const screenStaging = $("screenStaging");
   const screenGame = $("screenGame");
   const headerSub = $("headerSub");
   const soundIcon = $("soundIcon");
@@ -75,6 +76,119 @@
     return mm + ":" + ss;
   }
 
+
+  const brailleReadout = $("brailleReadout");
+  let feltReadout = "";
+  let feltKind = "";
+
+  // Standard English Braille letter cells, plus blank, capital sign, and number sign.
+  // Fictional pads must never land on these, so a Braille reader cannot decode them.
+  const REAL_BRAILLE = new Set([
+    0, 1, 3, 5, 7, 9, 10, 11, 13, 14, 15, 17, 19, 21, 23, 25, 26, 27, 29, 30, 31,
+    32, 37, 39, 45, 53, 58, 60, 61
+  ]);
+
+  function hash32(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function brailleMask(slot, value) {
+    const seed = String(state && state.seed) + "|" + String(state && state.serial) + "|" + slot + "|" + String(value);
+    let h = hash32(seed);
+    let mask = h % 64;
+    let guard = 0;
+    while (REAL_BRAILLE.has(mask) && guard < 80) {
+      h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+      mask = h % 64;
+      guard++;
+    }
+    if (REAL_BRAILLE.has(mask)) mask = 42;
+    return mask;
+  }
+
+  function makeBraillePad(slot, value) {
+    const pad = document.createElement("button");
+    pad.type = "button";
+    pad.className = "braille-pad";
+    pad.dataset.braille = slot;
+    pad.setAttribute("aria-label", "Raised dot pad");
+    const mask = brailleMask(slot, value);
+    const grid = document.createElement("span");
+    grid.className = "braille-grid";
+    // Visual order: dot1, dot4 / dot2, dot5 / dot3, dot6
+    const order = [0, 3, 1, 4, 2, 5];
+    order.forEach((bit) => {
+      const dot = document.createElement("i");
+      dot.className = "bdot" + ((mask & (1 << bit)) ? " on" : "");
+      grid.appendChild(dot);
+    });
+    pad.appendChild(grid);
+    return pad;
+  }
+
+  function feltMessage(slot) {
+    if (!state) return "";
+    if (slot === "serial") return "Felt Braille: Serial " + state.serial;
+    if (slot === "batteries") {
+      const n = state.batteries;
+      return "Felt Braille: " + n + (n === 1 ? " Battery" : " Batteries");
+    }
+    if (slot === "timer") return "Felt Braille: Timer " + formatTime(state.remainingSec);
+    if (slot.indexOf("wire-") === 0) return "Felt Braille: Wire #" + (Number(slot.slice(5)) + 1);
+    if (slot === "button") {
+      const label = state.modules.button ? state.modules.button.label : "";
+      return 'Felt Braille: Button "' + label + '"';
+    }
+    if (slot.indexOf("key-") === 0) return "Felt Braille: Key " + slot.slice(4);
+    if (slot.indexOf("switch-") === 0) return "Felt Braille: Switch " + (Number(slot.slice(7)) + 1);
+    if (slot.indexOf("dial-") === 0) return "Felt Braille: Dial " + slot.slice(5);
+    if (slot === "turn") {
+      const dial = state.modules.dial;
+      const dir = dial ? DIRS[dial.pointerIndex] : "";
+      return "Felt Braille: Dial pointing " + dir;
+    }
+    if (slot === "arm") return "Felt Braille: Arm Switches";
+    if (slot === "lock") return "Felt Braille: Lock Dial";
+    if (slot.indexOf("mod-") === 0) {
+      const names = { wires: "Wires", button: "Big Button", tones: "Tone Keypad", switches: "Switches", dial: "Pressure Dial" };
+      return "Felt Braille: " + (names[slot.slice(4)] || "Module");
+    }
+    return "Felt Braille";
+  }
+
+  function paintReadout() {
+    if (!brailleReadout) return;
+    brailleReadout.classList.toggle("is-felt", feltKind === "felt");
+    brailleReadout.classList.toggle("is-blocked", feltKind === "blocked");
+    if (feltReadout) {
+      brailleReadout.textContent = feltReadout;
+      return;
+    }
+    brailleReadout.textContent = activeRole === "spotter"
+      ? "Raised-dot pads cannot be read by sight"
+      : "Tap a raised-dot pad to feel it";
+  }
+
+  function renderChassisMeta() {
+    const isDefuser = activeRole === "defuser";
+    bombSerial.textContent = "";
+    bombSerial.appendChild(makeBraillePad("serial", state.serial));
+
+    bombBatteries.textContent = "";
+    if (isDefuser) {
+      bombBatteries.appendChild(makeBraillePad("batteries", String(state.batteries)));
+    } else {
+      bombBatteries.textContent = "🔋".repeat(state.batteries) + " (" + state.batteries + ")";
+    }
+    updateTimerDisplay();
+    paintReadout();
+  }
+
   // ---- CLARITY MODAL ----
   function openInfo(key) {
     const card = INFO_CARDS[key];
@@ -112,45 +226,36 @@
     onlineStatusPill.textContent = "Checking…";
     onlineStatusPill.className = "pill pill-gold";
     const res = await Sync.listPublicGames();
-    if (!res.ok) {
+    if (res.local) {
       onlineStatusPill.textContent = "Local Mode";
       onlineStatusPill.className = "pill pill-gold";
-      onlineBanner.textContent = res.note;
+      onlineBanner.textContent = res.note || "Local staging is on until online sync is approved. Tabs on this device share the lobby.";
       onlineBanner.classList.remove("hidden");
-      openGamesList.innerHTML = '<div class="empty-list">No live online games yet — use Single Play (Switch Roles) on the left right now!</div>';
-      return;
+    } else {
+      onlineStatusPill.textContent = "Live";
+      onlineStatusPill.className = "pill pill-green";
+      onlineBanner.classList.add("hidden");
     }
-    onlineStatusPill.textContent = "Live";
-    onlineStatusPill.className = "pill pill-green";
-    onlineBanner.classList.add("hidden");
-    if (!res.games.length) {
+    const games = res.games || [];
+    if (!games.length) {
       openGamesList.innerHTML = '<div class="empty-list">No open public games right now. Host one above!</div>';
       return;
     }
     openGamesList.innerHTML = "";
-    res.games.forEach((g) => {
+    games.forEach((g) => {
       const row = document.createElement("div");
       row.className = "game-row";
-      const seats = g.seats || {};
-      const lv = g.state ? g.state.level : 1;
+      const count = Object.keys(g.players || {}).length;
       const lockIco = g.hasPassword ? "🔒 " : "";
+      const started = g.started ? " · Started" : "";
       row.innerHTML =
         '<div class="game-row-info">' +
           '<div class="game-row-title">' + lockIco + escapeHtml(g.name) + '</div>' +
-          '<div class="game-row-meta">Level ' + lv + ' · Tap an open role to join</div>' +
+          '<div class="game-row-meta">' + count + '/3 players' + started + ' · Tap Join, then pick any role</div>' +
         '</div>' +
-        '<div class="game-row-seats">' +
-          seatBtnHtml(g, "defuser", "🖐️ Defuser", seats.defuser) +
-          seatBtnHtml(g, "spotter", "👁️ Spotter", seats.spotter) +
-          seatBtnHtml(g, "expert", "📘 Expert", seats.expert) +
-        '</div>';
+        '<button class="join-btn" data-join-id="' + g.id + '" data-has-pass="' + (g.hasPassword ? "1" : "0") + '"' + (g.started || count >= 3 ? " disabled" : "") + '>Join</button>';
       openGamesList.appendChild(row);
     });
-  }
-
-  function seatBtnHtml(g, role, label, occupant) {
-    const taken = Boolean(occupant && occupant !== Sync.playerId);
-    return '<button class="seat-btn' + (taken ? " taken" : "") + '" data-join-id="' + g.id + '" data-join-role="' + role + '" data-has-pass="' + (g.hasPassword ? "1" : "0") + '" data-pass="' + escapeHtml(g.password || "") + '"' + (taken ? " disabled" : "") + '>' + label + '</button>';
   }
 
   function escapeHtml(s) {
@@ -161,11 +266,124 @@
     stopTimer();
     Sync.leaveOnlineGame();
     screenGame.classList.add("hidden");
+    if (screenStaging) screenStaging.classList.add("hidden");
     resultModal.classList.add("hidden");
     screenLobby.classList.remove("hidden");
     headerSub.textContent = "3-Player Asymmetric Defusal";
     refreshLocalSaveUI();
     setOnlineLobbyIdle();
+  }
+
+
+  let stagingRoom = null;
+
+  function roleLabel(role) {
+    if (role === "spotter") return "Spotter";
+    if (role === "expert") return "Expert";
+    return "Defuser";
+  }
+
+  function stagingGate(room) {
+    const players = Object.values((room && room.players) || {});
+    const counts = { defuser: 0, spotter: 0, expert: 0 };
+    players.forEach((p) => {
+      if (p && counts[p.role] != null) counts[p.role] += 1;
+    });
+    const dups = Object.keys(counts).filter((r) => counts[r] > 1);
+    if (dups.length) {
+      const role = dups[0];
+      return {
+        ready: false,
+        kind: "dup",
+        dups,
+        text: "Duplicate role: " + counts[role] + " players picked " + roleLabel(role) + " — switch so everyone has a different role.",
+      };
+    }
+    if (players.length < 3) {
+      return {
+        ready: false,
+        kind: "wait",
+        dups: [],
+        text: "Waiting for players (" + players.length + "/3) — all 3 roles must be filled by different players.",
+      };
+    }
+    const unique = new Set(players.map((p) => p.role));
+    if (players.length === 3 && unique.size === 3) {
+      return { ready: true, kind: "ready", dups: [], text: "All 3 roles ready!" };
+    }
+    return {
+      ready: false,
+      kind: "wait",
+      dups: [],
+      text: "Waiting for players (" + players.length + "/3) — all 3 roles must be filled by different players.",
+    };
+  }
+
+  function renderStaging(room) {
+    if (!room) return;
+    stagingRoom = room;
+    $("stagingName").textContent = room.name || "Open Game";
+    const players = Object.entries(room.players || {}).map(([id, p]) => ({ id, ...p }));
+    players.sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+    $("stagingCount").textContent = players.length + " / 3 players";
+    $("stagingPlayers").innerHTML = players.map((p) => {
+      const you = p.id === Sync.playerId ? " you" : "";
+      return '<span class="staging-player' + you + '">' + escapeHtml(p.name || "Player") + (p.id === Sync.playerId ? " (You)" : "") + " · " + roleLabel(p.role) + "</span>";
+    }).join("") || '<span class="staging-player">No players yet</span>';
+
+    const gate = stagingGate(room);
+    const mine = (room.players || {})[Sync.playerId];
+    ["defuser", "spotter", "expert"].forEach((role) => {
+      const card = document.querySelector('.stage-role[data-role="' + role + '"]');
+      if (!card) return;
+      const names = players.filter((p) => p.role === role).map((p) => p.name || "Player");
+      const dup = gate.dups.includes(role);
+      card.classList.toggle("dup", dup);
+      card.classList.toggle("mine", Boolean(mine && mine.role === role));
+      const badge = card.querySelector(".dup-badge");
+      if (badge) badge.classList.toggle("hidden", !dup);
+      const nameEl = card.querySelector(".stage-role-names");
+      if (nameEl) nameEl.textContent = names.length ? names.join(", ") : "No one yet";
+    });
+
+    const status = $("stagingStatus");
+    status.textContent = gate.text;
+    status.className = "staging-status is-" + gate.kind;
+    const startBtn = $("btnStartMission");
+    startBtn.disabled = !gate.ready;
+  }
+
+  function showStaging(room) {
+    mode = "online";
+    screenLobby.classList.add("hidden");
+    screenGame.classList.add("hidden");
+    resultModal.classList.add("hidden");
+    screenStaging.classList.remove("hidden");
+    headerSub.textContent = "Mission Staging";
+    renderStaging(room);
+    Sync.startRoomPolling((remote) => {
+      if (!remote) return;
+      if (remote.started) {
+        enterOnlineMission(remote);
+        return;
+      }
+      if (!screenStaging.classList.contains("hidden")) renderStaging(remote);
+      else if (mode === "online" && remote.state) {
+        state = remote.state;
+        renderAll();
+      }
+    });
+  }
+
+  function enterOnlineMission(room) {
+    const me = room.players && room.players[Sync.playerId];
+    const role = (me && me.role) || "defuser";
+    mode = "online";
+    lockedRole = role;
+    activeRole = role;
+    state = room.state || state || generateLevel(1);
+    screenStaging.classList.add("hidden");
+    enterGameScreen();
   }
 
   // ---- START / RESUME GAME ----
@@ -215,9 +433,23 @@
   }
 
   function updateTimerDisplay() {
+    if (!state) return;
     const txt = formatTime(state.remainingSec);
     hudTimer.textContent = txt;
-    chassisTimer.textContent = txt;
+    if (activeRole === "defuser") {
+      if (chassisTimer.dataset.shown !== txt || !chassisTimer.querySelector(".braille-pad")) {
+        chassisTimer.dataset.shown = txt;
+        chassisTimer.textContent = "";
+        chassisTimer.classList.add("braille-timer");
+        const pad = makeBraillePad("timer", txt);
+        chassisTimer.appendChild(pad);
+      }
+      chassisTimer.onclick = null;
+    } else {
+      chassisTimer.dataset.shown = "";
+      chassisTimer.classList.remove("braille-timer");
+      chassisTimer.textContent = txt;
+    }
   }
 
   // ---- STATE MUTATIONS ----
@@ -291,6 +523,8 @@
       return;
     }
     activeRole = role;
+    feltReadout = "";
+    feltKind = "";
     Audio.playClick();
     renderAll();
   }
@@ -339,8 +573,7 @@
     if (showBomb) {
       // STRICT grayscale for Defuser, full color for Spotter
       bombChassis.classList.toggle("bw-mode", activeRole === "defuser");
-      bombSerial.textContent = state.serial;
-      bombBatteries.textContent = "🔋".repeat(state.batteries) + " (" + state.batteries + ")";
+      renderChassisMeta();
       renderModules();
     }
 
@@ -389,9 +622,24 @@
 
       const head = document.createElement("div");
       head.className = "mod-head";
-      head.innerHTML =
-        '<button class="mod-title-btn" data-info="mod-' + key + '">' + titles[key] + ' <span style="opacity:.65;font-size:11px">ℹ️</span></button>' +
-        '<span class="mod-status-led' + (mod.solved ? " solved" : "") + '" title="' + (mod.solved ? "Solved" : "Active") + '"></span>';
+      const icons = { wires: "⚡", button: "🔴", tones: "🔊", switches: "🎚️", dial: "🧭" };
+      if (isDefuser) {
+        const titleBtn = document.createElement("button");
+        titleBtn.className = "mod-title-btn";
+        titleBtn.dataset.info = "mod-" + key;
+        const ico = document.createElement("span");
+        ico.className = "mod-icon-only";
+        ico.textContent = icons[key];
+        titleBtn.appendChild(ico);
+        head.appendChild(titleBtn);
+        head.appendChild(makeBraillePad("mod-" + key, key));
+      } else {
+        head.innerHTML =
+          '<button class="mod-title-btn" data-info="mod-' + key + '">' + titles[key] + ' <span style="opacity:.65;font-size:11px">ℹ️</span></button>';
+      }
+      const led = document.createElement("span");
+      led.className = "mod-status-led" + (mod.solved ? " solved" : "");
+      head.appendChild(led);
       box.appendChild(head);
 
       if (key === "wires") box.appendChild(buildWiresModule(mod, isDefuser, isSpotter));
@@ -409,15 +657,27 @@
     const rack = document.createElement("div");
     rack.className = "wires-rack";
     mod.wires.forEach((color, idx) => {
-      const row = document.createElement("button");
-      row.className = "wire-row" + (isDefuser ? " mod-interactive" : "");
-      row.disabled = !isDefuser || mod.solved || mod.cut[idx] || state.status !== "playing";
-      const tagText = isSpotter ? color.toUpperCase() : (mod.cut[idx] ? "CUT" : "WIRE");
-      row.innerHTML =
-        '<span class="wire-num">#' + (idx + 1) + '</span>' +
-        '<span class="wire-cable c-' + color + (mod.cut[idx] ? " cut" : "") + '"></span>' +
-        '<span class="wire-tag">' + tagText + '</span>';
-      row.addEventListener("click", () => {
+      const row = document.createElement("div");
+      row.className = "wire-row";
+
+      if (isDefuser) {
+        row.appendChild(makeBraillePad("wire-" + idx, String(idx + 1)));
+      } else {
+        const num = document.createElement("span");
+        num.className = "wire-num";
+        num.textContent = "#" + (idx + 1);
+        row.appendChild(num);
+      }
+
+      const cut = document.createElement("button");
+      cut.type = "button";
+      cut.className = "wire-cut" + (isDefuser ? " mod-interactive" : "");
+      cut.disabled = !isDefuser || mod.solved || mod.cut[idx] || state.status !== "playing";
+      cut.setAttribute("aria-label", "Cut wire");
+      const cable = document.createElement("span");
+      cable.className = "wire-cable c-" + color + (mod.cut[idx] ? " cut" : "");
+      cut.appendChild(cable);
+      cut.addEventListener("click", () => {
         if (!isDefuser || mod.solved || mod.cut[idx] || state.status !== "playing") return;
         Audio.playSnip();
         mod.cut[idx] = true;
@@ -427,6 +687,14 @@
           addStrike("Wrong wire (#" + (idx + 1) + ")!");
         }
       });
+      row.appendChild(cut);
+
+      const tag = document.createElement("span");
+      tag.className = "wire-tag";
+      if (isSpotter) tag.textContent = color.toUpperCase();
+      else if (mod.cut[idx]) tag.textContent = "";
+      else tag.textContent = "";
+      row.appendChild(tag);
       rack.appendChild(row);
     });
     return rack;
@@ -439,7 +707,8 @@
 
     const btn = document.createElement("button");
     btn.className = "big-btn c-" + mod.color + (mod.holding ? " pressed" : "") + (isDefuser ? " mod-interactive" : "");
-    btn.textContent = mod.label;
+    btn.textContent = "";
+    btn.setAttribute("aria-label", "Big button");
     btn.disabled = !isDefuser || mod.solved || state.status !== "playing";
 
     const stripCol = document.createElement("div");
@@ -449,8 +718,8 @@
     const stripLbl = document.createElement("div");
     stripLbl.className = "strip-lbl";
     stripLbl.textContent = mod.holding
-      ? (isSpotter ? mod.stripColor.toUpperCase() + " STRIP" : "HOLDING…")
-      : (isSpotter ? mod.color.toUpperCase() + " BTN" : "LED STRIP");
+      ? (isSpotter ? mod.stripColor.toUpperCase() + " STRIP" : "")
+      : (isSpotter ? mod.color.toUpperCase() + " BTN" : "");
     stripCol.appendChild(strip);
     stripCol.appendChild(stripLbl);
 
@@ -465,7 +734,7 @@
         buttonHoldTimer = setTimeout(() => {
           mod.holding = true;
           strip.className = "led-strip lit-" + mod.stripColor;
-          stripLbl.textContent = "HOLDING…";
+          stripLbl.textContent = isSpotter ? mod.stripColor.toUpperCase() + " STRIP" : "";
           commitState();
         }, 280);
       };
@@ -504,6 +773,8 @@
     }
 
     bay.appendChild(btn);
+    const wordPad = makeBraillePad("button", mod.label);
+    bay.appendChild(wordPad);
     bay.appendChild(stripCol);
     return bay;
   }
@@ -517,7 +788,7 @@
     top.className = "tones-top";
     const modeWrap = document.createElement("div");
     modeWrap.className = "mode-led-wrap";
-    modeWrap.innerHTML = '<span class="mode-led c-' + mod.modeColor + '"></span><span>' + (isSpotter ? "MODE: " + mod.modeColor.toUpperCase() : "MODE LED") + '</span>';
+    modeWrap.innerHTML = '<span class="mode-led c-' + mod.modeColor + '"></span>' + (isSpotter ? '<span>MODE: ' + mod.modeColor.toUpperCase() + '</span>' : "");
     top.appendChild(modeWrap);
 
     if (isSpotter) {
@@ -535,7 +806,7 @@
     } else {
       const mutedTag = document.createElement("span");
       mutedTag.style.cssText = "font-size:10.5px;color:var(--muted);font-weight:700;";
-      mutedTag.textContent = "SPOTTER AUDIO";
+      mutedTag.textContent = "🔊";
       top.appendChild(mutedTag);
     }
     bay.appendChild(top);
@@ -557,7 +828,12 @@
     for (let i = 0; i < 3; i++) {
       const slot = document.createElement("div");
       slot.className = "kp-slot";
-      slot.textContent = mod.entered[i] || "•";
+      if (isDefuser) {
+        slot.textContent = "";
+        slot.classList.toggle("filled", Boolean(mod.entered[i]));
+      } else {
+        slot.textContent = mod.entered[i] || "•";
+      }
       prog.appendChild(slot);
     }
     bay.appendChild(prog);
@@ -565,9 +841,13 @@
     const kp = document.createElement("div");
     kp.className = "keypad-grid";
     ["A", "B", "C", "D"].forEach((letter) => {
+      const cell = document.createElement("div");
+      cell.className = "kp-cell";
+      cell.appendChild(makeBraillePad("key-" + letter, letter));
       const b = document.createElement("button");
       b.className = "kp-btn" + (isDefuser ? " mod-interactive" : "");
-      b.textContent = letter;
+      b.textContent = "";
+      b.setAttribute("aria-label", "Keypad key");
       b.disabled = !isDefuser || mod.solved || state.status !== "playing";
       b.addEventListener("click", () => {
         if (!isDefuser || mod.solved || state.status !== "playing") return;
@@ -586,7 +866,8 @@
           addStrike("Wrong keypad code (" + letter + ")!");
         }
       });
-      kp.appendChild(b);
+      cell.appendChild(b);
+      kp.appendChild(cell);
     });
     bay.appendChild(kp);
     return bay;
@@ -611,7 +892,7 @@
       const tog = document.createElement("button");
       tog.className = "sw-toggle " + (mod.states[idx] ? "up" : "down") + (isDefuser ? " mod-interactive" : "");
       tog.disabled = !isDefuser || mod.solved || state.status !== "playing";
-      tog.innerHTML = '<span class="sw-handle">' + (mod.states[idx] ? "UP" : "DN") + '</span>';
+      tog.innerHTML = '<span class="sw-handle">' + (isSpotter ? (mod.states[idx] ? "UP" : "DN") : "") + '</span>';
       tog.addEventListener("click", () => {
         if (!isDefuser || mod.solved || state.status !== "playing") return;
         Audio.playSwitch();
@@ -621,10 +902,14 @@
       });
       col.appendChild(tog);
 
-      const lbl = document.createElement("span");
-      lbl.className = "sw-lbl";
-      lbl.textContent = isSpotter ? color.slice(0, 3).toUpperCase() : "S" + (idx + 1);
-      col.appendChild(lbl);
+      if (isDefuser) {
+        col.appendChild(makeBraillePad("switch-" + idx, String(idx + 1)));
+      } else {
+        const lbl = document.createElement("span");
+        lbl.className = "sw-lbl";
+        lbl.textContent = color.slice(0, 3).toUpperCase();
+        col.appendChild(lbl);
+      }
 
       row.appendChild(col);
     });
@@ -632,7 +917,7 @@
 
     const arm = document.createElement("button");
     arm.className = "arm-btn" + (isDefuser ? " mod-interactive" : "");
-    arm.textContent = mod.solved ? "✓ ARMED & SOLVED" : "🔒 ARM SWITCHES";
+    arm.textContent = isDefuser ? (mod.solved ? "✓" : "🔒") : (mod.solved ? "✓ ARMED & SOLVED" : "🔒 ARM SWITCHES");
     arm.disabled = !isDefuser || mod.solved || state.status !== "playing";
     arm.addEventListener("click", () => {
       if (!isDefuser || mod.solved || state.status !== "playing") return;
@@ -643,7 +928,15 @@
         addStrike("Switch pattern mismatch!");
       }
     });
-    bay.appendChild(arm);
+    if (isDefuser) {
+      const wrap = document.createElement("div");
+      wrap.className = "ctrl-with-braille";
+      wrap.appendChild(makeBraillePad("arm", "arm"));
+      wrap.appendChild(arm);
+      bay.appendChild(wrap);
+    } else {
+      bay.appendChild(arm);
+    }
     return bay;
   }
 
@@ -657,7 +950,12 @@
     DIRS.forEach((dir) => {
       const q = document.createElement("div");
       q.className = "dial-quad dial-q-" + dir + " c-" + mod.zones[dir];
-      q.textContent = isSpotter ? dir + "·" + mod.zones[dir][0].toUpperCase() : dir;
+      if (isDefuser) {
+        q.textContent = "";
+        q.appendChild(makeBraillePad("dial-" + dir, dir));
+      } else {
+        q.textContent = dir + "·" + mod.zones[dir][0].toUpperCase();
+      }
       face.appendChild(q);
     });
 
@@ -674,7 +972,8 @@
 
     const rotBtn = document.createElement("button");
     rotBtn.className = "arm-btn" + (isDefuser ? " mod-interactive" : "");
-    rotBtn.textContent = "↻ Turn (" + DIRS[mod.pointerIndex] + ")";
+    rotBtn.textContent = isDefuser ? "↻" : "↻ Turn (" + DIRS[mod.pointerIndex] + ")";
+    rotBtn.setAttribute("aria-label", "Turn dial");
     rotBtn.disabled = !isDefuser || mod.solved || state.status !== "playing";
     rotBtn.addEventListener("click", () => {
       if (!isDefuser || mod.solved || state.status !== "playing") return;
@@ -686,7 +985,7 @@
 
     const lockBtn = document.createElement("button");
     lockBtn.className = "arm-btn" + (isDefuser ? " mod-interactive" : "");
-    lockBtn.textContent = mod.solved ? "✓ LOCKED" : "🔒 LOCK";
+    lockBtn.textContent = isDefuser ? (mod.solved ? "✓" : "🔒") : (mod.solved ? "✓ LOCKED" : "🔒 LOCK");
     lockBtn.disabled = !isDefuser || mod.solved || state.status !== "playing";
     lockBtn.addEventListener("click", () => {
       if (!isDefuser || mod.solved || state.status !== "playing") return;
@@ -698,8 +997,21 @@
       }
     });
 
-    ctrls.appendChild(rotBtn);
-    ctrls.appendChild(lockBtn);
+    if (isDefuser) {
+      const turnWrap = document.createElement("div");
+      turnWrap.className = "ctrl-with-braille";
+      turnWrap.appendChild(makeBraillePad("turn", DIRS[mod.pointerIndex]));
+      turnWrap.appendChild(rotBtn);
+      const lockWrap = document.createElement("div");
+      lockWrap.className = "ctrl-with-braille";
+      lockWrap.appendChild(makeBraillePad("lock", "lock"));
+      lockWrap.appendChild(lockBtn);
+      ctrls.appendChild(turnWrap);
+      ctrls.appendChild(lockWrap);
+    } else {
+      ctrls.appendChild(rotBtn);
+      ctrls.appendChild(lockBtn);
+    }
     bay.appendChild(ctrls);
     return bay;
   }
@@ -788,48 +1100,34 @@
     const init = generateLevel(lv);
     const res = await Sync.hostPublicGame({ name, password, role, initialState: init });
     if (!res.ok) {
-      showToast("Online lobby unavailable — use Single Play!");
+      showToast(res.note || "Could not host game");
       refreshOnlineLobby();
       return;
     }
-    mode = "online";
-    lockedRole = role;
-    activeRole = role;
-    state = init;
-    enterGameScreen();
-    Sync.startPolling((remote) => {
-      if (!remote) return;
-      state = remote;
-      renderAll();
-    });
+    showStaging(res.game);
   });
 
   openGamesList.addEventListener("click", async (e) => {
-    const btn = e.target.closest(".seat-btn");
+    const btn = e.target.closest(".join-btn");
     if (!btn || btn.disabled) return;
     const gameId = btn.dataset.joinId;
-    const role = btn.dataset.joinRole;
     const hasPass = btn.dataset.hasPass === "1";
-    const expectedPass = btn.dataset.pass || "";
     if (hasPass) {
-      pendingPassJoin = { gameId, role, expectedPass };
+      pendingPassJoin = { gameId };
       $("joinPassInput").value = "";
       passModal.classList.remove("hidden");
       return;
     }
-    await completeOnlineJoin(gameId, role);
+    await completeOnlineJoin(gameId, "");
   });
 
   $("btnConfirmPass").addEventListener("click", async () => {
     if (!pendingPassJoin) return;
-    if ($("joinPassInput").value.trim() !== pendingPassJoin.expectedPass) {
-      showToast("Incorrect password");
-      return;
-    }
-    const { gameId, role } = pendingPassJoin;
+    const { gameId } = pendingPassJoin;
+    const pass = $("joinPassInput").value.trim();
     pendingPassJoin = null;
     passModal.classList.add("hidden");
-    await completeOnlineJoin(gameId, role);
+    await completeOnlineJoin(gameId, pass);
   });
 
   $("btnCancelPass").addEventListener("click", () => {
@@ -837,24 +1135,40 @@
     passModal.classList.add("hidden");
   });
 
-  async function completeOnlineJoin(gameId, role) {
-    const res = await Sync.joinPublicGame(gameId, role);
+  async function completeOnlineJoin(gameId, password) {
+    const res = await Sync.joinPublicGame(gameId, password || "");
     if (!res.ok) {
       showToast(res.note || "Could not join game");
       refreshOnlineLobby();
       return;
     }
-    mode = "online";
-    lockedRole = role;
-    activeRole = role;
-    state = res.game.state || generateLevel(1);
-    enterGameScreen();
-    Sync.startPolling((remote) => {
-      if (!remote) return;
-      state = remote;
-      renderAll();
-    });
+    showStaging(res.game);
   }
+
+
+  $("stagingRoles").addEventListener("click", async (e) => {
+    const card = e.target.closest(".stage-role");
+    if (!card || !stagingRoom || stagingRoom.started) return;
+    const role = card.dataset.role;
+    const room = await Sync.setMyRole(role);
+    if (room) renderStaging(room);
+  });
+
+  $("btnStartMission").addEventListener("click", async () => {
+    const room = await Sync.getRoom();
+    const gate = stagingGate(room);
+    if (!gate.ready) {
+      if (room) renderStaging(room);
+      return;
+    }
+    const started = await Sync.startMission();
+    if (started.ok) enterOnlineMission(started.game || room);
+  });
+
+  $("btnLeaveStaging").addEventListener("click", () => {
+    stagingRoom = null;
+    showLobby();
+  });
 
   roleTabs.addEventListener("click", (e) => {
     const tab = e.target.closest(".role-tab");
@@ -923,6 +1237,27 @@
   });
 
   $("btnResultMenu").addEventListener("click", () => showLobby());
+
+
+  bombStage.addEventListener("click", (e) => {
+    const pad = e.target.closest("[data-braille]");
+    if (!pad || !bombStage.contains(pad)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (activeRole === "spotter") {
+      feltReadout = "Only Defuser can read Braille by touch";
+      feltKind = "blocked";
+      paintReadout();
+      Audio.playClick();
+      return;
+    }
+    if (activeRole !== "defuser") return;
+    feltReadout = feltMessage(pad.dataset.braille);
+    feltKind = "felt";
+    paintReadout();
+    if (Audio.playBrailleTick) Audio.playBrailleTick();
+    else Audio.playClick();
+  });
 
   // Expose lightweight helper for automated verification
   window.BlindWireApp = {

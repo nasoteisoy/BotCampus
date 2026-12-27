@@ -97,7 +97,7 @@
             <span class="pill pill-gold" id="onlineStatusPill">Checking…</span>
           </div>
           <p class="panel-copy">
-            No room numbers — tap any open game below to join an empty seat, or host a new public game (password optional).
+            No room numbers — tap any open game below to join, then pick any role. The mission starts only when all 3 players have different roles.
           </p>
 
           <div id="onlineBanner" class="notice-banner hidden"></div>
@@ -128,6 +128,50 @@
           </div>
         </section>
       </div>
+    </main>
+
+
+    <!-- MISSION STAGING LOBBY -->
+    <main id="screenStaging" class="screen screen-staging hidden">
+      <section class="panel-card staging-card">
+        <div class="panel-head">
+          <div>
+            <div class="hero-badge">MISSION STAGING</div>
+            <h2 class="staging-title" id="stagingName">Vault Alpha</h2>
+          </div>
+          <span class="pill pill-blue" id="stagingCount">1 / 3 players</span>
+        </div>
+        <p class="panel-copy">Players can pick any role. The mission starts only when all 3 players have different roles.</p>
+        <div class="staging-players" id="stagingPlayers"></div>
+        <div class="staging-roles" id="stagingRoles">
+          <button class="stage-role" data-role="defuser" type="button">
+            <span class="stage-role-ico">🖐️</span>
+            <span class="stage-role-name">Defuser</span>
+            <span class="stage-role-tag">B&amp;W</span>
+            <span class="dup-badge hidden">Duplicate role</span>
+            <span class="stage-role-names" data-names="defuser">No one yet</span>
+          </button>
+          <button class="stage-role" data-role="spotter" type="button">
+            <span class="stage-role-ico">👁️</span>
+            <span class="stage-role-name">Spotter</span>
+            <span class="stage-role-tag">Color + Audio</span>
+            <span class="dup-badge hidden">Duplicate role</span>
+            <span class="stage-role-names" data-names="spotter">No one yet</span>
+          </button>
+          <button class="stage-role" data-role="expert" type="button">
+            <span class="stage-role-ico">📘</span>
+            <span class="stage-role-name">Expert</span>
+            <span class="stage-role-tag">Rulebook</span>
+            <span class="dup-badge hidden">Duplicate role</span>
+            <span class="stage-role-names" data-names="expert">No one yet</span>
+          </button>
+        </div>
+        <p class="staging-status" id="stagingStatus">Waiting for players (1/3) — all 3 roles must be filled by different players.</p>
+        <div class="btn-row">
+          <button id="btnStartMission" class="btn btn-primary" type="button" disabled>Start Mission</button>
+          <button id="btnLeaveStaging" class="btn btn-ghost" type="button">Leave Lobby</button>
+        </div>
+      </section>
     </main>
 
     <!-- GAME SCREEN -->
@@ -191,18 +235,19 @@
 
       <!-- BOMB VIEW (Defuser = strict B&W interactive; Spotter = full color read-only) -->
       <section id="bombStage" class="bomb-stage">
+        <div id="brailleReadout" class="braille-readout" aria-live="polite">Tap a raised-dot pad to feel it</div>
         <div id="bombChassis" class="bomb-chassis">
           <!-- Steel Plate Header: Serial + Batteries + Audio Beacon -->
           <div class="chassis-plate">
             <div class="plate-group">
-              <button class="plate-badge" data-info="meta-serial" title="Serial Number">
+              <div class="plate-badge" id="serialBadge">
                 <span class="plate-lbl">SERIAL #</span>
-                <span class="plate-val" id="bombSerial">K4-7B9</span>
-              </button>
-              <button class="plate-badge" data-info="meta-batteries" title="Batteries">
+                <span class="plate-val" id="bombSerial"></span>
+              </div>
+              <div class="plate-badge" id="batteryBadge" data-info="meta-batteries">
                 <span class="plate-lbl">BATTERIES</span>
-                <span class="plate-val" id="bombBatteries">🔋🔋 (2)</span>
-              </button>
+                <span class="plate-val" id="bombBatteries"></span>
+              </div>
             </div>
             <div class="plate-group">
               <div class="chassis-timer" id="chassisTimer">02:30</div>

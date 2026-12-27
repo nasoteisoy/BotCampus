@@ -42,6 +42,10 @@
     playClick() {
       beep(320, 0.05, "triangle", 0.12);
     },
+    playBrailleTick() {
+      beep(180, 0.03, "triangle", 0.07);
+      beep(920, 0.025, "square", 0.035, 0.02);
+    },
     playSnip() {
       beep(780, 0.04, "sawtooth", 0.11, 0);
       beep(220, 0.06, "square", 0.08, 0.03);
