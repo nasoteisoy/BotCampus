@@ -1,0 +1,577 @@
+:root {
+  --bg-deep: #11151d;
+  --bg-panel: rgba(16, 23, 34, 0.92);
+  --bg-panel-solid: #121a26;
+  --border-steel: rgba(100, 148, 190, 0.34);
+  --text-main: #edf4fb;
+  --text-dim: #9db2c8;
+  --blue: #38bdf8;
+  --blue-strong: #0ea5e9;
+  --green: #34d399;
+  --gold: #f59e0b;
+  --red: #f87171;
+  --red-strong: #ef4444;
+  --radius: 10px;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-deep);
+  color: var(--text-main);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* Top bar */
+#topbar {
+  flex: 0 0 auto;
+  height: 44px;
+  padding: 0 10px;
+  background: #0e141f;
+  border-bottom: 1px solid var(--border-steel);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 20;
+}
+
+.top-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.game-badge {
+  background: linear-gradient(135deg, #0284c7, #0369a1);
+  color: #fff;
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(125, 211, 252, 0.5);
+}
+
+.level-title {
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.07em;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.step-pill {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.top-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-btn {
+  background: #182334;
+  color: var(--text-main);
+  border: 1px solid var(--border-steel);
+  border-radius: 7px;
+  height: 30px;
+  min-width: 36px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hud-btn:hover {
+  border-color: var(--blue);
+  background: #1e2e44;
+}
+
+.hud-btn.active {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: var(--blue);
+  color: #bae6fd;
+}
+
+/* Main Battlefield Stage */
+#stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: #191d24;
+}
+
+#battlefield {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.slowmo-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  background: rgba(14, 165, 233, 0.22);
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  color: #bae6fd;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 4px 8px;
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Captain Comms Panel (Bottom-Right) */
+.captain-panel {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: min(350px, calc(100% - 24px));
+  background: var(--bg-panel);
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(186, 230, 253, 0.14);
+  backdrop-filter: blur(8px);
+  z-index: 15;
+  overflow: hidden;
+  transition: transform 0.18s ease;
+}
+
+.captain-panel.flash {
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35), 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+
+.captain-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 9px;
+  background: rgba(10, 16, 25, 0.85);
+  border-bottom: 1px solid rgba(100, 148, 190, 0.25);
+}
+
+.captain-id {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.comms-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+}
+
+.captain-name {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #bae6fd;
+}
+
+.captain-tools {
+  display: flex;
+  gap: 4px;
+}
+
+.mini-btn {
+  background: rgba(30, 41, 59, 0.9);
+  color: var(--text-dim);
+  border: 1px solid rgba(100, 148, 190, 0.3);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mini-btn:hover {
+  color: #fff;
+  border-color: var(--blue);
+}
+
+.captain-body {
+  display: flex;
+  gap: 10px;
+  padding: 9px 10px;
+  align-items: flex-start;
+}
+
+.captain-panel.collapsed .captain-body {
+  display: none;
+}
+
+.captain-avatar {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  overflow: hidden;
+  background: #0d1420;
+}
+
+.captain-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.captain-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  color: #fbbf24;
+  margin-bottom: 3px;
+}
+
+.captain-tag.behavior {
+  color: #34d399;
+}
+
+.captain-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.38;
+  color: var(--text-main);
+}
+
+.captain-text strong {
+  color: #7dd3fc;
+}
+
+/* Command Dock (Bottom — NO squad bar!) */
+#command-dock {
+  flex: 0 0 auto;
+  background: #0d131d;
+  border-top: 1px solid var(--border-steel);
+  padding: 6px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+}
+
+.action-desc-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  overflow: hidden;
+}
+
+.selection-status {
+  font-weight: 700;
+  color: #7dd3fc;
+  white-space: nowrap;
+}
+
+.action-desc-text {
+  color: #d6e4f2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+}
+
+.action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.act-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(120, 160, 200, 0.34);
+  background: #162131;
+  color: var(--text-main);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.act-btn:hover {
+  background: #1d2d44;
+  border-color: var(--blue);
+}
+
+.act-btn:active {
+  transform: scale(0.97);
+}
+
+.act-btn.selected {
+  background: rgba(14, 165, 233, 0.25);
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28);
+  color: #fff;
+}
+
+.act-btn.recommended {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35);
+  animation: pulseGold 1.4s infinite;
+}
+
+.act-btn .act-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.act-btn svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+@keyframes pulseGold {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35); }
+  50% { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.7); }
+}
+
+/* Victory Overlay */
+.victory-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 13, 21, 0.78);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 30;
+}
+
+.victory-card {
+  width: min(440px, 100%);
+  background: linear-gradient(160deg, #131e2e, #0d1520);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  border-radius: 16px;
+  padding: 22px 20px;
+  text-align: center;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+}
+
+.victory-eyebrow {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--green);
+  margin-bottom: 6px;
+}
+
+.victory-title {
+  margin: 0 0 10px;
+  font-size: 22px;
+  letter-spacing: 0.04em;
+  color: #fff;
+}
+
+.victory-sub {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.victory-sub strong {
+  color: #fbbf24;
+}
+
+.victory-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+
+.victory-badges span {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #bae6fd;
+}
+
+.victory-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.primary-btn {
+  background: linear-gradient(135deg, #0284c7, #0ea5e9);
+  color: #fff;
+  border: 1px solid #7dd3fc;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.secondary-btn {
+  background: #1a2638;
+  color: var(--text-main);
+  border: 1px solid var(--border-steel);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Compact Phone Portrait Layout (360x800) */
+@media (max-width: 600px) {
+  #topbar {
+    height: 40px;
+    padding: 0 8px;
+  }
+  .level-title {
+    font-size: 12px;
+  }
+  .step-pill {
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+  .hud-btn {
+    height: 28px;
+    min-width: 30px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .captain-panel {
+    right: 8px;
+    bottom: 8px;
+    width: min(262px, calc(100% - 16px));
+  }
+  .captain-avatar {
+    width: 40px;
+    height: 40px;
+  }
+  .captain-avatar svg {
+    width: 40px;
+    height: 40px;
+  }
+  .captain-body {
+    gap: 8px;
+    padding: 7px 8px;
+  }
+  .captain-text {
+    font-size: 11.2px;
+    line-height: 1.32;
+  }
+  #command-dock {
+    padding: 5px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+  .action-desc-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    margin-bottom: 5px;
+    font-size: 10.5px;
+  }
+  .action-desc-text {
+    text-align: left;
+    max-width: 100%;
+  }
+  .action-buttons {
+    gap: 4px;
+  }
+  .act-btn {
+    min-height: 33px;
+    padding: 4px 8px;
+    font-size: 11px;
+    gap: 4px;
+    border-radius: 7px;
+  }
+  .act-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+
+@media (max-height: 480px) {
+  .captain-panel {
+    width: 230px;
+    right: 8px;
+    bottom: 6px;
+  }
+  .captain-avatar {
+    width: 34px;
+    height: 34px;
+  }
+  .captain-avatar svg {
+    width: 34px;
+    height: 34px;
+  }
+  .captain-body {
+    padding: 5px 7px;
+    gap: 6px;
+  }
+  .captain-text {
+    font-size: 10px;
+    line-height: 1.25;
+  }
+  #command-dock {
+    padding: 4px 8px;
+  }
+  .act-btn {
+    min-height: 28px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+}

@@ -1,0 +1,775 @@
+(function (global) {
+  "use strict";
+
+  const WORLD_W = 1000;
+  const WORLD_H = 620;
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function dist(ax, ay, bx, by) {
+    return Math.hypot(bx - ax, by - ay);
+  }
+
+  function normAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  // Distance from point P to segment AB
+  function pointSegDist(px, py, ax, ay, bx, by) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1e-6) return Math.hypot(px - ax, py - ay);
+    let t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
+    t = clamp(t, 0, 1);
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  }
+
+  // Static exoplanet outpost terrain features
+  function createMapFeatures() {
+    return {
+      // Composite alloy blast walls (provide strong cover!)
+      walls: [
+        { id: "rear_wall", label: "Rear Ridge Wall", x: 222, y: 310, w: 18, h: 124, coverBonus: 0.55 },
+        { id: "fwd_wall", label: "Forward Blast Wall", x: 458, y: 300, w: 18, h: 138, coverBonus: 0.58 },
+        { id: "north_barricade", label: "North Barricade", x: 525, y: 205, w: 68, h: 16, coverBonus: 0.48 },
+        { id: "east_ridge", label: "East Ridge Wall", x: 668, y: 350, w: 18, h: 108, coverBonus: 0.52 }
+      ],
+      // Alien sage-moss crystal groves (concealment + cover for Recon & Ambush!)
+      groves: [
+        { id: "north_grove", label: "North Crystal Grove", x: 565, y: 135, r: 74, coverBonus: 0.42 },
+        { id: "south_grove", label: "South Moss Grove", x: 335, y: 472, r: 68, coverBonus: 0.45 },
+        { id: "se_grove", label: "East Moss Rocks", x: 715, y: 485, r: 54, coverBonus: 0.35 }
+      ],
+      // Fortified OpFor Comm-Bunker (final Assault objective)
+      bunker: {
+        id: "comm_bunker",
+        label: "OpFor Comm-Bunker",
+        x: 842,
+        y: 305,
+        w: 92,
+        h: 112,
+        coverBonus: 0.72
+      },
+      // Visual craters & causeway lanes
+      craters: [
+        { x: 355, y: 225, r: 26 },
+        { x: 605, y: 315, r: 30 },
+        { x: 485, y: 470, r: 24 },
+        { x: 760, y: 175, r: 28 }
+      ]
+    };
+  }
+
+  function makeSoldiers(count, squadX, squadY, faction) {
+    const list = [];
+    for (let i = 0; i < count; i++) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const ox = (col === 0 ? -12 : 12) + ((i * 7) % 5 - 2);
+      const oy = (row - (count / 4 - 0.5)) * 16;
+      list.push({
+        id: i,
+        x: squadX + ox,
+        y: squadY + oy,
+        ox,
+        oy,
+        facing: faction === "enemy" ? Math.PI : 0,
+        bobPhase: i * 0.9,
+        stance: "stand", // stand, walk, sneak, crouch, sprint, hidden
+        fireCd: 0.15 + (i % 4) * 0.18,
+        ammo: 6 + (i % 3),
+        maxAmmo: 8,
+        reloadTimer: 0,
+        muzzleFlash: 0,
+        alive: true
+      });
+    }
+    return list;
+  }
+
+  class BattlefieldSim {
+    constructor() {
+      this.map = createMapFeatures();
+      this.reset();
+    }
+
+    reset() {
+      this.time = 0;
+      this.paused = false;
+      this.speed = 1.0;
+      this.slowMo = false;
+      this.squads = [];
+      this.projectiles = [];
+      this.smokes = [];
+      this.grenades = [];
+      this.explosions = [];
+      this.callouts = [];
+      this.selectedSquadId = "alpha1";
+      this.activeAction = "move";
+      this.orderLog = [];
+      this.nextId = 1;
+    }
+
+    spawnSquad(opts) {
+      const types = global.CL4Units.UNIT_TYPES;
+      const profile = types[opts.unitType || "pulse_rifle"] || types.pulse_rifle;
+      const sq = {
+        id: opts.id || "sq_" + this.nextId++,
+        callsign: opts.callsign || "SQUAD",
+        faction: opts.faction || "player", // player | ally | enemy
+        unitType: profile.id,
+        profile,
+        x: opts.x,
+        y: opts.y,
+        tx: opts.x,
+        ty: opts.y,
+        facing: opts.facing != null ? opts.facing : (opts.faction === "enemy" ? Math.PI : 0),
+        hp: opts.hp != null ? opts.hp : profile.maxHp,
+        maxHp: opts.maxHp != null ? opts.maxHp : profile.maxHp,
+        suppression: 0, // 0..100
+        action: opts.action || "hold",
+        targetSquadId: null,
+        coneAngle: opts.facing != null ? opts.facing : 0,
+        coneRange: 255,
+        coneHalfAngle: 0.42,
+        inCover: false,
+        coverBonus: 0,
+        inGrove: false,
+        hidden: !!opts.hidden,
+        revealed: !opts.hidden,
+        ambushReady: false,
+        ambushSprungAt: -10,
+        smokeCd: 0,
+        fragCd: 0,
+        scanPulse: 0,
+        overwatchFlash: 0,
+        scriptedProtected: !!opts.scriptedProtected,
+        alive: true,
+        soldiers: makeSoldiers(profile.soldiers, opts.x, opts.y, opts.faction)
+      };
+      this.squads.push(sq);
+      return sq;
+    }
+
+    getSquad(id) {
+      return this.squads.find((s) => s.id === id) || null;
+    }
+
+    getVisibleEnemies(forFaction) {
+      return this.squads.filter((s) => {
+        if (!s.alive) return false;
+        const hostile = forFaction === "enemy" ? s.faction !== "enemy" : s.faction === "enemy";
+        if (!hostile) return false;
+        if (s.hidden && !s.revealed) return false;
+        return true;
+      });
+    }
+
+    addCallout(x, y, text, color) {
+      this.callouts.push({
+        x,
+        y,
+        text,
+        color: color || "#fbbf24",
+        life: 1.85,
+        maxLife: 1.85
+      });
+    }
+
+    // Issue one of the 9 squad commands!
+    issueOrder(squadId, action, target) {
+      const sq = this.getSquad(squadId);
+      if (!sq || !sq.alive) return false;
+
+      const t = target || { x: sq.x, y: sq.y };
+      const tx = clamp(t.x != null ? t.x : sq.x, 38, WORLD_W - 38);
+      const ty = clamp(t.y != null ? t.y : sq.y, 42, WORLD_H - 42);
+
+      sq.action = action;
+      sq.targetSquadId = t.enemyId || null;
+
+      if (action === "move" || action === "recon" || action === "fallback") {
+        sq.tx = tx;
+        sq.ty = ty;
+        sq.hidden = false;
+        sq.ambushReady = false;
+      } else if (action === "hold") {
+        if (dist(sq.x, sq.y, tx, ty) > 22) {
+          sq.tx = tx;
+          sq.ty = ty;
+        } else {
+          sq.tx = sq.x;
+          sq.ty = sq.y;
+        }
+        sq.hidden = false;
+        sq.ambushReady = false;
+      } else if (action === "smoke") {
+        // Pop thermal smoke canisters toward target point!
+        sq.tx = sq.x;
+        sq.ty = sq.y;
+        sq.facing = Math.atan2(ty - sq.y, tx - sq.x);
+        this.launchSmokeCanisters(sq, tx, ty);
+      } else if (action === "ambush") {
+        sq.tx = tx;
+        sq.ty = ty;
+        sq.ambushReady = true;
+      } else if (action === "overwatch") {
+        sq.tx = sq.x;
+        sq.ty = sq.y;
+        sq.coneAngle = Math.atan2(ty - sq.y, tx - sq.x);
+        sq.facing = sq.coneAngle;
+        sq.hidden = false;
+        sq.ambushReady = false;
+      } else if (action === "suppress") {
+        sq.tx = sq.x;
+        sq.ty = sq.y;
+        sq.hidden = false;
+        sq.ambushReady = false;
+        if (!sq.targetSquadId) {
+          const near = this.findNearestHostile(sq, tx, ty, 120);
+          if (near) sq.targetSquadId = near.id;
+        }
+        const targetSq = sq.targetSquadId ? this.getSquad(sq.targetSquadId) : null;
+        sq.facing = targetSq
+          ? Math.atan2(targetSq.y - sq.y, targetSq.x - sq.x)
+          : Math.atan2(ty - sq.y, tx - sq.x);
+      } else if (action === "assault") {
+        sq.hidden = false;
+        sq.ambushReady = false;
+        if (!sq.targetSquadId) {
+          const near = this.findNearestHostile(sq, tx, ty, 130);
+          if (near) sq.targetSquadId = near.id;
+        }
+        const targetSq = sq.targetSquadId ? this.getSquad(sq.targetSquadId) : null;
+        sq.tx = targetSq ? targetSq.x - Math.cos(Math.atan2(targetSq.y - sq.y, targetSq.x - sq.x)) * 56 : tx;
+        sq.ty = targetSq ? targetSq.y - Math.sin(Math.atan2(targetSq.y - sq.y, targetSq.x - sq.x)) * 56 : ty;
+      }
+
+      this.orderLog.push({
+        time: this.time,
+        squadId: sq.id,
+        action,
+        x: tx,
+        y: ty,
+        targetSquadId: sq.targetSquadId
+      });
+
+      if (sq.faction === "player" && global.CL4Audio) {
+        global.CL4Audio.playOrder();
+      }
+      return true;
+    }
+
+    findNearestHostile(sq, x, y, maxR) {
+      const hostiles = this.getVisibleEnemies(sq.faction);
+      let best = null;
+      let bestD = maxR || 9999;
+      for (const h of hostiles) {
+        const d = dist(x, y, h.x, h.y);
+        if (d < bestD) {
+          bestD = d;
+          best = h;
+        }
+      }
+      return best;
+    }
+
+    launchSmokeCanisters(sq, tx, ty) {
+      const smokeMod = sq.profile.actionMods.smoke || 1.0;
+      const offsets = [
+        { dx: -26, dy: -16 },
+        { dx: 0, dy: 0 },
+        { dx: 26, dy: 18 }
+      ];
+      offsets.forEach((off, idx) => {
+        const s = sq.soldiers[idx % sq.soldiers.length];
+        this.grenades.push({
+          kind: "smoke",
+          faction: sq.faction,
+          sx: s ? s.x : sq.x,
+          sy: s ? s.y : sq.y,
+          tx: clamp(tx + off.dx, 50, WORLD_W - 50),
+          ty: clamp(ty + off.dy, 50, WORLD_H - 50),
+          t: 0,
+          dur: 0.55 + idx * 0.1,
+          radius: 66 * smokeMod
+        });
+      });
+      if (global.CL4Audio) global.CL4Audio.playSmoke();
+      this.addCallout(tx, ty - 24, "THERMAL SMOKE", "#fbbf24");
+    }
+
+    launchPulseFrag(sq, soldier, tx, ty, targetSq) {
+      this.grenades.push({
+        kind: "frag",
+        faction: sq.faction,
+        sx: soldier.x,
+        sy: soldier.y,
+        tx: tx + (Math.random() * 24 - 12),
+        ty: ty + (Math.random() * 24 - 12),
+        t: 0,
+        dur: 0.62,
+        radius: 54,
+        targetId: targetSq ? targetSq.id : null,
+        damage: 16 * (sq.profile.actionMods.assault || 1.0)
+      });
+    }
+
+    isLineBlockedBySmoke(ax, ay, bx, by) {
+      for (const sm of this.smokes) {
+        if (sm.alpha < 0.25) continue;
+        const d = pointSegDist(sm.x, sm.y, ax, ay, bx, by);
+        if (d < sm.r * 0.92) return true;
+      }
+      return false;
+    }
+
+    evaluateCover(sq) {
+      sq.inCover = false;
+      sq.coverBonus = 0;
+      sq.inGrove = false;
+
+      for (const w of this.map.walls) {
+        const cx = clamp(sq.x, w.x - w.w / 2, w.x + w.w / 2);
+        const cy = clamp(sq.y, w.y - w.h / 2, w.y + w.h / 2);
+        if (dist(sq.x, sq.y, cx, cy) <= 44) {
+          sq.inCover = true;
+          sq.coverBonus = Math.max(sq.coverBonus, w.coverBonus);
+        }
+      }
+      for (const g of this.map.groves) {
+        if (dist(sq.x, sq.y, g.x, g.y) <= g.r + 14) {
+          sq.inCover = true;
+          sq.inGrove = true;
+          sq.coverBonus = Math.max(sq.coverBonus, g.coverBonus);
+        }
+      }
+      const b = this.map.bunker;
+      if (Math.abs(sq.x - b.x) <= b.w * 0.68 && Math.abs(sq.y - b.y) <= b.h * 0.68) {
+        sq.inCover = true;
+        sq.coverBonus = Math.max(sq.coverBonus, b.coverBonus);
+      }
+    }
+
+    step(rawDt) {
+      if (this.paused) return;
+      const effSpeed = this.slowMo ? 0.2 : this.speed;
+      const dt = Math.min(rawDt, 0.05) * effSpeed;
+      if (dt <= 0) return;
+
+      this.time += dt;
+
+      // Update squads
+      for (const sq of this.squads) {
+        if (!sq.alive) continue;
+        this.updateSquad(sq, dt);
+      }
+
+      // Update grenades & smoke canisters
+      for (let i = this.grenades.length - 1; i >= 0; i--) {
+        const g = this.grenades[i];
+        g.t += dt;
+        if (g.t >= g.dur) {
+          if (g.kind === "smoke") {
+            this.smokes.push({
+              x: g.tx,
+              y: g.ty,
+              r: g.radius,
+              life: 16,
+              maxLife: 16,
+              alpha: 0.9,
+              seed: Math.random() * 10
+            });
+          } else if (g.kind === "frag") {
+            this.explosions.push({
+              x: g.tx,
+              y: g.ty,
+              r: g.radius,
+              t: 0,
+              dur: 0.48
+            });
+            if (global.CL4Audio) global.CL4Audio.playFrag();
+            // Apply frag blast damage (ignores cover!)
+            for (const sq of this.squads) {
+              if (!sq.alive) continue;
+              const hostile = g.faction === "enemy" ? sq.faction !== "enemy" : sq.faction === "enemy";
+              if (!hostile) continue;
+              if (dist(g.tx, g.ty, sq.x, sq.y) <= g.radius + 36) {
+                this.applyDamage(sq, g.damage, true);
+                sq.suppression = clamp(sq.suppression + 26, 0, 100);
+              }
+            }
+            this.addCallout(g.tx, g.ty - 18, "FRAG!", "#38bdf8");
+          }
+          this.grenades.splice(i, 1);
+        }
+      }
+
+      // Update smoke clouds
+      for (let i = this.smokes.length - 1; i >= 0; i--) {
+        const sm = this.smokes[i];
+        sm.life -= dt;
+        if (sm.life <= 0) {
+          this.smokes.splice(i, 1);
+        } else {
+          sm.alpha = sm.life < 2.5 ? (sm.life / 2.5) * 0.88 : 0.88;
+        }
+      }
+
+      // Update projectiles
+      for (let i = this.projectiles.length - 1; i >= 0; i--) {
+        const p = this.projectiles[i];
+        p.t += dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.t >= p.dur) {
+          this.projectiles.splice(i, 1);
+        }
+      }
+
+      // Update explosions
+      for (let i = this.explosions.length - 1; i >= 0; i--) {
+        const ex = this.explosions[i];
+        ex.t += dt;
+        if (ex.t >= ex.dur) this.explosions.splice(i, 1);
+      }
+
+      // Update floating callouts
+      for (let i = this.callouts.length - 1; i >= 0; i--) {
+        const c = this.callouts[i];
+        c.life -= dt;
+        c.y -= 14 * dt;
+        if (c.life <= 0) this.callouts.splice(i, 1);
+      }
+    }
+
+    updateSquad(sq, dt) {
+      const mods = sq.profile.actionMods;
+      sq.overwatchFlash = Math.max(0, sq.overwatchFlash - dt * 2.5);
+      sq.fragCd = Math.max(0, sq.fragCd - dt);
+
+      // Suppression decay (Hold rallies fastest!)
+      const rallyRate = sq.action === "hold" ? 26 * mods.hold : sq.action === "fallback" ? 20 : 11;
+      sq.suppression = Math.max(0, sq.suppression - rallyRate * dt);
+
+      // Movement logic
+      let speed = sq.profile.moveSpeed;
+      if (sq.action === "recon") speed *= 0.56 * mods.recon;
+      else if (sq.action === "fallback") speed *= 1.18 * mods.fallback;
+      else if (sq.action === "assault") speed *= 1.24 * Math.min(1.25, mods.assault);
+      else if (sq.action === "ambush") speed *= 0.72;
+      else speed *= mods.move;
+
+      // Suppression slows normal move, NOT fallback!
+      if (sq.suppression > 45 && sq.action !== "fallback") {
+        speed *= 0.48;
+      }
+
+      // If assaulting a live target squad, track toward it
+      if (sq.action === "assault" && sq.targetSquadId) {
+        const tgt = this.getSquad(sq.targetSquadId);
+        if (tgt && tgt.alive) {
+          const ang = Math.atan2(tgt.y - sq.y, tgt.x - sq.x);
+          const d = dist(sq.x, sq.y, tgt.x, tgt.y);
+          if (d > 62) {
+            sq.tx = tgt.x - Math.cos(ang) * 52;
+            sq.ty = tgt.y - Math.sin(ang) * 52;
+          } else {
+            sq.tx = sq.x;
+            sq.ty = sq.y;
+          }
+        }
+      }
+
+      const dToTarget = dist(sq.x, sq.y, sq.tx, sq.ty);
+      let isMoving = false;
+      if (dToTarget > 5) {
+        isMoving = true;
+        const stepDist = Math.min(dToTarget, speed * dt);
+        const moveAng = Math.atan2(sq.ty - sq.y, sq.tx - sq.x);
+        sq.x += Math.cos(moveAng) * stepDist;
+        sq.y += Math.sin(moveAng) * stepDist;
+        // On fallback, keep facing toward threat while bounding backward!
+        if (sq.action === "fallback") {
+          const near = this.findNearestHostile(sq, sq.x, sq.y, 450);
+          sq.facing = near ? Math.atan2(near.y - sq.y, near.x - sq.x) : moveAng + Math.PI;
+        } else {
+          sq.facing = moveAng;
+        }
+      }
+
+      this.evaluateCover(sq);
+
+      // Recon scanner pulse & hidden enemy spotting!
+      if (sq.action === "recon") {
+        sq.scanPulse = (sq.scanPulse + dt * 0.9) % 1;
+        const spotRange = 195 * mods.recon;
+        for (const other of this.squads) {
+          if (!other.alive || !other.hidden || other.revealed) continue;
+          const hostile = sq.faction === "enemy" ? other.faction !== "enemy" : other.faction === "enemy";
+          if (hostile && dist(sq.x, sq.y, other.x, other.y) <= spotRange) {
+            other.revealed = true;
+            other.hidden = false;
+            this.addCallout(other.x, other.y - 26, "SPOTTED!", "#34d399");
+            if (global.CL4Audio) global.CL4Audio.playComms();
+          }
+        }
+      } else {
+        sq.scanPulse = 0;
+      }
+
+      // Ambush stealth state & surprise spring!
+      if (sq.action === "ambush" && !isMoving) {
+        sq.hidden = true;
+        sq.revealed = false;
+        const ambushRadius = 152;
+        const prey = this.findNearestHostile(sq, sq.x, sq.y, ambushRadius);
+        if (prey && !this.isLineBlockedBySmoke(sq.x, sq.y, prey.x, prey.y)) {
+          // Spring the ambush!
+          sq.hidden = false;
+          sq.revealed = true;
+          sq.ambushReady = false;
+          sq.ambushSprungAt = this.time;
+          sq.facing = Math.atan2(prey.y - sq.y, prey.x - sq.x);
+          this.fireAmbushVolley(sq, prey);
+          sq.action = "hold";
+        }
+      }
+
+      // Combat targeting & firing
+      this.updateCombat(sq, dt, isMoving);
+
+      // Update individual soldiers
+      this.updateSoldiers(sq, dt, isMoving);
+    }
+
+    fireAmbushVolley(sq, prey) {
+      const ambushMult = 2.4 * (sq.profile.actionMods.ambush || 1.0);
+      this.addCallout(sq.x, sq.y - 28, "AMBUSH!", "#10b981");
+      if (global.CL4Audio) global.CL4Audio.playAmbush();
+
+      for (const s of sq.soldiers) {
+        if (!s.alive) continue;
+        s.muzzleFlash = 0.22;
+        s.facing = Math.atan2(prey.y - s.y, prey.x - s.x);
+        this.spawnBolt(sq.faction, s.x, s.y, prey.x + (Math.random() * 26 - 13), prey.y + (Math.random() * 26 - 13), "#34d399");
+      }
+      this.applyDamage(prey, 28 * ambushMult, true);
+      prey.suppression = clamp(prey.suppression + 65, 0, 100);
+    }
+
+    updateCombat(sq, dt, isMoving) {
+      // Hidden ambushers hold fire completely!
+      if (sq.action === "ambush" && sq.hidden) return;
+      // Pure move / recon focuses on movement/scouting
+      if (sq.action === "move" && isMoving) return;
+      if (sq.action === "recon") return;
+
+      const mods = sq.profile.actionMods;
+      let target = null;
+
+      if (sq.action === "overwatch") {
+        // Only fire on enemies inside the Overwatch cone!
+        const hostiles = this.getVisibleEnemies(sq.faction);
+        for (const h of hostiles) {
+          const d = dist(sq.x, sq.y, h.x, h.y);
+          if (d > sq.coneRange) continue;
+          const ang = Math.atan2(h.y - sq.y, h.x - sq.x);
+          if (Math.abs(normAngle(ang - sq.coneAngle)) <= sq.coneHalfAngle) {
+            if (!this.isLineBlockedBySmoke(sq.x, sq.y, h.x, h.y)) {
+              target = h;
+              break;
+            }
+          }
+        }
+        if (target) sq.overwatchFlash = 1.0;
+      } else if (sq.targetSquadId) {
+        const t = this.getSquad(sq.targetSquadId);
+        if (t && t.alive && (!t.hidden || t.revealed)) {
+          if (dist(sq.x, sq.y, t.x, t.y) <= sq.profile.fireRange * 1.15 &&
+              !this.isLineBlockedBySmoke(sq.x, sq.y, t.x, t.y)) {
+            target = t;
+          }
+        }
+      }
+
+      if (!target && sq.action !== "overwatch") {
+        const near = this.findNearestHostile(sq, sq.x, sq.y, sq.profile.fireRange);
+        if (near && !this.isLineBlockedBySmoke(sq.x, sq.y, near.x, near.y)) {
+          target = near;
+        }
+      }
+
+      if (!target) return;
+
+      sq.facing = Math.atan2(target.y - sq.y, target.x - sq.x);
+
+      // Automatic individual pulse-frag toss during close Assault!
+      if (sq.action === "assault" && sq.fragCd <= 0 && dist(sq.x, sq.y, target.x, target.y) <= 165) {
+        const thrower = sq.soldiers.find((s) => s.alive);
+        if (thrower) {
+          this.launchPulseFrag(sq, thrower, target.x, target.y, target);
+          sq.fragCd = 2.4 / Math.max(0.8, mods.assault);
+        }
+      }
+
+      // Suppression cuts return fire by ~70%!
+      const pinnedPenalty = sq.suppression >= 55 ? 0.3 : 1.0;
+      const rateMult =
+        sq.action === "suppress" ? 2.1 * mods.suppress :
+        sq.action === "overwatch" ? 1.45 * mods.overwatch :
+        sq.action === "assault" ? 1.35 * mods.assault :
+        sq.action === "fallback" ? 0.65 :
+        1.0 * mods.hold;
+
+      for (const s of sq.soldiers) {
+        if (!s.alive) continue;
+        if (s.reloadTimer > 0) {
+          s.reloadTimer -= dt;
+          continue;
+        }
+        s.fireCd -= dt * sq.profile.fireRate * rateMult * pinnedPenalty;
+        if (s.fireCd <= 0) {
+          s.fireCd = 0.68 + Math.random() * 0.42;
+          s.ammo--;
+          if (s.ammo <= 0) {
+            s.reloadTimer = sq.action === "hold" ? 0.95 : 1.35;
+            s.ammo = s.maxAmmo;
+          }
+          s.muzzleFlash = 0.14;
+          s.facing = Math.atan2(target.y - s.y, target.x - s.x);
+
+          const boltColor =
+            sq.faction === "enemy" ? "#f87171" :
+            sq.action === "overwatch" ? "#fbbf24" :
+            sq.action === "suppress" ? "#fb923c" : "#38bdf8";
+
+          this.spawnBolt(
+            sq.faction,
+            s.x,
+            s.y,
+            target.x + (Math.random() * 28 - 14),
+            target.y + (Math.random() * 28 - 14),
+            boltColor
+          );
+
+          if (global.CL4Audio) {
+            global.CL4Audio.playPulse(sq.faction === "enemy", sq.unitType === "heavy_repeater");
+          }
+
+          // Damage & suppression application
+          let dmg = 1.9 * sq.profile.damage;
+          let sup = 4.2;
+
+          if (sq.action === "suppress") {
+            dmg *= 0.55;
+            sup *= 3.4 * mods.suppress;
+          } else if (sq.action === "overwatch") {
+            dmg *= 1.55 * mods.overwatch;
+            sup *= 1.8;
+          } else if (sq.action === "assault") {
+            dmg *= 1.45 * mods.assault;
+            sup *= 1.2;
+          } else if (sq.action === "fallback") {
+            dmg *= 0.5;
+            sup *= 0.6;
+          } else if (sq.action === "hold") {
+            dmg *= 1.15 * mods.hold;
+          }
+
+          const ignoreCover = sq.action === "assault" && dist(sq.x, sq.y, target.x, target.y) < 110;
+          this.applyDamage(target, dmg, ignoreCover);
+          target.suppression = clamp(target.suppression + sup, 0, 100);
+        }
+      }
+    }
+
+    spawnBolt(faction, sx, sy, tx, ty, color) {
+      const d = Math.max(10, dist(sx, sy, tx, ty));
+      const speed = 560;
+      const dur = d / speed;
+      this.projectiles.push({
+        faction,
+        x: sx,
+        y: sy,
+        vx: (tx - sx) / dur,
+        vy: (ty - sy) / dur,
+        t: 0,
+        dur,
+        color
+      });
+    }
+
+    applyDamage(target, rawDmg, ignoreCover) {
+      if (!target.alive) return;
+      let dmg = rawDmg / (target.profile.armor || 1.0);
+      if (target.inCover && !ignoreCover) {
+        dmg *= 1 - target.coverBonus;
+      }
+      if (target.action === "fallback") {
+        dmg *= 0.55; // bounding low under covering fire
+      }
+      target.hp = Math.max(0, target.hp - dmg);
+
+      // Training stim floor for player squad in Level: Squad so player can never soft-lock
+      if (target.scriptedProtected && target.hp < 34) {
+        target.hp = 34;
+      }
+
+      // Sync visible alive soldiers with HP ratio
+      const aliveCount = Math.max(
+        target.hp > 0 ? 1 : 0,
+        Math.ceil((target.hp / target.maxHp) * target.soldiers.length)
+      );
+      for (let i = 0; i < target.soldiers.length; i++) {
+        target.soldiers[i].alive = i < aliveCount;
+      }
+
+      if (target.hp <= 0) {
+        target.alive = false;
+        this.addCallout(target.x, target.y - 16, target.callsign + " DOWN", target.faction === "enemy" ? "#34d399" : "#f87171");
+      }
+    }
+
+    updateSoldiers(sq, dt, isMoving) {
+      const cos = Math.cos(sq.facing);
+      const sin = Math.sin(sq.facing);
+      for (const s of sq.soldiers) {
+        if (!s.alive) continue;
+        s.muzzleFlash = Math.max(0, s.muzzleFlash - dt);
+
+        // Formation offset rotated slightly to squad facing
+        const spread = sq.inCover && !isMoving ? 0.72 : 1.0;
+        const gx = sq.x + (s.ox * cos - s.oy * sin) * spread;
+        const gy = sq.y + (s.ox * sin + s.oy * cos) * spread;
+
+        const followRate = sq.action === "assault" ? 8.5 : sq.action === "recon" ? 4.2 : 6.2;
+        s.x += (gx - s.x) * Math.min(1, followRate * dt);
+        s.y += (gy - s.y) * Math.min(1, followRate * dt);
+
+        if (isMoving) {
+          s.bobPhase += dt * (sq.action === "assault" ? 13 : sq.action === "recon" ? 5.5 : 9);
+          s.stance =
+            sq.action === "recon" ? "sneak" :
+            sq.action === "assault" ? "sprint" :
+            sq.action === "fallback" ? "crouch" : "walk";
+        } else {
+          s.stance = sq.hidden ? "hidden" : (sq.inCover || sq.action === "hold" ? "crouch" : "stand");
+        }
+        s.facing = sq.facing;
+      }
+    }
+  }
+
+  global.CL4Sim = {
+    WORLD_W,
+    WORLD_H,
+    BattlefieldSim,
+    dist
+  };
+})(window);

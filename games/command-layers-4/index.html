@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Command Layers 4 — Level: Squad</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230284c7'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='15' font-weight='bold' font-family='sans-serif' fill='white'%3E4%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="top-left">
+        <span class="game-badge">CL4</span>
+        <span class="level-title">LEVEL: SQUAD</span>
+        <span id="step-pill" class="step-pill">ACT 1 · 1/10</span>
+      </div>
+      <div class="top-controls">
+        <button id="btn-pause" class="hud-btn" title="Pause / Resume">⏸</button>
+        <button id="btn-speed" class="hud-btn" title="Simulation Speed">1x</button>
+        <button id="btn-mute" class="hud-btn" title="Mute / Unmute">🔊</button>
+      </div>
+    </header>
+
+    <main id="stage">
+      <canvas id="battlefield"></canvas>
+
+      <div id="slowmo-badge" class="slowmo-badge hidden">TACTICAL 0.2x</div>
+
+      <section id="captain-panel" class="captain-panel" aria-live="polite">
+        <div class="captain-header">
+          <div class="captain-id">
+            <span class="comms-dot"></span>
+            <span class="captain-name">CAPT. VANCE · CO</span>
+          </div>
+          <div class="captain-tools">
+            <button id="btn-skip-step" class="mini-btn" title="Skip to next step">Skip ▸</button>
+            <button id="btn-toggle-cap" class="mini-btn" title="Minimize / Expand">▾</button>
+          </div>
+        </div>
+        <div id="captain-body" class="captain-body">
+          <div class="captain-avatar" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="52" height="52">
+              <defs>
+                <linearGradient id="helmGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#3b4d63"/>
+                  <stop offset="100%" stop-color="#1a2433"/>
+                </linearGradient>
+                <linearGradient id="visorGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="#22d3ee"/>
+                  <stop offset="55%" stop-color="#67e8f9"/>
+                  <stop offset="100%" stop-color="#0284c7"/>
+                </linearGradient>
+              </defs>
+              <rect width="64" height="64" rx="10" fill="#101824"/>
+              <path d="M10 62 C12 48 20 44 32 44 C44 44 52 48 54 62 Z" fill="#233245" stroke="#476282" stroke-width="1.5"/>
+              <rect x="26" y="47" width="12" height="4" rx="1.5" fill="#f59e0b"/>
+              <path d="M16 30 C16 16 22 10 32 10 C42 10 48 16 48 30 L46 41 C42 46 22 46 18 41 Z" fill="url(#helmGrad)" stroke="#64748b" stroke-width="1.6"/>
+              <path d="M19 25 C25 22 39 22 45 25 L43 34 C38 37 26 37 21 34 Z" fill="url(#visorGrad)" stroke="#0f172a" stroke-width="1.5"/>
+              <path d="M23 26 L31 25 L29 28 L22 28 Z" fill="rgba(255,255,255,0.45)"/>
+              <rect x="13" y="25" width="4" height="10" rx="2" fill="#334155" stroke="#38bdf8" stroke-width="1"/>
+              <path d="M15 35 L23 41" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round"/>
+              <circle cx="24" cy="41" r="2" fill="#38bdf8"/>
+            </svg>
+          </div>
+          <div class="captain-copy">
+            <div id="captain-tag" class="captain-tag">ORDER · MOVE</div>
+            <p id="captain-text" class="captain-text"></p>
+          </div>
+        </div>
+      </section>
+
+      <div id="victory-overlay" class="victory-overlay hidden">
+        <div class="victory-card">
+          <div class="victory-eyebrow">SECTOR 4 SECURED</div>
+          <h1 class="victory-title">LEVEL: SQUAD COMPLETE</h1>
+          <p class="victory-sub">All 9 squad commands mastered — your frontier troopers are combat-certified and ready for <strong>Level: Platoon</strong>.</p>
+          <div class="victory-badges">
+            <span>Move</span><span>Recon</span><span>Hold</span>
+            <span>Smoke</span><span>Fall Back</span><span>Ambush</span>
+            <span>Overwatch</span><span>Suppress</span><span>Assault</span>
+          </div>
+          <div class="victory-actions">
+            <button id="btn-replay" class="primary-btn">Replay Level: Squad</button>
+            <button id="btn-inspect" class="secondary-btn">Inspect Field</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer id="command-dock">
+      <div id="action-desc-bar" class="action-desc-bar">
+        <span id="selection-status" class="selection-status">Tap your blue squad on the field</span>
+        <span id="action-desc-text" class="action-desc-text"></span>
+      </div>
+      <div id="action-buttons" class="action-buttons" role="toolbar" aria-label="Squad Commands"></div>
+    </footer>
+  </div>
+
+  <script src="units.js"></script>
+  <script src="audio.js"></script>
+  <script src="sim.js"></script>
+  <script src="script.js"></script>
+  <script src="render.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
