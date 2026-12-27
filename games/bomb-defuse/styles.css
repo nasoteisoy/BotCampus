@@ -1533,3 +1533,78 @@ html, body {
   padding: 3px 4px;
 }
 .mod-icon-only { font-size: 16px; }
+
+/* r4: Braille pads only on numbers */
+#bombSerial {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.serial-letter {
+  font-family: "Courier New", monospace;
+  font-weight: 900;
+  font-size: 15px;
+  padding: 0 1px;
+}
+.serial-gap {
+  display: inline-block;
+  width: 10px;
+  height: 26px;
+  border-bottom: 2px dashed #5b6678;
+}
+.digit-sep {
+  font-weight: 900;
+  opacity: 0.8;
+  padding: 0 1px;
+}
+#bombSerial .braille-pad,
+.chassis-timer .braille-pad {
+  min-width: 24px;
+  min-height: 34px;
+  padding: 3px 4px;
+}
+.chassis-timer.braille-timer { gap: 3px; }
+.hud-val.hud-braille {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.hud-braille .braille-pad {
+  min-width: 22px;
+  min-height: 32px;
+  padding: 3px;
+}
+.hud-braille .braille-grid {
+  grid-template-columns: 6px 6px;
+  grid-template-rows: 6px 6px 6px;
+  gap: 2px 3px;
+}
+.hud-braille .bdot { width: 6px; height: 6px; }
+.tone-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.tone-pill .braille-pad {
+  min-width: 22px;
+  min-height: 30px;
+  padding: 2px 3px;
+}
+.kp-slot {
+  width: auto;
+  min-width: 36px;
+  height: auto;
+  min-height: 40px;
+  padding: 2px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.kp-slot .braille-pad {
+  min-width: 22px;
+  min-height: 32px;
+  padding: 2px 3px;
+}
+.kp-entered { font-size: 14px; }
+.big-btn { color: #0f141c; }

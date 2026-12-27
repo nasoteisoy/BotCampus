@@ -116,6 +116,7 @@
     pad.type = "button";
     pad.className = "braille-pad";
     pad.dataset.braille = slot;
+    pad.dataset.num = String(value);
     pad.setAttribute("aria-label", "Raised dot pad");
     const mask = brailleMask(slot, value);
     const grid = document.createElement("span");
@@ -131,34 +132,39 @@
     return pad;
   }
 
-  function feltMessage(slot) {
+  function feltMessage(slot, num) {
     if (!state) return "";
-    if (slot === "serial") return "Felt Braille: Serial " + state.serial;
+    if (slot.indexOf("serial-") === 0) return "Felt Braille: Serial digit " + num;
     if (slot === "batteries") {
-      const n = state.batteries;
+      const n = Number(num);
       return "Felt Braille: " + n + (n === 1 ? " Battery" : " Batteries");
     }
-    if (slot === "timer") return "Felt Braille: Timer " + formatTime(state.remainingSec);
-    if (slot.indexOf("wire-") === 0) return "Felt Braille: Wire #" + (Number(slot.slice(5)) + 1);
-    if (slot === "button") {
-      const label = state.modules.button ? state.modules.button.label : "";
-      return 'Felt Braille: Button "' + label + '"';
-    }
-    if (slot.indexOf("key-") === 0) return "Felt Braille: Key " + slot.slice(4);
-    if (slot.indexOf("switch-") === 0) return "Felt Braille: Switch " + (Number(slot.slice(7)) + 1);
-    if (slot.indexOf("dial-") === 0) return "Felt Braille: Dial " + slot.slice(5);
-    if (slot === "turn") {
-      const dial = state.modules.dial;
-      const dir = dial ? DIRS[dial.pointerIndex] : "";
-      return "Felt Braille: Dial pointing " + dir;
-    }
-    if (slot === "arm") return "Felt Braille: Arm Switches";
-    if (slot === "lock") return "Felt Braille: Lock Dial";
-    if (slot.indexOf("mod-") === 0) {
-      const names = { wires: "Wires", button: "Big Button", tones: "Tone Keypad", switches: "Switches", dial: "Pressure Dial" };
-      return "Felt Braille: " + (names[slot.slice(4)] || "Module");
-    }
-    return "Felt Braille";
+    if (slot.indexOf("timer") === 0 || slot.indexOf("hudtimer") === 0) return "Felt Braille: Timer digit " + num;
+    if (slot.indexOf("level") === 0) return "Felt Braille: Level " + num;
+    if (slot === "solved") return "Felt Braille: Solved " + num;
+    if (slot === "total") return "Felt Braille: Modules " + num;
+    if (slot.indexOf("wire-") === 0) return "Felt Braille: Wire " + num;
+    if (slot.indexOf("switch-") === 0) return "Felt Braille: Switch " + num;
+    if (slot.indexOf("tone-") === 0) return "Felt Braille: Tone " + num;
+    if (slot.indexOf("step-") === 0) return "Felt Braille: Step " + num;
+    return "Felt Braille: " + num;
+  }
+
+  // One tactile pad per digit; separators such as ":" or "-" stay as plain marks.
+  function appendDigitPads(parent, text, slotPrefix) {
+    let di = 0;
+    String(text).split("").forEach((ch) => {
+      if (/[0-9]/.test(ch)) {
+        const slot = slotPrefix === "solved" ? (di === 0 ? "solved" : "total") : slotPrefix + "-" + di;
+        parent.appendChild(makeBraillePad(slot, ch));
+        di++;
+      } else {
+        const sep = document.createElement("span");
+        sep.className = "digit-sep";
+        sep.textContent = ch;
+        parent.appendChild(sep);
+      }
+    });
   }
 
   function paintReadout() {
@@ -177,14 +183,31 @@
   function renderChassisMeta() {
     const isDefuser = activeRole === "defuser";
     bombSerial.textContent = "";
-    bombSerial.appendChild(makeBraillePad("serial", state.serial));
+    let serialDigit = 0;
+    String(state.serial).split("").forEach((ch) => {
+      if (/[0-9]/.test(ch)) {
+        bombSerial.appendChild(makeBraillePad("serial-" + serialDigit, ch));
+        serialDigit++;
+      } else if (/[A-Za-z]/.test(ch)) {
+        const el = document.createElement("span");
+        if (isDefuser) {
+          el.className = "serial-gap";
+          el.setAttribute("aria-hidden", "true");
+        } else {
+          el.className = "serial-letter";
+          el.textContent = ch;
+        }
+        bombSerial.appendChild(el);
+      } else {
+        const sep = document.createElement("span");
+        sep.className = "digit-sep";
+        sep.textContent = ch;
+        bombSerial.appendChild(sep);
+      }
+    });
 
     bombBatteries.textContent = "";
-    if (isDefuser) {
-      bombBatteries.appendChild(makeBraillePad("batteries", String(state.batteries)));
-    } else {
-      bombBatteries.textContent = "🔋".repeat(state.batteries) + " (" + state.batteries + ")";
-    }
+    bombBatteries.appendChild(makeBraillePad("batteries", String(state.batteries)));
     updateTimerDisplay();
     paintReadout();
   }
@@ -435,20 +458,28 @@
   function updateTimerDisplay() {
     if (!state) return;
     const txt = formatTime(state.remainingSec);
-    hudTimer.textContent = txt;
+    setHudNumber(hudTimer, txt, "hudtimer", txt);
+    if (chassisTimer.dataset.shown !== txt || !chassisTimer.querySelector(".braille-pad")) {
+      chassisTimer.dataset.shown = txt;
+      chassisTimer.textContent = "";
+      chassisTimer.classList.add("braille-timer");
+      appendDigitPads(chassisTimer, txt, "timer");
+    }
+  }
+
+  // Top status strip: Defuser gets tactile digit pads instead of printed numbers.
+  function setHudNumber(el, text, slotPrefix, plain) {
     if (activeRole === "defuser") {
-      if (chassisTimer.dataset.shown !== txt || !chassisTimer.querySelector(".braille-pad")) {
-        chassisTimer.dataset.shown = txt;
-        chassisTimer.textContent = "";
-        chassisTimer.classList.add("braille-timer");
-        const pad = makeBraillePad("timer", txt);
-        chassisTimer.appendChild(pad);
+      if (el.dataset.shown !== text || !el.querySelector(".braille-pad")) {
+        el.dataset.shown = text;
+        el.textContent = "";
+        el.classList.add("hud-braille");
+        appendDigitPads(el, text, slotPrefix);
       }
-      chassisTimer.onclick = null;
     } else {
-      chassisTimer.dataset.shown = "";
-      chassisTimer.classList.remove("braille-timer");
-      chassisTimer.textContent = txt;
+      el.dataset.shown = "";
+      el.classList.remove("hud-braille");
+      el.textContent = plain;
     }
   }
 
@@ -534,10 +565,10 @@
     if (!state) return;
 
     // HUD
-    hudLevel.textContent = "LV " + state.level;
     updateTimerDisplay();
     const solvedCount = state.moduleOrder.filter((k) => state.modules[k].solved).length;
-    hudSolved.textContent = solvedCount + " / " + state.moduleOrder.length;
+    setHudNumber(hudLevel, String(state.level), "level", "LV " + state.level);
+    setHudNumber(hudSolved, solvedCount + "/" + state.moduleOrder.length, "solved", solvedCount + " / " + state.moduleOrder.length);
 
     [hudStrikes, chassisStrikes].forEach((wrap) => {
       const leds = wrap.children;
@@ -632,7 +663,6 @@
         ico.textContent = icons[key];
         titleBtn.appendChild(ico);
         head.appendChild(titleBtn);
-        head.appendChild(makeBraillePad("mod-" + key, key));
       } else {
         head.innerHTML =
           '<button class="mod-title-btn" data-info="mod-' + key + '">' + titles[key] + ' <span style="opacity:.65;font-size:11px">ℹ️</span></button>';
@@ -660,14 +690,7 @@
       const row = document.createElement("div");
       row.className = "wire-row";
 
-      if (isDefuser) {
-        row.appendChild(makeBraillePad("wire-" + idx, String(idx + 1)));
-      } else {
-        const num = document.createElement("span");
-        num.className = "wire-num";
-        num.textContent = "#" + (idx + 1);
-        row.appendChild(num);
-      }
+      row.appendChild(makeBraillePad("wire-" + idx, String(idx + 1)));
 
       const cut = document.createElement("button");
       cut.type = "button";
@@ -707,8 +730,8 @@
 
     const btn = document.createElement("button");
     btn.className = "big-btn c-" + mod.color + (mod.holding ? " pressed" : "") + (isDefuser ? " mod-interactive" : "");
-    btn.textContent = "";
-    btn.setAttribute("aria-label", "Big button");
+    btn.textContent = isSpotter ? mod.label : "";
+    btn.setAttribute("aria-label", isSpotter ? "Big button " + mod.label : "Big button");
     btn.disabled = !isDefuser || mod.solved || state.status !== "playing";
 
     const stripCol = document.createElement("div");
@@ -773,8 +796,6 @@
     }
 
     bay.appendChild(btn);
-    const wordPad = makeBraillePad("button", mod.label);
-    bay.appendChild(wordPad);
     bay.appendChild(stripCol);
     return bay;
   }
@@ -817,7 +838,10 @@
       mod.sequence.forEach((t, i) => {
         const pill = document.createElement("span");
         pill.className = "tone-pill";
-        pill.textContent = (i + 1) + ": " + t;
+        pill.appendChild(makeBraillePad("tone-" + i, String(i + 1)));
+        const toneName = document.createElement("span");
+        toneName.textContent = t;
+        pill.appendChild(toneName);
         cueStrip.appendChild(pill);
       });
       bay.appendChild(cueStrip);
@@ -828,11 +852,14 @@
     for (let i = 0; i < 3; i++) {
       const slot = document.createElement("div");
       slot.className = "kp-slot";
-      if (isDefuser) {
-        slot.textContent = "";
-        slot.classList.toggle("filled", Boolean(mod.entered[i]));
+      slot.appendChild(makeBraillePad("step-" + i, String(i + 1)));
+      if (isSpotter && mod.entered[i]) {
+        const got = document.createElement("span");
+        got.className = "kp-entered";
+        got.textContent = mod.entered[i];
+        slot.appendChild(got);
       } else {
-        slot.textContent = mod.entered[i] || "•";
+        slot.classList.toggle("filled", Boolean(mod.entered[i]));
       }
       prog.appendChild(slot);
     }
@@ -843,11 +870,10 @@
     ["A", "B", "C", "D"].forEach((letter) => {
       const cell = document.createElement("div");
       cell.className = "kp-cell";
-      cell.appendChild(makeBraillePad("key-" + letter, letter));
       const b = document.createElement("button");
       b.className = "kp-btn" + (isDefuser ? " mod-interactive" : "");
-      b.textContent = "";
-      b.setAttribute("aria-label", "Keypad key");
+      b.textContent = isSpotter ? letter : "";
+      b.setAttribute("aria-label", isSpotter ? "Keypad key " + letter : "Keypad key");
       b.disabled = !isDefuser || mod.solved || state.status !== "playing";
       b.addEventListener("click", () => {
         if (!isDefuser || mod.solved || state.status !== "playing") return;
@@ -902,9 +928,8 @@
       });
       col.appendChild(tog);
 
-      if (isDefuser) {
-        col.appendChild(makeBraillePad("switch-" + idx, String(idx + 1)));
-      } else {
+      col.appendChild(makeBraillePad("switch-" + idx, String(idx + 1)));
+      if (isSpotter) {
         const lbl = document.createElement("span");
         lbl.className = "sw-lbl";
         lbl.textContent = color.slice(0, 3).toUpperCase();
@@ -928,15 +953,7 @@
         addStrike("Switch pattern mismatch!");
       }
     });
-    if (isDefuser) {
-      const wrap = document.createElement("div");
-      wrap.className = "ctrl-with-braille";
-      wrap.appendChild(makeBraillePad("arm", "arm"));
-      wrap.appendChild(arm);
-      bay.appendChild(wrap);
-    } else {
-      bay.appendChild(arm);
-    }
+    bay.appendChild(arm);
     return bay;
   }
 
@@ -950,12 +967,7 @@
     DIRS.forEach((dir) => {
       const q = document.createElement("div");
       q.className = "dial-quad dial-q-" + dir + " c-" + mod.zones[dir];
-      if (isDefuser) {
-        q.textContent = "";
-        q.appendChild(makeBraillePad("dial-" + dir, dir));
-      } else {
-        q.textContent = dir + "·" + mod.zones[dir][0].toUpperCase();
-      }
+      q.textContent = isDefuser ? "" : dir + "·" + mod.zones[dir][0].toUpperCase();
       face.appendChild(q);
     });
 
@@ -997,21 +1009,8 @@
       }
     });
 
-    if (isDefuser) {
-      const turnWrap = document.createElement("div");
-      turnWrap.className = "ctrl-with-braille";
-      turnWrap.appendChild(makeBraillePad("turn", DIRS[mod.pointerIndex]));
-      turnWrap.appendChild(rotBtn);
-      const lockWrap = document.createElement("div");
-      lockWrap.className = "ctrl-with-braille";
-      lockWrap.appendChild(makeBraillePad("lock", "lock"));
-      lockWrap.appendChild(lockBtn);
-      ctrls.appendChild(turnWrap);
-      ctrls.appendChild(lockWrap);
-    } else {
-      ctrls.appendChild(rotBtn);
-      ctrls.appendChild(lockBtn);
-    }
+    ctrls.appendChild(rotBtn);
+    ctrls.appendChild(lockBtn);
     bay.appendChild(ctrls);
     return bay;
   }
@@ -1239,9 +1238,9 @@
   $("btnResultMenu").addEventListener("click", () => showLobby());
 
 
-  bombStage.addEventListener("click", (e) => {
+  screenGame.addEventListener("click", (e) => {
     const pad = e.target.closest("[data-braille]");
-    if (!pad || !bombStage.contains(pad)) return;
+    if (!pad || !screenGame.contains(pad)) return;
     e.preventDefault();
     e.stopPropagation();
     if (activeRole === "spotter") {
@@ -1252,7 +1251,7 @@
       return;
     }
     if (activeRole !== "defuser") return;
-    feltReadout = feltMessage(pad.dataset.braille);
+    feltReadout = feltMessage(pad.dataset.braille, pad.dataset.num);
     feltKind = "felt";
     paintReadout();
     if (Audio.playBrailleTick) Audio.playBrailleTick();
