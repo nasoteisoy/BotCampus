@@ -170,7 +170,7 @@
       modules.button = btnObj;
     }
 
-    // 3. Audio Tone Keypad (Level 3+)
+    // 3. Audio Tone Keypad
     if (level >= 3) {
       const tonesObj = {
         type: "tones",
@@ -184,7 +184,7 @@
       modules.tones = tonesObj;
     }
 
-    // 4. Toggle Switches (Level 4+)
+    // 4. Toggle Switches
     if (level >= 4) {
       const leds = [
         pick(rng, FOUR_COLORS),
@@ -202,7 +202,7 @@
       };
     }
 
-    // 5. Pressure Dial (Level 5+)
+    // 5. Pressure Dial
     if (level >= 5) {
       const perm = shuffle(rng, FOUR_COLORS);
       const zones = { N: perm[0], E: perm[1], S: perm[2], W: perm[3] };
@@ -240,32 +240,38 @@
   const dot = (c) => '<span class="color-dot dot-' + c + '"></span><strong>' + c[0].toUpperCase() + c.slice(1) + "</strong>";
 
   const MANUAL_HTML = {
-    wires: [
-      '<div class="rule-section">',
-      '<h4>4 Wires (Level 1) — First Matching Rule Wins</h4>',
-      '<div class="rule-row">1. More than 1 ' + dot("red") + ' wire AND Serial ends in <strong>Odd</strong> → Cut the <strong>last Red wire</strong>.</div>',
-      '<div class="rule-row">2. <strong>Last wire</strong> is ' + dot("yellow") + ' AND <strong>no Red wires</strong> → Cut <strong>Wire #1</strong>.</div>',
-      '<div class="rule-row">3. Exactly <strong>1 ' + dot("blue") + '</strong> wire → Cut <strong>Wire #1</strong>.</div>',
-      '<div class="rule-row">4. More than 1 ' + dot("yellow") + ' wire → Cut <strong>Wire #4</strong>.</div>',
-      '<div class="rule-row">5. Otherwise → Cut <strong>Wire #2</strong>.</div>',
-      '</div>',
-      '<div class="rule-section">',
-      '<h4>5 Wires (Levels 2–4) — First Matching Rule Wins</h4>',
-      '<div class="rule-row">1. <strong>Last wire</strong> is ' + dot("green") + ' AND Serial ends in <strong>Odd</strong> → Cut <strong>Wire #4</strong>.</div>',
-      '<div class="rule-row">2. Exactly <strong>1 ' + dot("red") + '</strong> wire AND more than 1 ' + dot("yellow") + ' → Cut <strong>Wire #1</strong>.</div>',
-      '<div class="rule-row">3. <strong>No ' + dot("green") + '</strong> wires → Cut <strong>Wire #2</strong>.</div>',
-      '<div class="rule-row">4. More than 1 ' + dot("blue") + ' wire → Cut the <strong>last Blue wire</strong>.</div>',
-      '<div class="rule-row">5. Otherwise → Cut <strong>Wire #3</strong>.</div>',
-      '</div>',
-      '<div class="rule-section">',
-      '<h4>6 Wires (Level 5+) — First Matching Rule Wins</h4>',
-      '<div class="rule-row">1. <strong>No ' + dot("yellow") + '</strong> wires AND Serial ends in <strong>Odd</strong> → Cut <strong>Wire #3</strong>.</div>',
-      '<div class="rule-row">2. Exactly <strong>1 ' + dot("yellow") + '</strong> AND more than 1 ' + dot("white") + ' → Cut <strong>Wire #4</strong>.</div>',
-      '<div class="rule-row">3. <strong>No ' + dot("red") + '</strong> wires → Cut <strong>Wire #6</strong>.</div>',
-      '<div class="rule-row">4. More than 1 ' + dot("green") + ' wire → Cut <strong>Wire #2</strong>.</div>',
-      '<div class="rule-row">5. Otherwise → Cut <strong>Wire #5</strong>.</div>',
-      '</div>',
-    ].join(""),
+    wiresByCount: {
+      4: [
+        '<div class="rule-section">',
+        '<h4>4 Wires — First Matching Rule Wins</h4>',
+        '<div class="rule-row">1. More than 1 ' + dot("red") + ' wire AND Serial ends in <strong>Odd</strong> → Cut the <strong>last Red wire</strong>.</div>',
+        '<div class="rule-row">2. <strong>Last wire</strong> is ' + dot("yellow") + ' AND <strong>no Red wires</strong> → Cut <strong>Wire #1</strong>.</div>',
+        '<div class="rule-row">3. Exactly <strong>1 ' + dot("blue") + '</strong> wire → Cut <strong>Wire #1</strong>.</div>',
+        '<div class="rule-row">4. More than 1 ' + dot("yellow") + ' wire → Cut <strong>Wire #4</strong>.</div>',
+        '<div class="rule-row">5. Otherwise → Cut <strong>Wire #2</strong>.</div>',
+        '</div>'
+      ].join(""),
+      5: [
+        '<div class="rule-section">',
+        '<h4>5 Wires — First Matching Rule Wins</h4>',
+        '<div class="rule-row">1. <strong>Last wire</strong> is ' + dot("green") + ' AND Serial ends in <strong>Odd</strong> → Cut <strong>Wire #4</strong>.</div>',
+        '<div class="rule-row">2. Exactly <strong>1 ' + dot("red") + '</strong> wire AND more than 1 ' + dot("yellow") + ' → Cut <strong>Wire #1</strong>.</div>',
+        '<div class="rule-row">3. <strong>No ' + dot("green") + '</strong> wires → Cut <strong>Wire #2</strong>.</div>',
+        '<div class="rule-row">4. More than 1 ' + dot("blue") + ' wire → Cut the <strong>last Blue wire</strong>.</div>',
+        '<div class="rule-row">5. Otherwise → Cut <strong>Wire #3</strong>.</div>',
+        '</div>'
+      ].join(""),
+      6: [
+        '<div class="rule-section">',
+        '<h4>6 Wires — First Matching Rule Wins</h4>',
+        '<div class="rule-row">1. <strong>No ' + dot("yellow") + '</strong> wires AND Serial ends in <strong>Odd</strong> → Cut <strong>Wire #3</strong>.</div>',
+        '<div class="rule-row">2. Exactly <strong>1 ' + dot("yellow") + '</strong> AND more than 1 ' + dot("white") + ' → Cut <strong>Wire #4</strong>.</div>',
+        '<div class="rule-row">3. <strong>No ' + dot("red") + '</strong> wires → Cut <strong>Wire #6</strong>.</div>',
+        '<div class="rule-row">4. More than 1 ' + dot("green") + ' wire → Cut <strong>Wire #2</strong>.</div>',
+        '<div class="rule-row">5. Otherwise → Cut <strong>Wire #5</strong>.</div>',
+        '</div>'
+      ].join(""),
+    },
     button: [
       '<div class="rule-section">',
       '<h4>Step 1: Quick Tap or Press &amp; Hold?</h4>',
@@ -287,7 +293,7 @@
     ].join(""),
     tones: [
       '<div class="rule-section">',
-      '<h4>Audio Tone Keypad (Level 3+)</h4>',
+      '<h4>Audio Tone Keypad</h4>',
       '<div class="rule-row">Spotter plays the 3-note tone cue and checks the <strong>Mode LED color</strong>. Map each note to keypad letter <strong>A–D</strong>:</div>',
       '<table class="rule-table"><thead><tr><th>Mode LED</th><th>LOW</th><th>MID</th><th>HIGH</th><th>PULSE</th></tr></thead><tbody>',
       '<tr><td>' + dot("red") + '</td><td><strong>A</strong></td><td><strong>C</strong></td><td><strong>B</strong></td><td><strong>D</strong></td></tr>',
@@ -298,7 +304,7 @@
     ].join(""),
     switches: [
       '<div class="rule-section">',
-      '<h4>Toggle Switches (Level 4+)</h4>',
+      '<h4>Toggle Switches</h4>',
       '<div class="rule-row">Check the <strong>First Letter of the Serial #</strong>:</div>',
       '<div class="rule-row"><strong>Early (A–M):</strong> ' + dot("red") + ' = <strong>UP</strong> · ' + dot("blue") + ' = <strong>DOWN</strong> · ' + dot("green") + ' = <strong>UP</strong> · ' + dot("yellow") + ' = <strong>DOWN</strong></div>',
       '<div class="rule-row"><strong>Late (N–Z):</strong> ' + dot("red") + ' = <strong>DOWN</strong> · ' + dot("blue") + ' = <strong>UP</strong> · ' + dot("green") + ' = <strong>UP</strong> · ' + dot("yellow") + ' = <strong>UP</strong></div>',
@@ -308,7 +314,7 @@
     ].join(""),
     dial: [
       '<div class="rule-section">',
-      '<h4>Pressure Dial (Level 5+)</h4>',
+      '<h4>Pressure Dial</h4>',
       '<div class="rule-row">Find the target <strong>Zone Color</strong> using <strong>Batteries</strong> + <strong>Serial last digit (Even / Odd)</strong>:</div>',
       '<table class="rule-table"><thead><tr><th>Batteries</th><th>Serial EVEN</th><th>Serial ODD</th></tr></thead><tbody>',
       '<tr><td><strong>1 Battery</strong></td><td>' + dot("blue") + '</td><td>' + dot("green") + '</td></tr>',
@@ -395,6 +401,14 @@
     },
   };
 
+  function getManualHtml(tab) {
+    if (tab === "wires") {
+      // All three wire-count blocks stay visible. Expert matches by how many wires are on the bomb, not by level number.
+      return [4, 5, 6].map((n) => MANUAL_HTML.wiresByCount[n] || "").join("");
+    }
+    return MANUAL_HTML[tab] || "";
+  }
+
   window.BlindRules = {
     DIRS,
     generateLevel,
@@ -404,6 +418,7 @@
     solveSwitches,
     solveDial,
     MANUAL_HTML,
+    getManualHtml,
     INFO_CARDS,
   };
 })();

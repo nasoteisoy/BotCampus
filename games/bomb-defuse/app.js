@@ -1,6 +1,6 @@
 // Main UI controller for Blind Wire — 3-Player Asymmetric Bomb Defusal
 (function () {
-  const { DIRS, generateLevel, MANUAL_HTML, INFO_CARDS } = window.BlindRules;
+  const { DIRS, generateLevel, MANUAL_HTML, getManualHtml, INFO_CARDS } = window.BlindRules;
   const Audio = window.BlindAudio;
   const Sync = window.BlindSync;
 
@@ -705,11 +705,24 @@
   }
 
   // ---- EXPERT RULEBOOK & SIGNAL PAD ----
+  function activeModuleKeys() {
+    if (!state) return ["wires"];
+    if (Array.isArray(state.moduleOrder) && state.moduleOrder.length) return state.moduleOrder.slice();
+    return Object.keys(state.modules || { wires: true });
+  }
+
   function renderManual() {
+    const present = activeModuleKeys();
+    if (!present.includes(activeManualTab)) {
+      activeManualTab = present[0] || "wires";
+    }
     Array.from(manualTabs.querySelectorAll(".manual-tab")).forEach((t) => {
-      t.classList.toggle("active", t.dataset.tab === activeManualTab);
+      const onBomb = present.includes(t.dataset.tab);
+      t.classList.toggle("hidden", !onBomb);
+      t.classList.toggle("active", onBomb && t.dataset.tab === activeManualTab);
     });
-    manualContent.innerHTML = MANUAL_HTML[activeManualTab] || "";
+    const wireCount = state && state.modules && state.modules.wires ? state.modules.wires.wires.length : 4;
+    manualContent.innerHTML = getManualHtml(activeManualTab);
     Array.from(manualContent.querySelectorAll(".rule-row")).forEach((row) => {
       row.addEventListener("click", () => {
         row.classList.toggle("highlighted");
@@ -718,8 +731,16 @@
   }
 
   function renderSignalPadState() {
+    const present = activeModuleKeys();
     Array.from(padModules.querySelectorAll(".pad-mod")).forEach((btn) => {
+      btn.classList.toggle("hidden", !present.includes(btn.dataset.point));
       btn.classList.toggle("active-point", state && state.pointedModule === btn.dataset.point);
+    });
+    const wireCount = state && state.modules && state.modules.wires ? state.modules.wires.wires.length : 4;
+    Array.from(padNums.querySelectorAll(".pad-btn")).forEach((btn) => {
+      const sig = btn.dataset.sig || "";
+      const m = /^#(\d+)$/.exec(sig);
+      if (m) btn.classList.toggle("hidden", Number(m[1]) > wireCount);
     });
     const last = state && state.signals && state.signals.length ? state.signals[state.signals.length - 1] : null;
     padLastSent.textContent = last ? "Last signal sent to Spotter: " + last.text : "Last signal: None yet";
