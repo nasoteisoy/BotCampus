@@ -354,6 +354,7 @@
         if (sq.faction !== "enemy" && global.CL4Sim.dist(sq.x, sq.y, sq.tx, sq.ty) > 10) {
           ctx.save();
           ctx.strokeStyle =
+            sq.faction === "ally" ? "rgba(134, 179, 107, 0.6)" :
             sq.action === "fallback" ? "rgba(96, 165, 250, 0.7)" :
             sq.action === "assault" ? "rgba(239, 68, 68, 0.78)" :
             sq.action === "recon" ? "rgba(52, 211, 153, 0.75)" :
@@ -421,7 +422,9 @@
         // Concealed enemy scouts stay invisible until Recon reveals them!
         if (sq.faction === "enemy" && sq.hidden && !sq.revealed) continue;
 
-        const isSelected = sq.id === sim.selectedSquadId;
+        const isAlly = sq.faction === "ally";
+        // Only the player's own squad can show the blue selection ring + brackets.
+        const isSelected = sq.id === sim.selectedSquadId && sq.faction === "player";
         const isFriendly = sq.faction !== "enemy";
 
         // Selection ring + Empire-at-War corner brackets
@@ -449,6 +452,18 @@
             ctx.lineTo(sq.x + dx * (b - arm), sq.y + dy * b);
             ctx.stroke();
           });
+          ctx.restore();
+        }
+
+        // AI-controlled allied squads: subtle dashed muted-green ring (non-selectable, no blue)
+        if (isAlly) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(134, 179, 107, 0.7)";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.arc(sq.x, sq.y, 31, 0, Math.PI * 2);
+          ctx.stroke();
           ctx.restore();
         }
 
@@ -518,9 +533,9 @@
           // Armored shoulders / body
           ctx.fillStyle =
             sq.faction === "player" ? "#0284c7" :
-            sq.faction === "ally" ? "#2563eb" : "#b91c1c";
+            sq.faction === "ally" ? "#4d7c3a" : "#b91c1c";
           ctx.strokeStyle =
-            sq.faction === "enemy" ? "#fca5a5" : "#bae6fd";
+            sq.faction === "enemy" ? "#fca5a5" : isAlly ? "#cfe3b8" : "#bae6fd";
           ctx.lineWidth = 1.2;
           ctx.beginPath();
           ctx.arc(0, 0, radius, 0, Math.PI * 2);
@@ -528,7 +543,7 @@
           ctx.stroke();
 
           // Helmet visor glint
-          ctx.fillStyle = sq.faction === "enemy" ? "#fde047" : "#67e8f9";
+          ctx.fillStyle = sq.faction === "enemy" ? "#fde047" : isAlly ? "#bef264" : "#67e8f9";
           ctx.fillRect(1.5, -2.3, 3.4, 4.6);
 
           // Pulse rifle barrel
@@ -541,7 +556,7 @@
 
           // Muzzle flash
           if (s.muzzleFlash > 0) {
-            ctx.fillStyle = sq.faction === "enemy" ? "#fca5a5" : "#7dd3fc";
+            ctx.fillStyle = sq.faction === "enemy" ? "#fca5a5" : isAlly ? "#d9f99d" : "#7dd3fc";
             ctx.beginPath();
             ctx.arc(12, 2.5, 3.6, 0, Math.PI * 2);
             ctx.fill();

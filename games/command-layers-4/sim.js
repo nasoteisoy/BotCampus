@@ -110,7 +110,7 @@
     reset() {
       this.time = 0;
       this.paused = false;
-      this.speed = 1.0;
+      this.speed = 0.5; // default pace: 0.5x
       this.squads = [];
       this.projectiles = [];
       this.smokes = [];

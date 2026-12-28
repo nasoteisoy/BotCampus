@@ -17,6 +17,7 @@
       this.stepIndex = 0;
       this.phase = "prompt"; // prompt | observing | complete
       this.observeTimer = 0;
+      this.spottedElapsed = 0;
       this.unlockedActions = ["move"];
       this.beacon = null; // { x, y, r, label, kind: 'point' | 'enemy' | 'cone' }
       this.captainTag = "ORDER · MOVE";
@@ -106,8 +107,10 @@
                 callsign: "OPFOR-SCOUT",
                 faction: "enemy",
                 unitType: "stealth_scout",
-                x: 568,
-                y: 138,
+                // Far enough north/east that the blast wall (432,300) is ~255u away,
+                // outside ALPHA-1's 220u visor scan, so Recon must creep forward to spot them.
+                x: 535,
+                y: 75,
                 facing: Math.PI * 0.75,
                 action: "hold",
                 hidden: true,
@@ -115,23 +118,26 @@
                 maxHp: 65
               });
             }
-            // Stealth vantage: north end of the forward blast wall, ~162u from the scouts.
-            // Inside ALPHA-1's visor scan (220u) but far outside the scouts' detection (85u).
+            // Stealth vantage: north end of the forward blast wall, ~181u from the scouts.
+            // Inside ALPHA-1's visor scan (220u) once it creeps up, far outside the scouts' detection (85u).
             this.beacon = { x: 430, y: 222, r: 42, label: "RECON SPOT", kind: "point" };
           },
           matchOrder: (ord) => ord.action === "recon",
-          checkDone: () => {
+          checkDone: (dt) => {
             const sc = this.sim.getSquad("opfor_scout");
             const a = this.sim.getSquad("alpha1");
-            // ALPHA-1 starts this beat already within ~220u of the grove, so proximity alone
-            // would reveal the scouts before the slow creep is visible. Wait until the squad
-            // actually closes on the recon beacon (the sim scanner can also reveal them).
             const creptIn = a && global.CL4Sim.dist(a.x, a.y, 430, 222) < 40;
             // Safety net only: the sim's visor scan normally reveals the scouts first.
             if (sc && !sc.revealed && creptIn && a.action === "recon") {
               this.sim.markSpotted(sc);
             }
-            return (sc && sc.revealed && creptIn && this.observeTimer >= 2.4) || this.observeTimer >= 24;
+            // Once the scouts are SPOTTED!, the Recon job is done: hold the reveal beat
+            // for ~1.5 game-seconds, then advance without waiting for ALPHA-1 to reach
+            // the beacon. ALPHA-1 stays under full manual control (no auto-stop).
+            if (sc && sc.revealed) {
+              this.spottedElapsed = (this.spottedElapsed || 0) + (dt || 0) * this.sim.speed;
+            }
+            return (sc && sc.revealed && this.spottedElapsed >= 1.5) || this.observeTimer >= 24;
           }
         },
 
@@ -336,7 +342,7 @@
               });
               this.sim.issueOrder("charlie3", "move", { x: 268, y: 315 });
             }
-            this.sim.addCallout(150, 250, "ALLIED PLATOON ARRIVING!", "#38bdf8");
+            this.sim.addCallout(150, 250, "ALLIED PLATOON ARRIVING!", "#86b36b");
 
             // OpFor flanker marches down south road
             if (!this.sim.getSquad("opfor_flank")) {
@@ -507,6 +513,7 @@
       this.stepIndex = idx;
       this.phase = "prompt";
       this.observeTimer = 0;
+      this.spottedElapsed = 0;
 
       const st = this.steps[idx];
       this.unlockedActions = st.unlock.slice();

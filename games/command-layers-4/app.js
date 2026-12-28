@@ -29,7 +29,7 @@
   const sim = new BattlefieldSim();
   const renderer = new SciFiRenderer(canvas);
   const speeds = [0.5, 1.0, 2.0];
-  let speedIdx = 1;
+  let speedIdx = 0; // speeds[0] = 0.5x default
 
   const dragState = {
     pointerDown: false,
@@ -130,6 +130,28 @@
     return best;
   }
 
+  function findAllyAt(wx, wy) {
+    let best = null;
+    let bestD = 48;
+    for (const sq of sim.squads) {
+      if (!sq.alive || sq.faction !== "ally") continue;
+      const d = dist(wx, wy, sq.x, sq.y);
+      if (d < bestD) {
+        bestD = d;
+        best = sq;
+      }
+    }
+    return best;
+  }
+
+  let allyHintTimer = 0;
+  function showAllyHint(ally) {
+    // Bottom hint bar only (no map clutter): allied squads are AI controlled.
+    selectionStatus.textContent = ally.callsign + " · Allied squad, AI controlled";
+    clearTimeout(allyHintTimer);
+    allyHintTimer = setTimeout(updateActionBarState, 2200);
+  }
+
   function findEnemyAt(wx, wy) {
     let best = null;
     let bestD = 54;
@@ -219,10 +241,14 @@
     dragState.dragging = false;
     dragState.startedOnSquad = false;
 
-    if (wasDragging) {
+    const issuedOrder = wasDragging || !startedOnSquad;
+    if (issuedOrder) {
       commitOrderAt(w.x, w.y);
-    } else if (!startedOnSquad) {
-      commitOrderAt(w.x, w.y);
+    }
+    // Tapping an AI ally never selects it; just explain in the bottom hint bar.
+    if (!wasDragging) {
+      const ally = findAllyAt(w.x, w.y);
+      if (ally && !findPlayerSquadAt(w.x, w.y)) showAllyHint(ally);
     }
   });
 
@@ -256,7 +282,9 @@
   });
 
   btnReplay.addEventListener("click", () => {
-    director.reset();
+    director.reset(); // sim.reset() restores the 0.5x default pace
+    speedIdx = 0;
+    btnSpeed.textContent = sim.speed + "x";
   });
 
   btnInspect.addEventListener("click", () => {
