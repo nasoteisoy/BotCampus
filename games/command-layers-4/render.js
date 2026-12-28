@@ -131,9 +131,11 @@
     }
 
     // Dark tactical shroud over unseen ground. Terrain stays faintly readable.
+    // r8: each friendly squad cuts out its raycast visibility polygon (directional
+    // cone + small close-awareness bubble, clipped by hard cover and smoke shadows).
     drawFog(ctx, sim) {
-      const fw = 250;
-      const fh = 155;
+      const fw = 500;
+      const fh = 310;
       if (!this.fogCanvas) {
         this.fogCanvas = document.createElement("canvas");
         this.fogCanvas.width = fw;
@@ -142,45 +144,50 @@
       const f = this.fogCanvas.getContext("2d");
       f.setTransform(1, 0, 0, 1, 0, 0);
       f.globalCompositeOperation = "source-over";
+      f.shadowBlur = 0;
       f.clearRect(0, 0, fw, fh);
-      f.fillStyle = "rgba(8, 12, 20, 0.72)";
+      f.fillStyle = "rgba(8, 12, 20, 0.76)";
       f.fillRect(0, 0, fw, fh);
       f.setTransform(fw / WORLD_W, 0, 0, fh / WORLD_H, 0, 0);
       f.globalCompositeOperation = "destination-out";
 
-      const cutCircle = (x, y, r) => {
-        const g = f.createRadialGradient(x, y, r * 0.62, x, y, r);
-        g.addColorStop(0, "rgba(0,0,0,1)");
-        g.addColorStop(0.78, "rgba(0,0,0,0.92)");
-        g.addColorStop(1, "rgba(0,0,0,0)");
-        f.fillStyle = g;
+      const tracePoly = (pts) => {
         f.beginPath();
-        f.arc(x, y, r, 0, Math.PI * 2);
-        f.fill();
+        f.moveTo(pts[0], pts[1]);
+        for (let i = 2; i < pts.length; i += 2) f.lineTo(pts[i], pts[i + 1]);
+        f.closePath();
       };
 
       for (const sq of sim.squads) {
         if (!sq.alive) continue;
         if (sq.faction !== "player" && sq.faction !== "ally") continue;
-        cutCircle(sq.x, sq.y, sim.getVisionRadius(sq));
-        if (sq.action === "overwatch") {
-          const reach = 310;
-          f.save();
-          f.beginPath();
-          f.moveTo(sq.x, sq.y);
-          f.arc(sq.x, sq.y, reach, sq.coneAngle - sq.coneHalfAngle, sq.coneAngle + sq.coneHalfAngle);
-          f.closePath();
-          f.clip();
-          cutCircle(sq.x, sq.y, reach);
-          f.restore();
-        }
+        const pts = sim.computeLosPolygon(sq);
+        if (pts.length < 6) continue;
+        // Soft feathered rim so the cone edge reads sleek, not jagged.
+        f.save();
+        f.shadowColor = "rgba(0, 0, 0, 0.85)";
+        f.shadowBlur = 5;
+        f.fillStyle = "rgba(0, 0, 0, 0.55)";
+        tracePoly(pts);
+        f.fill();
+        f.restore();
+        // Solid interior.
+        f.fillStyle = "rgba(0, 0, 0, 1)";
+        tracePoly(pts);
+        f.fill();
       }
 
-      // Smoke blocks sight: lay the shroud back over smoke clouds.
-      f.globalCompositeOperation = "source-over";
+      // Light the inside of a structure (e.g. the bunker) once friendlies can see into it.
+      f.shadowBlur = 0;
+      for (const r of sim.losLitStructures()) {
+        f.fillStyle = "rgba(0, 0, 0, 1)";
+        f.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+      }
+
+      // Cover and smoke shadows are already carved crisply by the raycast polygons.
       for (const sm of sim.smokes) {
         if (sm.alpha < 0.25) continue;
-        f.fillStyle = "rgba(8, 12, 20, " + (0.55 * Math.min(1, sm.alpha)).toFixed(2) + ")";
+        f.fillStyle = "rgba(8, 12, 20, " + (0.5 * Math.min(1, sm.alpha)).toFixed(2) + ")";
         f.beginPath();
         f.arc(sm.x, sm.y, sm.r * 0.92, 0, Math.PI * 2);
         f.fill();

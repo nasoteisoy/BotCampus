@@ -21,10 +21,25 @@
   const SPOTTED_DURATION = 14; // seconds a SPOTTED! enemy stays marked
   const SPOTTED_DAMAGE_MULT = 1.25; // friendly fire against a spotted enemy
 
-  // Fog of War vision (world units).
+  // Fog of War vision (world units). r8: directional raycast LOS cones, not circles.
   const VISION_NORMAL = 235;
   const VISION_RECON = 290;
   const VISION_OVERWATCH_CONE = 310;
+  const DEG = Math.PI / 180;
+  // Forward cone per action: half-angle + range.
+  const LOS_CONE = {
+    recon: { half: 78 * DEG, range: 325 },
+    overwatch: { half: 42 * DEG, range: 345 },
+    ambush: { half: 65 * DEG, range: 250 },
+    normal: { half: 62 * DEG, range: 275 }
+  };
+  // Small 360-degree close-awareness bubble so troopers notice enemies right beside them.
+  const LOS_CLOSE_RADIUS = 65;
+  // Peek-over-own-cover: a hard wall this close to the squad center is ignored by its own rays.
+  const LOS_PEEK_DIST = 28;
+  // Squad facing turn rate (radians per game-second).
+  const FACING_TURN_RATE = 5.5;
+  const LOS_RAYS = 128;
   // Realistic weapon reach: nobody fires or draws a suppression beam across the map.
   const WEAPON_RANGE_CAP = 350;
   const WEAPON_RANGE_CAP_HEAVY = 380;
@@ -146,6 +161,7 @@
         tx: opts.x,
         ty: opts.y,
         facing: opts.facing != null ? opts.facing : (opts.faction === "enemy" ? Math.PI : 0),
+        desiredFacing: opts.facing != null ? opts.facing : (opts.faction === "enemy" ? Math.PI : 0),
         hp: opts.hp != null ? opts.hp : profile.maxHp,
         maxHp: opts.maxHp != null ? opts.maxHp : profile.maxHp,
         suppression: 0, // 0..100
@@ -231,6 +247,7 @@
         sq.tx = sq.x;
         sq.ty = sq.y;
         sq.facing = Math.atan2(ty - sq.y, tx - sq.x);
+        sq.desiredFacing = sq.facing;
         this.launchSmokeCanisters(sq, tx, ty);
       } else if (action === "ambush") {
         sq.tx = tx;
@@ -241,6 +258,7 @@
         sq.ty = sq.y;
         sq.coneAngle = Math.atan2(ty - sq.y, tx - sq.x);
         sq.facing = sq.coneAngle;
+        sq.desiredFacing = sq.facing;
         sq.hidden = false;
         sq.ambushReady = false;
       } else if (action === "suppress") {
@@ -256,6 +274,7 @@
         sq.facing = targetSq
           ? Math.atan2(targetSq.y - sq.y, targetSq.x - sq.x)
           : Math.atan2(ty - sq.y, tx - sq.x);
+        sq.desiredFacing = sq.facing;
       } else if (action === "assault") {
         sq.hidden = false;
         sq.ambushReady = false;
@@ -294,17 +313,137 @@
       return VISION_NORMAL;
     }
 
-    // Can this friendly squad see world point (x, y)?
-    squadSeesPoint(sq, x, y) {
-      if (!sq || !sq.alive) return false;
-      if (this.isLineBlockedBySmoke(sq.x, sq.y, x, y)) return false;
+    // ---- r8 directional Line of Sight -------------------------------------
+
+    losCone(sq) {
+      if (sq.action === "recon") return LOS_CONE.recon;
+      if (sq.action === "overwatch") return LOS_CONE.overwatch;
+      if (sq.action === "ambush") return LOS_CONE.ambush;
+      return LOS_CONE.normal;
+    }
+
+    // Overwatch looks down its assigned sector; everyone else looks where they face.
+    losDirection(sq) {
+      if (sq.action === "overwatch" && sq.coneAngle != null) return sq.coneAngle;
+      return sq.facing || 0;
+    }
+
+    losDefaultFacing(sq) {
+      return sq.faction === "enemy" ? Math.PI : 0;
+    }
+
+    // Hard/tall cover rectangles (blast walls, barricades, ridge walls, bunker walls).
+    // Low craters and moss groves do not block sight.
+    losRects() {
+      if (this._losRects && this._losRectsMap === this.map) return this._losRects;
+      const rects = [];
+      for (const w of this.map.walls) {
+        rects.push({ id: w.id, x0: w.x - w.w / 2, y0: w.y - w.h / 2, x1: w.x + w.w / 2, y1: w.y + w.h / 2 });
+      }
+      const b = this.map.bunker;
+      if (b) rects.push({ id: b.id, x0: b.x - b.w / 2, y0: b.y - b.h / 2, x1: b.x + b.w / 2, y1: b.y + b.h / 2 });
+      this._losRects = rects;
+      this._losRectsMap = this.map;
+      return rects;
+    }
+
+    static rectDist(r, x, y) {
+      const cx = clamp(x, r.x0, r.x1);
+      const cy = clamp(y, r.y0, r.y1);
+      return Math.hypot(x - cx, y - cy);
+    }
+
+    static pointInRect(r, x, y, pad) {
+      const p = pad || 0;
+      return x >= r.x0 - p && x <= r.x1 + p && y >= r.y0 - p && y <= r.y1 + p;
+    }
+
+    // Rectangles this squad's own rays ignore (hugging / standing inside that cover).
+    losIgnoredRects(sq) {
+      const out = [];
+      for (const r of this.losRects()) {
+        if (BattlefieldSim.rectDist(r, sq.x, sq.y) <= LOS_PEEK_DIST) out.push(r);
+      }
+      return out;
+    }
+
+    // Active smoke clouds block sight.
+    losSmokes() {
+      return this.smokes.filter((sm) => sm.alpha >= 0.25);
+    }
+
+    // Distance along ray (ox,oy)+t*(dx,dy) to segment AB, or Infinity.
+    static raySeg(ox, oy, dx, dy, ax, ay, bx, by) {
+      const ex = bx - ax;
+      const ey = by - ay;
+      const den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-9) return Infinity;
+      const qx = ax - ox;
+      const qy = ay - oy;
+      const t = (qx * ey - qy * ex) / den;
+      const u = (qx * dy - qy * dx) / den;
+      if (t < 0 || u < -1e-6 || u > 1 + 1e-6) return Infinity;
+      return t;
+    }
+
+    // Nearest distance along ray to a rectangle boundary (0 if origin inside), or Infinity.
+    static rayRect(ox, oy, dx, dy, r) {
+      if (BattlefieldSim.pointInRect(r, ox, oy, 0)) return 0;
+      let best = Infinity;
+      best = Math.min(best, BattlefieldSim.raySeg(ox, oy, dx, dy, r.x0, r.y0, r.x1, r.y0));
+      best = Math.min(best, BattlefieldSim.raySeg(ox, oy, dx, dy, r.x1, r.y0, r.x1, r.y1));
+      best = Math.min(best, BattlefieldSim.raySeg(ox, oy, dx, dy, r.x1, r.y1, r.x0, r.y1));
+      best = Math.min(best, BattlefieldSim.raySeg(ox, oy, dx, dy, r.x0, r.y1, r.x0, r.y0));
+      return best;
+    }
+
+    // Nearest distance along ray to a circle (0 if origin inside), or Infinity.
+    static rayCircle(ox, oy, dx, dy, cx, cy, cr) {
+      const fx = ox - cx;
+      const fy = oy - cy;
+      const c = fx * fx + fy * fy - cr * cr;
+      if (c <= 0) return 0;
+      const b = fx * dx + fy * dy;
+      const disc = b * b - c;
+      if (disc < 0) return Infinity;
+      const t = -b - Math.sqrt(disc);
+      return t >= 0 ? t : Infinity;
+    }
+
+    // Is the straight line from squad to (x,y) blocked by hard cover or smoke?
+    losBlocked(sq, x, y, ignored) {
       const d = dist(sq.x, sq.y, x, y);
-      if (d <= this.getVisionRadius(sq)) return true;
-      if (sq.action === "overwatch" && d <= VISION_OVERWATCH_CONE) {
-        const ang = Math.atan2(y - sq.y, x - sq.x);
-        if (Math.abs(normAngle(ang - sq.coneAngle)) <= sq.coneHalfAngle) return true;
+      if (d < 1e-6) return false;
+      const dx = (x - sq.x) / d;
+      const dy = (y - sq.y) / d;
+      for (const sm of this.losSmokes()) {
+        const t = BattlefieldSim.rayCircle(sq.x, sq.y, dx, dy, sm.x, sm.y, sm.r * 0.92);
+        // Smoke hides anything behind it and anything standing inside it.
+        if (t < d - 0.5 || dist(x, y, sm.x, sm.y) < sm.r * 0.92) return true;
+      }
+      const ign = ignored || this.losIgnoredRects(sq);
+      for (const r of this.losRects()) {
+        if (ign.indexOf(r) >= 0) continue;
+        // A target standing inside a structure is seen once the line reaches that structure.
+        if (BattlefieldSim.pointInRect(r, x, y, 1)) continue;
+        const t = BattlefieldSim.rayRect(sq.x, sq.y, dx, dy, r);
+        if (t < d - 0.5) return true;
       }
       return false;
+    }
+
+    // Can this friendly squad see world point (x, y)? Directional cone + close bubble + raycast shadows.
+    squadSeesPoint(sq, x, y) {
+      if (!sq || !sq.alive) return false;
+      const d = dist(sq.x, sq.y, x, y);
+      const cone = this.losCone(sq);
+      let inCone = false;
+      if (d <= cone.range) {
+        const ang = Math.atan2(y - sq.y, x - sq.x);
+        inCone = d < 1e-6 || Math.abs(normAngle(ang - this.losDirection(sq))) <= cone.half;
+      }
+      if (!inCone && d > LOS_CLOSE_RADIUS) return false;
+      return !this.losBlocked(sq, x, y);
     }
 
     isPointVisibleToPlayer(x, y) {
@@ -314,6 +453,106 @@
         if (this.squadSeesPoint(sq, x, y)) return true;
       }
       return false;
+    }
+
+    isSquadVisibleToPlayer(sq) {
+      return this.isEnemyVisibleToPlayer(sq);
+    }
+
+    // Visibility polygon for one squad: same cone + bubble + occlusion rules as squadSeesPoint.
+    // Returns a flat array [x0, y0, x1, y1, ...] ordered around the squad.
+    computeLosPolygon(sq) {
+      const cone = this.losCone(sq);
+      const dir = this.losDirection(sq);
+      const maxR = Math.max(cone.range, LOS_CLOSE_RADIUS);
+      const ign = this.losIgnoredRects(sq);
+      const rects = this.losRects().filter((r) => ign.indexOf(r) < 0);
+      const smokes = this.losSmokes();
+      const ox = sq.x;
+      const oy = sq.y;
+
+      // Inside smoke: blind.
+      for (const sm of smokes) {
+        if (dist(ox, oy, sm.x, sm.y) < sm.r * 0.92) return [];
+      }
+
+      const cast = (ang) => {
+        const dx = Math.cos(ang);
+        const dy = Math.sin(ang);
+        const inCone = Math.abs(normAngle(ang - dir)) <= cone.half + 1e-9;
+        let reach = inCone ? cone.range : LOS_CLOSE_RADIUS;
+        for (const r of rects) {
+          const t = BattlefieldSim.rayRect(ox, oy, dx, dy, r);
+          if (t < reach) reach = t;
+        }
+        for (const sm of smokes) {
+          const t = BattlefieldSim.rayCircle(ox, oy, dx, dy, sm.x, sm.y, sm.r * 0.92);
+          if (t < reach) reach = t;
+        }
+        return reach;
+      };
+
+      const angles = [];
+      for (let i = 0; i < LOS_RAYS; i++) angles.push(-Math.PI + (i / LOS_RAYS) * Math.PI * 2);
+      const E = 0.0006;
+      angles.push(dir - cone.half - E, dir - cone.half + E, dir + cone.half - E, dir + cone.half + E);
+      const addPointAngles = (px, py) => {
+        const a = Math.atan2(py - oy, px - ox);
+        if (dist(ox, oy, px, py) > maxR + 80) return;
+        angles.push(a - E, a, a + E);
+      };
+      for (const r of rects) {
+        addPointAngles(r.x0, r.y0);
+        addPointAngles(r.x1, r.y0);
+        addPointAngles(r.x1, r.y1);
+        addPointAngles(r.x0, r.y1);
+      }
+      for (const sm of smokes) {
+        const d = dist(ox, oy, sm.x, sm.y);
+        const rr = sm.r * 0.92;
+        if (d > maxR + rr + 40 || d <= rr) continue;
+        const a = Math.atan2(sm.y - oy, sm.x - ox);
+        const off = Math.asin(Math.min(1, rr / d));
+        angles.push(a - off - E, a - off + E, a + off - E, a + off + E);
+      }
+      // Sort by wrapped angle around the squad.
+      const wrapped = angles.map((a) => {
+        let w = a + Math.PI;
+        w = w - Math.floor(w / (Math.PI * 2)) * Math.PI * 2;
+        return w;
+      });
+      wrapped.sort((a, b) => a - b);
+      const pts = [];
+      let prev = -1;
+      for (const w of wrapped) {
+        if (w - prev < 1e-7) continue;
+        prev = w;
+        const ang = w - Math.PI;
+        const t = cast(ang);
+        pts.push(ox + Math.cos(ang) * t, oy + Math.sin(ang) * t);
+      }
+      return pts;
+    }
+
+    // Structures whose interior is lit because a friendly can see inside them
+    // (e.g. the bunker garrison), so the rendered shroud matches the sim.
+    losLitStructures() {
+      const out = [];
+      for (const r of this.losRects()) {
+        const cx = (r.x0 + r.x1) / 2;
+        const cy = (r.y0 + r.y1) / 2;
+        let lit = this.isPointVisibleToPlayer(cx, cy);
+        if (!lit) {
+          for (const s of this.squads) {
+            if (s.alive && s.faction === "enemy" && BattlefieldSim.pointInRect(r, s.x, s.y, 1) && this.isEnemyVisibleToPlayer(s)) {
+              lit = true;
+              break;
+            }
+          }
+        }
+        if (lit) out.push(r);
+      }
+      return out;
     }
 
     isEnemyVisibleToPlayer(enemy) {
@@ -632,10 +871,20 @@
         // On fallback, keep facing toward threat while bounding backward!
         if (sq.action === "fallback") {
           const near = this.findNearestHostile(sq, sq.x, sq.y, 450);
-          sq.facing = near ? Math.atan2(near.y - sq.y, near.x - sq.x) : moveAng + Math.PI;
+          sq.desiredFacing = near ? Math.atan2(near.y - sq.y, near.x - sq.x) : moveAng + Math.PI;
         } else {
-          sq.facing = moveAng;
+          sq.desiredFacing = moveAng;
         }
+      } else if (sq.action === "overwatch") {
+        sq.desiredFacing = sq.coneAngle;
+      } else if (sq.action === "recon") {
+        // Keep the last heading while scouting.
+      } else if (sq.action === "ambush") {
+        // Waiting in ambush: watch the front line (east for friendlies, west for enemies).
+        sq.desiredFacing = this.losDefaultFacing(sq);
+      } else {
+        // Idle: face the front line (east for friendlies, west for enemies).
+        sq.desiredFacing = this.losDefaultFacing(sq);
       }
 
       this.evaluateCover(sq);
@@ -678,6 +927,7 @@
             sq.ambushReady = false;
             sq.ambushSprungAt = this.time;
             sq.facing = Math.atan2(prey.y - sq.y, prey.x - sq.x);
+            sq.desiredFacing = sq.facing;
             this.fireAmbushVolley(sq, prey);
             sq.action = "hold";
           }
@@ -686,6 +936,12 @@
 
       // Combat targeting & firing
       this.updateCombat(sq, dt, isMoving);
+
+      // Smoothly turn toward the desired facing so LOS cones swing naturally.
+      if (sq.desiredFacing == null) sq.desiredFacing = sq.facing;
+      const turn = normAngle(sq.desiredFacing - sq.facing);
+      const maxTurn = FACING_TURN_RATE * dt;
+      sq.facing = Math.abs(turn) <= maxTurn ? sq.desiredFacing : normAngle(sq.facing + Math.sign(turn) * maxTurn);
 
       // Update individual soldiers
       this.updateSoldiers(sq, dt, isMoving);
@@ -762,6 +1018,7 @@
       if (!target) return;
 
       sq.facing = Math.atan2(target.y - sq.y, target.x - sq.x);
+      sq.desiredFacing = sq.facing;
 
       // Automatic individual pulse-frag toss during close Assault!
       if (sq.action === "assault" && sq.fragCd <= 0 && dist(sq.x, sq.y, target.x, target.y) <= 165) {
@@ -948,6 +1205,7 @@
     VISION_NORMAL,
     VISION_RECON,
     VISION_OVERWATCH_CONE,
+    LOS_CLOSE_RADIUS,
     BattlefieldSim,
     dist
   };
