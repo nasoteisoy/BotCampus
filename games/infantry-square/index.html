@@ -10,13 +10,19 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #8d7a5c; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-tap-highlight-color: transparent; }
   #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  .ctl { position: fixed; z-index: 2; height: 30px; min-width: 30px; padding: 0 10px; border-radius: 15px; border: 1px solid rgba(255,255,255,.28);
-         background: rgba(20,16,12,.42); color: rgba(255,255,255,.88); font-size: 13px; font-weight: 600; letter-spacing: .2px; cursor: pointer;
+  .ctl { position: fixed; z-index: 2; height: 46px; min-width: 46px; padding: 0 16px; border-radius: 23px; border: 1px solid rgba(255,255,255,.28);
+         background: rgba(20,16,12,.42); color: rgba(255,255,255,.88); font-size: 15px; font-weight: 600; letter-spacing: .2px; cursor: pointer;
          backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; }
   .ctl:active { background: rgba(20,16,12,.7); }
   #replay { left: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); }
-  #mute { right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); width: 32px; padding: 0; font-size: 15px; }
-  #result { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 1; pointer-events: none;
+  #mute { right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); width: 46px; padding: 0; }
+  #mute svg { width: 22px; height: 22px; display: block; }
+  #cover { left: 50%; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom)); gap: 7px; padding: 0 16px 0 13px; transition: background .15s, border-color .15s, color .15s; }
+  #cover svg { width: 22px; height: 22px; display: block; }
+  #cover.on { background: rgba(34,150,70,.82); border-color: rgba(150,255,180,.95); color: #fff; box-shadow: 0 0 0 3px rgba(80,220,120,.28); }
+  #cover:active { background: rgba(20,16,12,.7); }
+  #cover.on:active { background: rgba(28,130,60,.95); }
+  #result { position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 1; pointer-events: none;
             color: rgba(255,255,255,.92); font-size: 14px; font-weight: 600; padding: 5px 12px; border-radius: 14px; background: rgba(20,16,12,.38);
             opacity: 0; transition: opacity .6s; white-space: nowrap; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
   #result.show { opacity: 1; }
@@ -26,7 +32,8 @@
 <body>
 <canvas id="c"></canvas>
 <button id="replay" class="ctl" type="button" aria-label="Replay">Replay</button>
-<button id="mute" class="ctl" type="button" aria-label="Sound on" aria-pressed="false">🔊</button>
+<button id="cover" class="ctl" type="button" aria-label="Take Cover" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2 4 5v6.2c0 4.8 3.3 8.6 8 10.6 4.7-2 8-5.8 8-10.6V5l-8-2.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.4 12.2l2.5 2.5 4.8-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Take Cover</span></button>
+<button id="mute" class="ctl" type="button" aria-label="Sound on" aria-pressed="false"><svg id="sndOn" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/><path d="M15.2 8.6a4.6 4.6 0 0 1 0 6.8M17.8 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg id="sndOff" viewBox="0 0 24 24" aria-hidden="true" style="display:none"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
 <div id="result" aria-live="polite"></div>
 <script type="module" src="./app.js"></script>
 </body>
