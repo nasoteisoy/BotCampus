@@ -481,8 +481,10 @@
           ctx.restore();
         }
 
-        // Subtle concealed ring while a squad sneaks on Recon
-        if (sq.action === "recon") {
+        // Subtle concealed ring while a squad sneaks on Recon or into an Ambush spot
+        const sneakingToAmbush = sq.action === "ambush" && !sq.hidden &&
+          global.CL4Sim.dist(sq.x, sq.y, sq.tx, sq.ty) > 5;
+        if (sq.action === "recon" || sneakingToAmbush) {
           ctx.save();
           ctx.strokeStyle = "rgba(52, 211, 153, 0.5)";
           ctx.lineWidth = 1.5;

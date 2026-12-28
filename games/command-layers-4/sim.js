@@ -280,7 +280,9 @@
     canDetect(observer, target) {
       if (!target || !target.alive) return false;
       if (target.hidden && !target.revealed) return false;
-      if (target.action === "recon" && dist(observer.x, observer.y, target.x, target.y) > RECON_DETECT_RANGE) {
+      // Sneaking into an Ambush spot uses the same Recon concealment while moving.
+      const sneakingToAmbush = target.action === "ambush" && dist(target.x, target.y, target.tx, target.ty) > 5;
+      if ((target.action === "recon" || sneakingToAmbush) && dist(observer.x, observer.y, target.x, target.y) > RECON_DETECT_RANGE) {
         return false;
       }
       return true;
@@ -496,10 +498,11 @@
             const push = (minSep - d) / 2;
             const nx = dx / d;
             const ny = dy / d;
-            a.x = clamp(a.x - nx * push, 38, WORLD_W - 38);
-            a.y = clamp(a.y - ny * push, 42, WORLD_H - 42);
-            b.x = clamp(b.x + nx * push, 38, WORLD_W - 38);
-            b.y = clamp(b.y + ny * push, 42, WORLD_H - 42);
+            // Squads entering from off the map edge are not snapped onto the field.
+            a.x = clamp(a.x - nx * push, Math.min(38, a.x), Math.max(WORLD_W - 38, a.x));
+            a.y = clamp(a.y - ny * push, Math.min(42, a.y), Math.max(WORLD_H - 42, a.y));
+            b.x = clamp(b.x + nx * push, Math.min(38, b.x), Math.max(WORLD_W - 38, b.x));
+            b.y = clamp(b.y + ny * push, Math.min(42, b.y), Math.max(WORLD_H - 42, b.y));
           }
         }
       }
@@ -523,7 +526,7 @@
       if (sq.action === "recon") speed *= 0.48 * mods.recon;
       else if (sq.action === "fallback") speed *= 0.88 * mods.fallback;
       else if (sq.action === "assault") speed *= 1.25 * Math.min(1.15, mods.assault);
-      else if (sq.action === "ambush") speed *= 0.62;
+      else if (sq.action === "ambush") speed *= 0.48 * mods.recon; // sneak in at Recon creep pace
       else speed *= mods.move;
 
       // Suppression slows normal move, NOT fallback!
@@ -643,6 +646,8 @@
     updateCombat(sq, dt, isMoving) {
       // Hidden ambushers hold fire completely!
       if (sq.action === "ambush" && sq.hidden) return;
+      // Sneaking into the ambush spot: hold fire so the squad keeps its cover.
+      if (sq.action === "ambush" && isMoving) return;
       // Concealed enemies (e.g. hidden scouts) stay silent until Recon spots them,
       // otherwise firing would give their position away.
       if (sq.hidden && !sq.revealed) return;
@@ -835,14 +840,16 @@
         const gx = sq.x + (s.ox * cos - s.oy * sin) * spread;
         const gy = sq.y + (s.ox * sin + s.oy * cos) * spread;
 
-        const followRate = sq.action === "assault" ? 8.5 : sq.action === "recon" ? 4.2 : 6.2;
+        // Recon, and moving into an Ambush spot, both use the slow stealth creep.
+        const creeping = sq.action === "recon" || (sq.action === "ambush" && isMoving);
+        const followRate = sq.action === "assault" ? 8.5 : creeping ? 4.2 : 6.2;
         s.x += (gx - s.x) * Math.min(1, followRate * dt);
         s.y += (gy - s.y) * Math.min(1, followRate * dt);
 
         if (isMoving) {
-          s.bobPhase += dt * (sq.action === "assault" ? 13 : sq.action === "recon" ? 5.5 : 9);
+          s.bobPhase += dt * (sq.action === "assault" ? 13 : creeping ? 5.5 : 9);
           s.stance =
-            sq.action === "recon" ? "sneak" :
+            creeping ? "sneak" :
             sq.action === "assault" ? "sprint" :
             sq.action === "fallback" ? "crouch" : "walk";
         } else {

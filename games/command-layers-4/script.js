@@ -6,6 +6,10 @@
   // Act 2: Making Contact & Outnumbered Retreat (Hold -> Smoke -> Fall Back -> Ambush)
   // Act 3: Friendlies Arrive & Counterattack (Overwatch -> Suppress -> Assault)
 
+  // Reinforcements enter from off the map edge and walk in under real orders.
+  const EAST_ENTRY_X = global.CL4Sim.WORLD_W + 24;
+  const WEST_ENTRY_X = -24;
+
   class LevelSquadDirector {
     constructor(sim, onUiChange) {
       this.sim = sim;
@@ -24,6 +28,8 @@
       this.captainIsBehavior = false;
       this.captainText = "";
       this.missionComplete = false;
+      this.mgMarchingToRidge = false;
+      this.breachLaneSent = false;
 
       this.sim.reset();
       // Spawn player's 1st Squad (Frontier Pulse Rifle Squad) on west landing pad
@@ -40,6 +46,37 @@
       });
       this.sim.selectedSquadId = "alpha1";
       this.sim.activeAction = "move";
+
+      // Pre-positioned defenders: on the map from mission start, never popped in later.
+      // Hidden OpFor scouts wait in the north crystal grove.
+      this.sim.spawnSquad({
+        id: "opfor_scout",
+        callsign: "OPFOR-SCOUT",
+        faction: "enemy",
+        unitType: "stealth_scout",
+        // Far enough north/east that the blast wall (432,300) is ~255u away,
+        // outside ALPHA-1's 220u visor scan, so Recon must creep forward to spot them.
+        x: 535,
+        y: 75,
+        facing: Math.PI * 0.75,
+        action: "hold",
+        hidden: true,
+        hp: 65,
+        maxHp: 65
+      });
+      // OpFor garrison holds the east Comm-Bunker.
+      this.sim.spawnSquad({
+        id: "opfor_bunker",
+        callsign: "OPFOR-BUNKER",
+        faction: "enemy",
+        unitType: "pulse_rifle",
+        x: 836,
+        y: 305,
+        facing: Math.PI,
+        action: "hold",
+        hp: 78,
+        maxHp: 78
+      });
 
       this.steps = this.buildSteps();
       this.enterStep(0);
@@ -101,23 +138,7 @@
           prompt: "Motion ping in the north crystal grove! Order <strong>Recon</strong> up to the north end of the blast wall to scan ahead without being seen.",
           behavior: "Your troopers sneak low and stay hidden while scanning ahead — they spot the enemy ambush first without drawing fire, so you can dig in on your own terms.",
           setup: () => {
-            if (!this.sim.getSquad("opfor_scout")) {
-              this.sim.spawnSquad({
-                id: "opfor_scout",
-                callsign: "OPFOR-SCOUT",
-                faction: "enemy",
-                unitType: "stealth_scout",
-                // Far enough north/east that the blast wall (432,300) is ~255u away,
-                // outside ALPHA-1's 220u visor scan, so Recon must creep forward to spot them.
-                x: 535,
-                y: 75,
-                facing: Math.PI * 0.75,
-                action: "hold",
-                hidden: true,
-                hp: 65,
-                maxHp: 65
-              });
-            }
+            // The hidden OpFor scouts have been in the north grove since mission start.
             // Stealth vantage: north end of the forward blast wall, ~181u from the scouts.
             // Inside ALPHA-1's visor scan (220u) once it creeps up, far outside the scouts' detection (85u).
             this.beacon = { x: 430, y: 222, r: 42, label: "RECON SPOT", kind: "point" };
@@ -163,9 +184,9 @@
                 callsign: "OPFOR-1",
                 faction: "enemy",
                 unitType: "pulse_rifle",
-                // Start farther east, beyond pulse-rifle range, and advance into contact
+                // March in from off the east edge and advance into contact
                 // so ALPHA-1 has time to reach the blast wall before taking fire.
-                x: 880,
+                x: EAST_ENTRY_X,
                 y: 270,
                 facing: Math.PI,
                 action: "hold",
@@ -199,14 +220,16 @@
                 callsign: "OPFOR-MG",
                 faction: "enemy",
                 unitType: "heavy_repeater",
-                x: 692,
+                // March in from off the east edge to the ridge; suppress once there.
+                x: EAST_ENTRY_X,
                 y: 356,
                 facing: Math.PI,
-                action: "suppress",
+                action: "move",
                 hp: 105,
                 maxHp: 105
               });
-              this.sim.issueOrder("opfor_mg", "suppress", { x: 432, y: 300, enemyId: "alpha1" });
+              this.sim.issueOrder("opfor_mg", "move", { x: 692, y: 356 });
+              this.mgMarchingToRidge = true;
             }
             this.beacon = { x: 545, y: 320, r: 48, label: "DROP SMOKE", kind: "point" };
           },
@@ -231,7 +254,8 @@
                 callsign: "OPFOR-BREACH",
                 faction: "enemy",
                 unitType: "breacher",
-                x: 638,
+                // March in from off the east edge toward the blast wall.
+                x: EAST_ENTRY_X,
                 y: 382,
                 facing: Math.PI,
                 action: "assault",
@@ -266,17 +290,14 @@
             // OpFor takes over your former blast wall; breachers sweep south toward your ambush grove
             const mg = this.sim.getSquad("opfor_mg");
             if (mg && mg.alive) {
+              this.mgMarchingToRidge = false;
               this.sim.issueOrder("opfor_mg", "move", { x: 484, y: 296 });
             }
             const br = this.sim.getSquad("opfor_breach");
             if (br && br.alive) {
-              // Stage the breachers on the east side and hold them there until ALPHA-1 is hidden.
-              br.x = 610;
-              br.y = 380;
-              br.tx = 610;
-              br.ty = 380;
-              br.hp = Math.min(br.hp, 70);
-              this.sim.issueOrder("opfor_breach", "hold", { x: 610, y: 380 });
+              // Breachers pushed ALPHA-1 off the blast wall in the Fall Back beat: hold them
+              // wherever they actually are until ALPHA-1 is hidden in the south grove.
+              this.sim.issueOrder("opfor_breach", "hold", { x: br.x, y: br.y });
             }
             this.breachLaneSent = false;
             this.beacon = { x: 330, y: 472, r: 44, label: "HIDE & AMBUSH", kind: "point" };
@@ -292,13 +313,15 @@
               global.CL4Sim.dist(a.x, a.y, 330, 472) < 36;
             if (ready && br && br.alive && !this.breachLaneSent) {
               this.breachLaneSent = true;
-              this.sim.issueOrder("opfor_breach", "move", { x: 170, y: 372 });
+              // Patrol south-west past the grove, passing ~100-110u from ALPHA-1.
+              this.sim.issueOrder("opfor_breach", "move", { x: 170, y: 405 });
             }
             // Hold the beat after the trap springs so the volley and follow-up fire visibly
             // wreck the breachers as they pass the grove, with a long safety.
             const sinceSpring = a && a.ambushSprungAt > 0 ? this.sim.time - a.ambushSprungAt : -1;
             const breachDone = !br || !br.alive;
-            return (sinceSpring >= 2.5 && (breachDone || sinceSpring >= 4.5)) || this.observeTimer >= 40;
+            // 55 game-seconds: ALPHA-1 sneaks in at Recon pace, then waits for the breachers.
+            return (sinceSpring >= 2.5 && (breachDone || sinceSpring >= 4.5)) || this.observeTimer >= 55;
           }
         },
 
@@ -320,7 +343,8 @@
                 callsign: "BRAVO-2",
                 faction: "ally",
                 unitType: "pulse_rifle",
-                x: 92,
+                // March in from off the west edge.
+                x: WEST_ENTRY_X,
                 y: 168,
                 facing: 0,
                 action: "move",
@@ -334,7 +358,8 @@
                 callsign: "CHARLIE-3",
                 faction: "ally",
                 unitType: "breacher",
-                x: 92,
+                // March in from off the west edge.
+                x: WEST_ENTRY_X,
                 y: 355,
                 facing: 0,
                 action: "move",
@@ -351,7 +376,8 @@
                 callsign: "OPFOR-FLANK",
                 faction: "enemy",
                 unitType: "pulse_rifle",
-                x: 695,
+                // March in from off the east edge down the south road.
+                x: EAST_ENTRY_X,
                 y: 472,
                 facing: Math.PI,
                 action: "move",
@@ -380,36 +406,11 @@
           prompt: "Time to take our blast wall back! Order <strong>Suppress</strong> on the OpFor heavy repeater holding our old wall so Bravo-2 can flank up.",
           behavior: "Your troopers pour rapid, continuous automatic bursts — forcing enemy heads down and cutting return fire by 70% while Bravo closes in.",
           setup: () => {
-            let mg = this.sim.getSquad("opfor_mg");
-            if (!mg || !mg.alive) {
-              mg = this.sim.spawnSquad({
-                id: "opfor_mg",
-                callsign: "OPFOR-MG",
-                faction: "enemy",
-                unitType: "heavy_repeater",
-                x: 486,
-                y: 300,
-                facing: Math.PI,
-                action: "hold",
-                hp: 82,
-                maxHp: 82
-              });
-            } else {
-              mg.x = 486;
-              mg.y = 300;
-              mg.tx = 486;
-              mg.ty = 300;
-              mg.action = "hold";
-            }
-            // Move alpha1 up slightly if far so it has clean sightline
-            const a = this.sim.getSquad("alpha1");
-            if (a && a.x < 300) {
-              a.x = 330;
-              a.y = 390;
-              a.tx = 330;
-              a.ty = 390;
-            }
-            this.beacon = { x: mg.x, y: mg.y, r: 46, label: "SUPPRESS MG", kind: "enemy", enemyId: mg.id };
+            // The heavy repeater stays wherever it marched; no respawn, no repositioning.
+            const mg = this.sim.getSquad("opfor_mg");
+            const tx = mg ? mg.x : 486;
+            const ty = mg ? mg.y : 300;
+            this.beacon = { x: tx, y: ty, r: 46, label: "SUPPRESS MG", kind: "enemy", enemyId: mg ? mg.id : null };
           },
           matchOrder: (ord) => ord.action === "suppress",
           checkDone: () => {
@@ -434,50 +435,17 @@
           prompt: "Bravo and Charlie have the OpFor Comm-Bunker pinned! Order <strong>Assault</strong> on the bunker to breach and take Sector 4.",
           behavior: "Troopers sprint in close, automatically toss glowing pulse-frag grenades into fortified cover, and clear the bunker at point-blank range!",
           setup: () => {
-            // Clear lingering mid enemies so finale focuses cleanly on the Comm-Bunker
-            ["opfor_scout", "opfor_1", "opfor_breach", "opfor_flank"].forEach((id) => {
-              const s = this.sim.getSquad(id);
-              if (s) s.alive = false;
-            });
-            let bunkerSq = this.sim.getSquad("opfor_bunker");
-            if (!bunkerSq) {
-              bunkerSq = this.sim.spawnSquad({
-                id: "opfor_bunker",
-                callsign: "OPFOR-BUNKER",
-                faction: "enemy",
-                unitType: "pulse_rifle",
-                x: 836,
-                y: 305,
-                facing: Math.PI,
-                action: "hold",
-                hp: 78,
-                maxHp: 78
-              });
-            }
-            // Position allied squads to pin the bunker windows
+            // The Comm-Bunker garrison has held the east bunker since mission start.
+            // Lingering enemies stay on the field until defeated; nobody is removed or moved.
+            const bunkerSq = this.sim.getSquad("opfor_bunker");
+            // Allied squads pin the bunker from wherever they are.
             const b2 = this.sim.getSquad("bravo2");
-            if (b2) {
-              b2.x = 615;
-              b2.y = 215;
-              b2.tx = 615;
-              b2.ty = 215;
+            if (b2 && b2.alive && bunkerSq) {
               this.sim.issueOrder("bravo2", "suppress", { x: bunkerSq.x, y: bunkerSq.y, enemyId: bunkerSq.id });
             }
             const c3 = this.sim.getSquad("charlie3");
-            if (c3) {
-              c3.x = 615;
-              c3.y = 398;
-              c3.tx = 615;
-              c3.ty = 398;
+            if (c3 && c3.alive && bunkerSq) {
               this.sim.issueOrder("charlie3", "suppress", { x: bunkerSq.x, y: bunkerSq.y, enemyId: bunkerSq.id });
-            }
-            // Bring ALPHA-1 to forward blast wall ready to storm!
-            const a = this.sim.getSquad("alpha1");
-            if (a && a.x < 500) {
-              a.x = 535;
-              a.y = 305;
-              a.tx = 535;
-              a.ty = 305;
             }
             this.beacon = { x: bunkerSq.x, y: bunkerSq.y, r: 54, label: "ASSAULT BUNKER", kind: "enemy", enemyId: bunkerSq.id };
           },
@@ -563,6 +531,17 @@
       if (this.missionComplete || this.sim.paused) return;
       const st = this.getCurrentStep();
       if (!st) return;
+
+      // The heavy repeater marched in from the east edge; once on the ridge it opens up.
+      if (this.mgMarchingToRidge) {
+        const mg = this.sim.getSquad("opfor_mg");
+        if (!mg || !mg.alive) {
+          this.mgMarchingToRidge = false;
+        } else if (mg.action === "move" && global.CL4Sim.dist(mg.x, mg.y, 692, 356) < 16) {
+          this.mgMarchingToRidge = false;
+          this.sim.issueOrder("opfor_mg", "suppress", { x: 432, y: 300, enemyId: "alpha1" });
+        }
+      }
 
       if (this.phase === "observing") {
         this.observeTimer += dt * this.sim.speed;
