@@ -30,6 +30,8 @@
       this.missionComplete = false;
       this.mgMarchingToRidge = false;
       this.breachLaneSent = false;
+      this.stageTimer = 0;
+      this.allyKeys = {};
 
       this.sim.reset();
       // Spawn player's 1st Squad (Frontier Pulse Rifle Squad) on west landing pad
@@ -170,7 +172,13 @@
           unlock: ["move", "recon", "hold"],
           tagOrder: "ORDER · HOLD",
           tagBehavior: "TROOPERS · BRACED FIRE & RALLY",
-          prompt: "Contact! OpFor troopers are engaging from the east. Order <strong>Hold</strong> on the forward blast wall to dig in and trade steady fire.",
+          prompt: "Contact! OpFor troopers pushing the center lane — order <strong>Hold</strong> at the blast wall to dig in and trade steady fire.",
+          waitTag: "SITUATION",
+          waitText: "Hold steady — movement east...",
+          readyToPrompt: () => {
+            const e = this.sim.getSquad("opfor_1");
+            return !!(e && e.alive && this.sim.isEnemyVisibleToPlayer(e));
+          },
           behavior: "On Hold, individual soldiers brace pulse rifles on cover, fire steady aimed shots, reload safely, and rally away suppression.",
           setup: () => {
             const sc = this.sim.getSquad("opfor_scout");
@@ -193,7 +201,8 @@
                 hp: 90,
                 maxHp: 90
               });
-              this.sim.issueOrder("opfor_1", "move", { x: 690, y: 272 });
+              // Stop inside ALPHA-1's vision from the blast wall so Contact is visible.
+              this.sim.issueOrder("opfor_1", "move", { x: 610, y: 275 });
             }
             // South stretch of the same blast wall, clear of ALPHA-1 (which ends Recon near
             // the north end), so tapping the beacon is not read as tapping the squad.
@@ -212,6 +221,16 @@
           tagOrder: "ORDER · SMOKE",
           tagBehavior: "TROOPERS · POPPING THERMAL SMOKE",
           prompt: "Heavy repeater on the ridge — you're outnumbered and your lane is exposed! Order <strong>Smoke</strong> between you and the enemy to blind them.",
+          waitTag: "SITUATION",
+          waitText: "Hold steady — heavy weapons moving onto the ridge...",
+          readyToPrompt: () => {
+            const mg = this.sim.getSquad("opfor_mg");
+            if (!mg || !mg.alive) return true;
+            const a = this.sim.getSquad("alpha1");
+            const firing = mg.action === "suppress" || mg.soldiers.some((s) => s.alive && s.muzzleFlash > 0);
+            const close = a && global.CL4Sim.dist(a.x, a.y, mg.x, mg.y) < 340;
+            return this.sim.isEnemyVisibleToPlayer(mg) && (firing || close);
+          },
           behavior: "Individual soldiers toss thermal smoke canisters forward — that billowing cloud breaks enemy line-of-sight so they can't lock onto you.",
           setup: () => {
             if (!this.sim.getSquad("opfor_mg")) {
@@ -228,7 +247,7 @@
                 hp: 105,
                 maxHp: 105
               });
-              this.sim.issueOrder("opfor_mg", "move", { x: 692, y: 356 });
+              this.sim.issueOrder("opfor_mg", "move", { x: 640, y: 345 });
               this.mgMarchingToRidge = true;
             }
             this.beacon = { x: 545, y: 320, r: 48, label: "DROP SMOKE", kind: "point" };
@@ -246,6 +265,14 @@
           tagOrder: "ORDER · FALL BACK",
           tagBehavior: "TROOPERS · BOUNDING BACKWARD",
           prompt: "OpFor breachers are rushing your pinned wall! You lack the numbers to stay — order <strong>Fall Back</strong> to the rear ridge wall now.",
+          waitTag: "SITUATION",
+          waitText: "Hold steady — breachers closing on the wall...",
+          readyToPrompt: () => {
+            const br = this.sim.getSquad("opfor_breach");
+            const a = this.sim.getSquad("alpha1");
+            if (!br || !br.alive || !a) return true;
+            return this.sim.isEnemyVisibleToPlayer(br) && global.CL4Sim.dist(a.x, a.y, br.x, br.y) < 260;
+          },
           behavior: "Watch your troopers keep heads low, fire quick covering bursts, and bound backward — breaking free of suppression before the breach hits.",
           setup: () => {
             if (!this.sim.getSquad("opfor_breach")) {
@@ -285,6 +312,16 @@
           tagOrder: "ORDER · AMBUSH",
           tagBehavior: "TROOPERS · STEALTH SHIMMER & TRAP",
           prompt: "Their breachers took our wall and think we routed. Order <strong>Ambush</strong> in the south moss grove — hide out of sight until they walk past!",
+          waitTag: "SITUATION",
+          waitText: "Hold steady — breachers moving up on the center wall...",
+          readyToPrompt: () => {
+            const a = this.sim.getSquad("alpha1");
+            const br = this.sim.getSquad("opfor_breach");
+            const atRear = a && global.CL4Sim.dist(a.x, a.y, 196, 310) < 70;
+            if (!br || !br.alive) return !!atRear;
+            const nearCenter = global.CL4Sim.dist(br.x, br.y, 458, 300) < 150;
+            return !!atRear && nearCenter;
+          },
           behavior: "Troopers engage stealth shimmer and hold fire completely — invisible until the enemy steps into point-blank range, then everyone opens up at once!",
           setup: () => {
             // OpFor takes over your former blast wall; breachers sweep south toward your ambush grove
@@ -334,6 +371,13 @@
           tagOrder: "ORDER · OVERWATCH",
           tagBehavior: "TROOPERS · LOCKING THE LANE",
           prompt: "Allied squads Bravo-2 and Charlie-3 just landed! Order <strong>Overwatch</strong> down the south approach road to ambush incoming flankers.",
+          waitTag: "SITUATION",
+          waitText: "Hold steady — flankers moving down the south road...",
+          readyToPrompt: () => {
+            const fl = this.sim.getSquad("opfor_flank");
+            if (!fl || !fl.alive) return true;
+            return this.sim.isEnemyVisibleToPlayer(fl);
+          },
           behavior: "Unlike Hold, Overwatch aims every rifle down one specific lane — troops wait in cover, then hammer any hostile that steps into the scanner cone.",
           setup: () => {
             // Spawn friendly platoon reinforcements!
@@ -432,22 +476,19 @@
           unlock: ["move", "recon", "hold", "smoke", "fallback", "ambush", "overwatch", "suppress", "assault"],
           tagOrder: "ORDER · ASSAULT",
           tagBehavior: "TROOPERS · SPRINTING & TOSSING FRAGS",
-          prompt: "Bravo and Charlie have the OpFor Comm-Bunker pinned! Order <strong>Assault</strong> on the bunker to breach and take Sector 4.",
+          prompt: "Bravo and Charlie have the bunker pinned — order <strong>Assault</strong> on the bunker to breach and take Sector 4.",
+          waitTag: "SITUATION",
+          waitText: "Bravo and Charlie are pushing up to pin the bunker — hold ready!",
+          readyToPrompt: () => this.alliesPinningBunker() && this.midMapClear(),
           behavior: "Troopers sprint in close, automatically toss glowing pulse-frag grenades into fortified cover, and clear the bunker at point-blank range!",
           setup: () => {
             // The Comm-Bunker garrison has held the east bunker since mission start.
             // Lingering enemies stay on the field until defeated; nobody is removed or moved.
             const bunkerSq = this.sim.getSquad("opfor_bunker");
-            // Allied squads pin the bunker from wherever they are.
-            const b2 = this.sim.getSquad("bravo2");
-            if (b2 && b2.alive && bunkerSq) {
-              this.sim.issueOrder("bravo2", "suppress", { x: bunkerSq.x, y: bunkerSq.y, enemyId: bunkerSq.id });
-            }
-            const c3 = this.sim.getSquad("charlie3");
-            if (c3 && c3.alive && bunkerSq) {
-              this.sim.issueOrder("charlie3", "suppress", { x: bunkerSq.x, y: bunkerSq.y, enemyId: bunkerSq.id });
-            }
-            this.beacon = { x: bunkerSq.x, y: bunkerSq.y, r: 54, label: "ASSAULT BUNKER", kind: "enemy", enemyId: bunkerSq.id };
+            // Allies keep their Act 3 push; they only suppress the bunker once in range.
+            this.beacon = bunkerSq
+              ? { x: bunkerSq.x, y: bunkerSq.y, r: 54, label: "ASSAULT BUNKER", kind: "enemy", enemyId: bunkerSq.id }
+              : null;
           },
           matchOrder: (ord) => ord.action === "assault",
           checkDone: () => {
@@ -489,17 +530,110 @@
       this.sim.selectedSquadId = "alpha1";
 
       st.setup();
+      this.stageTimer = 0;
+      if (idx >= 7) this.sim.act3Medic = true;
 
-      this.captainTag = st.tagOrder;
-      this.captainIsBehavior = false;
-      this.captainText = st.prompt;
+      if (st.readyToPrompt && !st.readyToPrompt()) {
+        this.phase = "staging";
+        this.beacon = null;
+        this.captainTag = st.waitTag || "SITUATION";
+        this.captainIsBehavior = false;
+        this.captainText = st.waitText || "Hold steady...";
+      } else {
+        this.phase = "prompt";
+        this.captainTag = st.tagOrder;
+        this.captainIsBehavior = false;
+        this.captainText = st.prompt;
+      }
 
       if (global.CL4Audio && idx > 0) global.CL4Audio.playComms();
       this.notify(true);
     }
 
+    midMapEnemies() {
+      return ["opfor_scout", "opfor_1", "opfor_mg", "opfor_flank", "opfor_breach"]
+        .map((id) => this.sim.getSquad(id))
+        .filter((e) => e && e.alive);
+    }
+
+    midMapClear() {
+      return this.midMapEnemies().every((e) => e.suppression >= 55 || e.hp <= 1);
+    }
+
+    alliesPinningBunker() {
+      const bk = this.sim.getSquad("opfor_bunker");
+      if (!bk || !bk.alive) return true;
+      const allies = ["bravo2", "charlie3"].map((id) => this.sim.getSquad(id)).filter((s) => s && s.alive);
+      if (!allies.length) return false;
+      return allies.every((s) => {
+        const d = global.CL4Sim.dist(s.x, s.y, bk.x, bk.y);
+        const reach = Math.min(this.sim.weaponRange(s), 230);
+        return d <= reach && s.action === "suppress" && s.targetSquadId === bk.id && this.sim.isEnemyVisibleToPlayer(bk);
+      });
+    }
+
+    orderAlly(id, action, target) {
+      const sq = this.sim.getSquad(id);
+      if (!sq || !sq.alive) return;
+      const key = action + ":" + (target.enemyId || "") + ":" + Math.round(target.x / 12) + ":" + Math.round(target.y / 12);
+      if (this.allyKeys[id] === key) return;
+      this.allyKeys[id] = key;
+      this.sim.issueOrder(id, action, target);
+    }
+
+    nearestMidEnemy(from) {
+      let best = null;
+      let bestD = 1e9;
+      for (const e of this.midMapEnemies()) {
+        const d = global.CL4Sim.dist(from.x, from.y, e.x, e.y);
+        if (d < bestD) { bestD = d; best = e; }
+      }
+      return best;
+    }
+
+    // Act 3: Bravo and Charlie advance, clear mid-map enemies, then pin the bunker.
+    updateAlliedPush() {
+      if (this.stepIndex < 8 || this.missionComplete) return;
+      const bk = this.sim.getSquad("opfor_bunker");
+      // Close enough that each ally is inside its own weapon range AND vision (235),
+      // so the bunker is actually visible and the suppression beams are real.
+      const pins = {
+        bravo2: { x: 655, y: 235 },
+        charlie3: { x: 660, y: 375 }
+      };
+      for (const id of ["bravo2", "charlie3"]) {
+        const sq = this.sim.getSquad(id);
+        if (!sq || !sq.alive) continue;
+        const mid = this.nearestMidEnemy(sq);
+        if (mid && !this.midMapClear()) {
+          const d = global.CL4Sim.dist(sq.x, sq.y, mid.x, mid.y);
+          const reach = this.sim.weaponRange(sq) - 20;
+          if (d > reach) {
+            const ang = Math.atan2(mid.y - sq.y, mid.x - sq.x);
+            this.orderAlly(id, "move", {
+              x: mid.x - Math.cos(ang) * (reach * 0.72),
+              y: mid.y - Math.sin(ang) * (reach * 0.72)
+            });
+          } else {
+            this.orderAlly(id, "assault", { x: mid.x, y: mid.y, enemyId: mid.id });
+          }
+          continue;
+        }
+        if (!bk || !bk.alive) continue;
+        const pin = pins[id];
+        const dPin = global.CL4Sim.dist(sq.x, sq.y, pin.x, pin.y);
+        const dBk = global.CL4Sim.dist(sq.x, sq.y, bk.x, bk.y);
+        const pinRange = Math.min(this.sim.weaponRange(sq) - 12, 220);
+        if (dBk > pinRange && dPin > 22) {
+          this.orderAlly(id, "move", pin);
+        } else {
+          this.orderAlly(id, "suppress", { x: bk.x, y: bk.y, enemyId: bk.id });
+        }
+      }
+    }
+
     onPlayerOrder(order) {
-      if (this.missionComplete || this.phase !== "prompt") return;
+      if (this.missionComplete || (this.phase !== "prompt" && this.phase !== "staging")) return;
       const st = this.getCurrentStep();
       if (!st) return;
 
@@ -537,9 +671,42 @@
         const mg = this.sim.getSquad("opfor_mg");
         if (!mg || !mg.alive) {
           this.mgMarchingToRidge = false;
-        } else if (mg.action === "move" && global.CL4Sim.dist(mg.x, mg.y, 692, 356) < 16) {
+        } else if (mg.action === "move" && global.CL4Sim.dist(mg.x, mg.y, 640, 345) < 18) {
           this.mgMarchingToRidge = false;
           this.sim.issueOrder("opfor_mg", "suppress", { x: 432, y: 300, enemyId: "alpha1" });
+        }
+      }
+
+      this.updateAlliedPush();
+
+      if (this.phase === "staging" && st.id === "ambush") {
+        const br = this.sim.getSquad("opfor_breach");
+        if (br && br.alive && global.CL4Sim.dist(br.x, br.y, 458, 300) > 120) {
+          if (br.action !== "move" || global.CL4Sim.dist(br.tx, br.ty, 500, 320) > 30) {
+            this.sim.issueOrder("opfor_breach", "move", { x: 500, y: 320 });
+          }
+        }
+      }
+
+      if (this.phase === "staging") {
+        this.stageTimer += dt * this.sim.speed;
+        const ready = !st.readyToPrompt || st.readyToPrompt() || this.stageTimer >= 40;
+        if (ready) {
+          this.phase = "prompt";
+          st.setup();
+          this.captainTag = st.tagOrder;
+          this.captainIsBehavior = false;
+          this.captainText = st.prompt;
+          if (st.id === "suppress") {
+            const mg = this.sim.getSquad("opfor_mg");
+            if (!mg || !mg.alive) {
+              const mid = this.midMapEnemies()[0];
+              if (mid) this.beacon = { x: mid.x, y: mid.y, r: 46, label: "SUPPRESS", kind: "enemy", enemyId: mid.id };
+              this.captainText = "Pin the remaining OpFor in the center so Bravo and Charlie can push up. Order <strong>Suppress</strong>.";
+            }
+          }
+          if (global.CL4Audio) global.CL4Audio.playComms();
+          this.notify(true);
         }
       }
 

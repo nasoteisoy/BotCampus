@@ -21,6 +21,14 @@
   const SPOTTED_DURATION = 14; // seconds a SPOTTED! enemy stays marked
   const SPOTTED_DAMAGE_MULT = 1.25; // friendly fire against a spotted enemy
 
+  // Fog of War vision (world units).
+  const VISION_NORMAL = 235;
+  const VISION_RECON = 290;
+  const VISION_OVERWATCH_CONE = 310;
+  // Realistic weapon reach: nobody fires or draws a suppression beam across the map.
+  const WEAPON_RANGE_CAP = 350;
+  const WEAPON_RANGE_CAP_HEAVY = 380;
+
   function normAngle(a) {
     while (a > Math.PI) a -= Math.PI * 2;
     while (a < -Math.PI) a += Math.PI * 2;
@@ -121,6 +129,7 @@
       this.activeAction = "move";
       this.orderLog = [];
       this.nextId = 1;
+      this.act3Medic = false;
     }
 
     spawnSquad(opts) {
@@ -274,6 +283,57 @@
       return true;
     }
 
+    weaponRange(sq) {
+      const cap = sq.unitType === "heavy_repeater" ? WEAPON_RANGE_CAP_HEAVY : WEAPON_RANGE_CAP;
+      return Math.min(sq.profile.fireRange, cap);
+    }
+
+    getVisionRadius(sq) {
+      if (!sq) return VISION_NORMAL;
+      if (sq.action === "recon") return VISION_RECON;
+      return VISION_NORMAL;
+    }
+
+    // Can this friendly squad see world point (x, y)?
+    squadSeesPoint(sq, x, y) {
+      if (!sq || !sq.alive) return false;
+      if (this.isLineBlockedBySmoke(sq.x, sq.y, x, y)) return false;
+      const d = dist(sq.x, sq.y, x, y);
+      if (d <= this.getVisionRadius(sq)) return true;
+      if (sq.action === "overwatch" && d <= VISION_OVERWATCH_CONE) {
+        const ang = Math.atan2(y - sq.y, x - sq.x);
+        if (Math.abs(normAngle(ang - sq.coneAngle)) <= sq.coneHalfAngle) return true;
+      }
+      return false;
+    }
+
+    isPointVisibleToPlayer(x, y) {
+      for (const sq of this.squads) {
+        if (!sq.alive) continue;
+        if (sq.faction !== "player" && sq.faction !== "ally") continue;
+        if (this.squadSeesPoint(sq, x, y)) return true;
+      }
+      return false;
+    }
+
+    isEnemyVisibleToPlayer(enemy) {
+      if (!enemy || !enemy.alive) return false;
+      if (enemy.hidden && !enemy.revealed) return false;
+      if (enemy.spottedTimer > 0) return true; // Recon mark stays on tactical sensors
+      return this.isPointVisibleToPlayer(enemy.x, enemy.y);
+    }
+
+    // Shooter may engage target only inside weapon range, with detection, and
+    // (for friendly shooters) only if the enemy is actually visible to the player.
+    canEngage(sq, target) {
+      if (!target || !target.alive) return false;
+      if (!this.canDetect(sq, target)) return false;
+      if (dist(sq.x, sq.y, target.x, target.y) > this.weaponRange(sq)) return false;
+      if (this.isLineBlockedBySmoke(sq.x, sq.y, target.x, target.y)) return false;
+      if (sq.faction !== "enemy" && target.faction === "enemy" && !this.isEnemyVisibleToPlayer(target)) return false;
+      return true;
+    }
+
     // Can `observer` see `target` well enough to aim at it?
     // Hidden (unrevealed) squads are invisible; a squad on Recon is concealed unless
     // the observer is inside RECON_DETECT_RANGE.
@@ -298,6 +358,7 @@
       let bestD = maxR || 9999;
       for (const h of hostiles) {
         if (!this.canDetect(sq, h)) continue;
+        if (sq.faction !== "enemy" && h.faction === "enemy" && !this.isEnemyVisibleToPlayer(h)) continue;
         const d = dist(x, y, h.x, h.y);
         if (d < bestD) {
           bestD = d;
@@ -514,6 +575,16 @@
       sq.fragCd = Math.max(0, sq.fragCd - dt);
       sq.spottedTimer = Math.max(0, (sq.spottedTimer || 0) - dt);
 
+      // Act 3 field medic: ALPHA-1 recovers while in cover and out of fire for a moment.
+      if (sq.faction === "player" && sq.scriptedProtected && sq.inCover && this.act3Medic) {
+        const sinceHit = this.time - (sq.lastDamagedAt == null ? -99 : sq.lastDamagedAt);
+        if (sinceHit > 1.6 && sq.hp < 78) {
+          sq.hp = Math.min(78, sq.hp + 5.5 * dt);
+          const aliveCount = Math.max(1, Math.ceil((sq.hp / sq.maxHp) * sq.soldiers.length));
+          for (let i = 0; i < sq.soldiers.length; i++) sq.soldiers[i].alive = i < aliveCount;
+        }
+      }
+
       // Suppression decay (Hold rallies fastest!)
       const rallyRate = sq.action === "hold" ? 26 * mods.hold : sq.action === "fallback" ? 20 : 11;
       sq.suppression = Math.max(0, sq.suppression - rallyRate * dt);
@@ -662,9 +733,9 @@
         // Only fire on enemies inside the Overwatch cone!
         const hostiles = this.getVisibleEnemies(sq.faction);
         for (const h of hostiles) {
-          if (!this.canDetect(sq, h)) continue;
+          if (!this.canEngage(sq, h)) continue;
           const d = dist(sq.x, sq.y, h.x, h.y);
-          if (d > sq.coneRange) continue;
+          if (d > Math.min(sq.coneRange, this.weaponRange(sq))) continue;
           const ang = Math.atan2(h.y - sq.y, h.x - sq.x);
           if (Math.abs(normAngle(ang - sq.coneAngle)) <= sq.coneHalfAngle) {
             if (!this.isLineBlockedBySmoke(sq.x, sq.y, h.x, h.y)) {
@@ -676,17 +747,14 @@
         if (target) sq.overwatchFlash = 1.0;
       } else if (sq.targetSquadId) {
         const t = this.getSquad(sq.targetSquadId);
-        if (t && this.canDetect(sq, t)) {
-          if (dist(sq.x, sq.y, t.x, t.y) <= sq.profile.fireRange * 1.15 &&
-              !this.isLineBlockedBySmoke(sq.x, sq.y, t.x, t.y)) {
-            target = t;
-          }
+        if (t && this.canEngage(sq, t)) {
+          target = t;
         }
       }
 
       if (!target && sq.action !== "overwatch") {
-        const near = this.findNearestHostile(sq, sq.x, sq.y, sq.profile.fireRange);
-        if (near && !this.isLineBlockedBySmoke(sq.x, sq.y, near.x, near.y)) {
+        const near = this.findNearestHostile(sq, sq.x, sq.y, this.weaponRange(sq));
+        if (near && this.canEngage(sq, near)) {
           target = near;
         }
       }
@@ -799,7 +867,13 @@
       if (!target.alive) return;
       let dmg = rawDmg / (target.profile.armor || 1.0);
       if (target.inCover && !ignoreCover) {
-        dmg *= 1 - target.coverBonus;
+        let coverCut = target.coverBonus;
+        // Training cover: ALPHA-1 gets a stronger cut while braced in cover.
+        if (target.faction === "player" && target.scriptedProtected) coverCut = Math.min(0.78, coverCut + 0.16);
+        dmg *= 1 - coverCut;
+      }
+      if (target.faction === "player" && target.scriptedProtected) {
+        dmg *= 0.72;
       }
       if (target.action === "fallback") {
         dmg *= 0.38; // bounding low, weaving under covering fire
@@ -808,8 +882,13 @@
       }
       target.hp = Math.max(0, target.hp - dmg);
 
-      // Training stim floor for player squad in Level: Squad so player can never soft-lock
-      if (target.scriptedProtected && target.hp < 34) {
+      target.lastDamagedAt = this.time;
+
+      // Training stim floor for player squad in Level: Squad so player can never soft-lock.
+      // ALPHA-1 stays in fighting shape (about 5 of 8 troopers) instead of a 2-man wreck.
+      if (target.scriptedProtected && target.faction === "player" && target.hp < 62) {
+        target.hp = 62;
+      } else if (target.scriptedProtected && target.hp < 34) {
         target.hp = 34;
       }
 
@@ -866,6 +945,9 @@
     RECON_DETECT_RANGE,
     RECON_SCAN_RANGE,
     SPOTTED_DURATION,
+    VISION_NORMAL,
+    VISION_RECON,
+    VISION_OVERWATCH_CONE,
     BattlefieldSim,
     dist
   };

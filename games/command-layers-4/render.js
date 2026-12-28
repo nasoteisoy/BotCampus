@@ -116,9 +116,10 @@
       }
 
       this.drawTerrain(ctx, sim);
+      this.drawFeatures(ctx, sim.map, sim.time);
+      this.drawFog(ctx, sim);
       this.drawObjectiveBeacon(ctx, director.beacon, sim.time);
       this.drawActionVisualsUnder(ctx, sim);
-      this.drawFeatures(ctx, sim.map, sim.time);
       this.drawSquads(ctx, sim);
       this.drawProjectilesAndGrenades(ctx, sim);
       this.drawSmokes(ctx, sim);
@@ -126,6 +127,68 @@
       this.drawDragPreview(ctx, sim, dragState);
       this.drawCallouts(ctx, sim);
 
+      ctx.restore();
+    }
+
+    // Dark tactical shroud over unseen ground. Terrain stays faintly readable.
+    drawFog(ctx, sim) {
+      const fw = 250;
+      const fh = 155;
+      if (!this.fogCanvas) {
+        this.fogCanvas = document.createElement("canvas");
+        this.fogCanvas.width = fw;
+        this.fogCanvas.height = fh;
+      }
+      const f = this.fogCanvas.getContext("2d");
+      f.setTransform(1, 0, 0, 1, 0, 0);
+      f.globalCompositeOperation = "source-over";
+      f.clearRect(0, 0, fw, fh);
+      f.fillStyle = "rgba(8, 12, 20, 0.72)";
+      f.fillRect(0, 0, fw, fh);
+      f.setTransform(fw / WORLD_W, 0, 0, fh / WORLD_H, 0, 0);
+      f.globalCompositeOperation = "destination-out";
+
+      const cutCircle = (x, y, r) => {
+        const g = f.createRadialGradient(x, y, r * 0.62, x, y, r);
+        g.addColorStop(0, "rgba(0,0,0,1)");
+        g.addColorStop(0.78, "rgba(0,0,0,0.92)");
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        f.fillStyle = g;
+        f.beginPath();
+        f.arc(x, y, r, 0, Math.PI * 2);
+        f.fill();
+      };
+
+      for (const sq of sim.squads) {
+        if (!sq.alive) continue;
+        if (sq.faction !== "player" && sq.faction !== "ally") continue;
+        cutCircle(sq.x, sq.y, sim.getVisionRadius(sq));
+        if (sq.action === "overwatch") {
+          const reach = 310;
+          f.save();
+          f.beginPath();
+          f.moveTo(sq.x, sq.y);
+          f.arc(sq.x, sq.y, reach, sq.coneAngle - sq.coneHalfAngle, sq.coneAngle + sq.coneHalfAngle);
+          f.closePath();
+          f.clip();
+          cutCircle(sq.x, sq.y, reach);
+          f.restore();
+        }
+      }
+
+      // Smoke blocks sight: lay the shroud back over smoke clouds.
+      f.globalCompositeOperation = "source-over";
+      for (const sm of sim.smokes) {
+        if (sm.alpha < 0.25) continue;
+        f.fillStyle = "rgba(8, 12, 20, " + (0.55 * Math.min(1, sm.alpha)).toFixed(2) + ")";
+        f.beginPath();
+        f.arc(sm.x, sm.y, sm.r * 0.92, 0, Math.PI * 2);
+        f.fill();
+      }
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(this.fogCanvas, 0, 0, WORLD_W, WORLD_H);
       ctx.restore();
     }
 
@@ -348,7 +411,7 @@
     drawActionVisualsUnder(ctx, sim) {
       for (const sq of sim.squads) {
         if (!sq.alive) continue;
-        if (sq.faction === "enemy" && sq.hidden && !sq.revealed) continue;
+        if (sq.faction === "enemy" && !sim.isEnemyVisibleToPlayer(sq)) continue;
 
         // Movement path line for player/ally
         if (sq.faction !== "enemy" && global.CL4Sim.dist(sq.x, sq.y, sq.tx, sq.ty) > 10) {
@@ -401,7 +464,12 @@
         // Pulsing Suppress beam!
         if (sq.action === "suppress" && sq.targetSquadId) {
           const tgt = sim.getSquad(sq.targetSquadId);
-          if (tgt && tgt.alive && !sim.isLineBlockedBySmoke(sq.x, sq.y, tgt.x, tgt.y)) {
+          const beamRange = sim.weaponRange(sq);
+          const tgtVisible = tgt && (tgt.faction !== "enemy" || sim.isEnemyVisibleToPlayer(tgt));
+          const shooterVisible = sq.faction !== "enemy" || sim.isEnemyVisibleToPlayer(sq);
+          if (tgt && tgt.alive && tgtVisible && shooterVisible &&
+              global.CL4Sim.dist(sq.x, sq.y, tgt.x, tgt.y) <= beamRange &&
+              !sim.isLineBlockedBySmoke(sq.x, sq.y, tgt.x, tgt.y)) {
             ctx.save();
             ctx.strokeStyle = sq.faction === "enemy" ? "rgba(248, 113, 113, 0.52)" : "rgba(251, 146, 60, 0.58)";
             ctx.lineWidth = 5;
@@ -419,8 +487,8 @@
     drawSquads(ctx, sim) {
       for (const sq of sim.squads) {
         if (!sq.alive) continue;
-        // Concealed enemy scouts stay invisible until Recon reveals them!
-        if (sq.faction === "enemy" && sq.hidden && !sq.revealed) continue;
+        // Concealed scouts, and any enemy outside friendly vision, stay in the fog.
+        if (sq.faction === "enemy" && !sim.isEnemyVisibleToPlayer(sq)) continue;
 
         const isAlly = sq.faction === "ally";
         // Only the player's own squad can show the blue selection ring + brackets.
@@ -612,6 +680,7 @@
       ctx.save();
       ctx.lineCap = "round";
       for (const p of sim.projectiles) {
+        if (!sim.isPointVisibleToPlayer(p.x, p.y)) continue;
         const len = 14;
         const mag = Math.hypot(p.vx, p.vy) || 1;
         const ux = p.vx / mag;
@@ -713,6 +782,7 @@
       ctx.font = "800 11px sans-serif";
       ctx.textAlign = "center";
       for (const c of sim.callouts) {
+        if (!sim.isPointVisibleToPlayer(c.x, c.y)) continue;
         const a = Math.min(1, c.life / 0.5);
         ctx.globalAlpha = a;
         ctx.save();

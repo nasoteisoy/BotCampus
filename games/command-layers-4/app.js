@@ -156,6 +156,7 @@
     let best = null;
     let bestD = 54;
     for (const sq of sim.getVisibleEnemies("player")) {
+      if (!sim.isEnemyVisibleToPlayer(sq)) continue;
       const d = dist(wx, wy, sq.x, sq.y);
       if (d < bestD) {
         bestD = d;
