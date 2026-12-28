@@ -446,7 +446,13 @@
       return !this.losBlocked(sq, x, y);
     }
 
+    // Line-of-sight test kept for Captain gating and engagement (not for drawing).
     isPointVisibleToPlayer(x, y) {
+      // r9: Fog of War removed — the player sees the whole battlefield.
+      return true;
+    }
+
+    isPointInFriendlyLos(x, y) {
       for (const sq of this.squads) {
         if (!sq.alive) continue;
         if (sq.faction !== "player" && sq.faction !== "ally") continue;
@@ -456,7 +462,37 @@
     }
 
     isSquadVisibleToPlayer(sq) {
-      return this.isEnemyVisibleToPlayer(sq);
+      // r9: Fog of War removed — every squad is shown to the player.
+      return true;
+    }
+
+    // r9: is this squad drawn on the player's map? Always, while alive (no shroud).
+    // Gameplay stealth (hidden / Recon / Ambush concealment) still governs enemy detection.
+    isSquadShownToPlayer(sq) {
+      return !!sq && sq.alive;
+    }
+
+    // r9: live action state for the compact state pill, from what the squad is doing now.
+    squadStateLabel(sq) {
+      if (!sq || !sq.alive) return "";
+      if (sq.suppression >= 55) return "PINNED";
+      const moving = dist(sq.x, sq.y, sq.tx, sq.ty) > 5;
+      const sneakingToAmbush = sq.action === "ambush" && moving;
+      if (moving) {
+        if (sq.action === "recon" || sneakingToAmbush) return "SNEAKING";
+        if (sq.action === "fallback") return "FALLING BACK";
+        if (sq.action === "assault") return "RUNNING";
+        return "MOVING";
+      }
+      const concealed = (sq.hidden && !sq.revealed) || sq.action === "recon";
+      if (concealed) return "HIDING";
+      if (sq.smokeShownUntil != null && this.time < sq.smokeShownUntil) return "SMOKING";
+      if (sq.action === "suppress") return "SUPPRESSING";
+      const firing = sq.lastFiredAt != null && this.time - sq.lastFiredAt < 0.9;
+      if (sq.action === "overwatch" && !firing) return "OVERWATCH";
+      if (firing) return "FIRING";
+      if (sq.action === "overwatch") return "OVERWATCH";
+      return "HOLDING";
     }
 
     // Visibility polygon for one squad: same cone + bubble + occlusion rules as squadSeesPoint.
@@ -559,7 +595,9 @@
       if (!enemy || !enemy.alive) return false;
       if (enemy.hidden && !enemy.revealed) return false;
       if (enemy.spottedTimer > 0) return true; // Recon mark stays on tactical sensors
-      return this.isPointVisibleToPlayer(enemy.x, enemy.y);
+      // r9: the shroud is gone, but Captain situation gates and friendly engagement still
+      // use the real line-of-sight rules, so mission pacing is unchanged.
+      return this.isPointInFriendlyLos(enemy.x, enemy.y);
     }
 
     // Shooter may engage target only inside weapon range, with detection, and
@@ -628,6 +666,7 @@
           radius: 66 * smokeMod
         });
       });
+      sq.smokeShownUntil = this.time + 2.6;
       if (global.CL4Audio) global.CL4Audio.playSmoke();
       this.addCallout(tx, ty - 24, "THERMAL SMOKE", "#fbbf24");
     }
@@ -963,6 +1002,7 @@
       for (const s of sq.soldiers) {
         if (!s.alive) continue;
         s.muzzleFlash = 0.22;
+        sq.lastFiredAt = this.time;
         s.facing = Math.atan2(prey.y - s.y, prey.x - s.x);
         this.spawnBolt(sq.faction, s.x, s.y, prey.x + (Math.random() * 26 - 13), prey.y + (Math.random() * 26 - 13), "#34d399");
       }
@@ -1053,6 +1093,7 @@
             s.ammo = s.maxAmmo;
           }
           s.muzzleFlash = 0.14;
+          sq.lastFiredAt = this.time;
           s.facing = Math.atan2(target.y - s.y, target.x - s.x);
 
           const boltColor =

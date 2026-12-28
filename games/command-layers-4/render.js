@@ -117,7 +117,6 @@
 
       this.drawTerrain(ctx, sim);
       this.drawFeatures(ctx, sim.map, sim.time);
-      this.drawFog(ctx, sim);
       this.drawObjectiveBeacon(ctx, director.beacon, sim.time);
       this.drawActionVisualsUnder(ctx, sim);
       this.drawSquads(ctx, sim);
@@ -130,74 +129,7 @@
       ctx.restore();
     }
 
-    // Dark tactical shroud over unseen ground. Terrain stays faintly readable.
-    // r8: each friendly squad cuts out its raycast visibility polygon (directional
-    // cone + small close-awareness bubble, clipped by hard cover and smoke shadows).
-    drawFog(ctx, sim) {
-      const fw = 500;
-      const fh = 310;
-      if (!this.fogCanvas) {
-        this.fogCanvas = document.createElement("canvas");
-        this.fogCanvas.width = fw;
-        this.fogCanvas.height = fh;
-      }
-      const f = this.fogCanvas.getContext("2d");
-      f.setTransform(1, 0, 0, 1, 0, 0);
-      f.globalCompositeOperation = "source-over";
-      f.shadowBlur = 0;
-      f.clearRect(0, 0, fw, fh);
-      f.fillStyle = "rgba(8, 12, 20, 0.76)";
-      f.fillRect(0, 0, fw, fh);
-      f.setTransform(fw / WORLD_W, 0, 0, fh / WORLD_H, 0, 0);
-      f.globalCompositeOperation = "destination-out";
-
-      const tracePoly = (pts) => {
-        f.beginPath();
-        f.moveTo(pts[0], pts[1]);
-        for (let i = 2; i < pts.length; i += 2) f.lineTo(pts[i], pts[i + 1]);
-        f.closePath();
-      };
-
-      for (const sq of sim.squads) {
-        if (!sq.alive) continue;
-        if (sq.faction !== "player" && sq.faction !== "ally") continue;
-        const pts = sim.computeLosPolygon(sq);
-        if (pts.length < 6) continue;
-        // Soft feathered rim so the cone edge reads sleek, not jagged.
-        f.save();
-        f.shadowColor = "rgba(0, 0, 0, 0.85)";
-        f.shadowBlur = 5;
-        f.fillStyle = "rgba(0, 0, 0, 0.55)";
-        tracePoly(pts);
-        f.fill();
-        f.restore();
-        // Solid interior.
-        f.fillStyle = "rgba(0, 0, 0, 1)";
-        tracePoly(pts);
-        f.fill();
-      }
-
-      // Light the inside of a structure (e.g. the bunker) once friendlies can see into it.
-      f.shadowBlur = 0;
-      for (const r of sim.losLitStructures()) {
-        f.fillStyle = "rgba(0, 0, 0, 1)";
-        f.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
-      }
-
-      // Cover and smoke shadows are already carved crisply by the raycast polygons.
-      for (const sm of sim.smokes) {
-        if (sm.alpha < 0.25) continue;
-        f.fillStyle = "rgba(8, 12, 20, " + (0.5 * Math.min(1, sm.alpha)).toFixed(2) + ")";
-        f.beginPath();
-        f.arc(sm.x, sm.y, sm.r * 0.92, 0, Math.PI * 2);
-        f.fill();
-      }
-
-      ctx.save();
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(this.fogCanvas, 0, 0, WORLD_W, WORLD_H);
-      ctx.restore();
-    }
+    // r9: Fog of War shroud removed — the whole battlefield stays bright and visible.
 
     drawTerrain(ctx, sim) {
       // Base slate-basalt & Martian rust-sand gradient
@@ -418,7 +350,7 @@
     drawActionVisualsUnder(ctx, sim) {
       for (const sq of sim.squads) {
         if (!sq.alive) continue;
-        if (sq.faction === "enemy" && !sim.isEnemyVisibleToPlayer(sq)) continue;
+        // r9: enemies are always drawn (no Fog of War).
 
         // Movement path line for player/ally
         if (sq.faction !== "enemy" && global.CL4Sim.dist(sq.x, sq.y, sq.tx, sq.ty) > 10) {
@@ -472,8 +404,8 @@
         if (sq.action === "suppress" && sq.targetSquadId) {
           const tgt = sim.getSquad(sq.targetSquadId);
           const beamRange = sim.weaponRange(sq);
-          const tgtVisible = tgt && (tgt.faction !== "enemy" || sim.isEnemyVisibleToPlayer(tgt));
-          const shooterVisible = sq.faction !== "enemy" || sim.isEnemyVisibleToPlayer(sq);
+          const tgtVisible = tgt && sim.isSquadShownToPlayer(tgt);
+          const shooterVisible = sim.isSquadShownToPlayer(sq);
           if (tgt && tgt.alive && tgtVisible && shooterVisible &&
               global.CL4Sim.dist(sq.x, sq.y, tgt.x, tgt.y) <= beamRange &&
               !sim.isLineBlockedBySmoke(sq.x, sq.y, tgt.x, tgt.y)) {
@@ -494,8 +426,7 @@
     drawSquads(ctx, sim) {
       for (const sq of sim.squads) {
         if (!sq.alive) continue;
-        // Concealed scouts, and any enemy outside friendly vision, stay in the fog.
-        if (sq.faction === "enemy" && !sim.isEnemyVisibleToPlayer(sq)) continue;
+        // r9: every alive squad is drawn, including concealed enemy scouts.
 
         const isAlly = sq.faction === "ally";
         // Only the player's own squad can show the blue selection ring + brackets.
@@ -607,6 +538,12 @@
 
           const radius = s.stance === "crouch" || s.stance === "sneak" ? 5.2 : 6.0;
 
+          // r9 posture cue: crouched, dimmed, dashed outline while hiding or sneaking.
+          const sneakingNow = sq.action === "recon" ||
+            (sq.action === "ambush" && global.CL4Sim.dist(sq.x, sq.y, sq.tx, sq.ty) > 5);
+          const hidingNow = !sneakingNow && ((sq.hidden && !sq.revealed) || sq.action === "recon");
+          if (hidingNow && !(sq.hidden && isFriendly)) ctx.globalAlpha = 0.7;
+
           // Armored shoulders / body
           ctx.fillStyle =
             sq.faction === "player" ? "#0284c7" :
@@ -617,7 +554,9 @@
           ctx.beginPath();
           ctx.arc(0, 0, radius, 0, Math.PI * 2);
           ctx.fill();
+          if (hidingNow || sneakingNow) ctx.setLineDash([2.2, 2.2]);
           ctx.stroke();
+          ctx.setLineDash([]);
 
           // Helmet visor glint
           ctx.fillStyle = sq.faction === "enemy" ? "#fde047" : isAlly ? "#bef264" : "#67e8f9";
@@ -633,9 +572,14 @@
 
           // Muzzle flash
           if (s.muzzleFlash > 0) {
-            ctx.fillStyle = sq.faction === "enemy" ? "#fca5a5" : isAlly ? "#d9f99d" : "#7dd3fc";
+            const hot = sq.action === "suppress";
+            ctx.fillStyle = hot ? "rgba(251, 146, 60, 0.55)" : "rgba(254, 240, 138, 0.55)";
             ctx.beginPath();
-            ctx.arc(12, 2.5, 3.6, 0, Math.PI * 2);
+            ctx.arc(12, 2.5, hot ? 6.2 : 5.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = sq.faction === "enemy" ? "#fecaca" : isAlly ? "#ecfccb" : "#e0f2fe";
+            ctx.beginPath();
+            ctx.arc(12, 2.5, 3.4, 0, Math.PI * 2);
             ctx.fill();
           }
 
@@ -668,18 +612,80 @@
           ctx.fillRect(bx, by + barH + 1, barW * (sq.suppression / 100), 2.5);
         }
 
-        // Crisp PINNED tag only when actively pinned (>= 55 suppression)
-        if (sq.suppression >= 55) {
+        // r9: motion chevrons + dust ticks behind a sprinting squad.
+        const stateLabel = sim.squadStateLabel(sq);
+        if (stateLabel === "RUNNING") {
           ctx.save();
-          ctx.translate(sq.x, by - 6);
-          if (this.view.rotated) ctx.rotate(Math.PI / 2);
-          ctx.font = "bold 9.5px sans-serif";
-          ctx.textAlign = "center";
-          ctx.fillStyle = "#ef4444";
-          ctx.fillText("PINNED", 0, 0);
+          const back = sq.facing + Math.PI;
+          const bxr = Math.cos(back), byr = Math.sin(back);
+          const px = -byr, py = bxr;
+          ctx.strokeStyle = "rgba(186, 230, 253, 0.8)";
+          ctx.lineWidth = 1.8;
+          for (let k = 0; k < 2; k++) {
+            const d0 = 30 + k * 7;
+            const cx = sq.x + bxr * d0, cy = sq.y + byr * d0;
+            ctx.beginPath();
+            ctx.moveTo(cx + px * 7 - bxr * 4, cy + py * 7 - byr * 4);
+            ctx.lineTo(cx, cy);
+            ctx.lineTo(cx - px * 7 - bxr * 4, cy - py * 7 - byr * 4);
+            ctx.stroke();
+          }
+          ctx.fillStyle = "rgba(214, 196, 160, 0.55)";
+          for (let k = 0; k < 3; k++) {
+            const d0 = 26 + k * 6;
+            ctx.beginPath();
+            ctx.arc(sq.x + bxr * d0 + px * (k - 1) * 6, sq.y + byr * d0 + py * (k - 1) * 6, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
           ctx.restore();
         }
+
+        this.drawStatePill(ctx, sq, stateLabel);
       }
+    }
+
+    // r9: one compact action pill per squad, placed on the screen-below side of the
+    // squad so it never covers the HP bar (which sits screen-left on phones, above on desktop).
+    drawStatePill(ctx, sq, label) {
+      if (!label) return;
+      const colors = {
+        "HIDING": "#34d399",
+        "SNEAKING": "#2dd4bf",
+        "RUNNING": "#7dd3fc",
+        "MOVING": "#38bdf8",
+        "FALLING BACK": "#93c5fd",
+        "PINNED": "#f87171",
+        "SUPPRESSING": "#fb923c",
+        "FIRING": "#fca5a5",
+        "OVERWATCH": "#fbbf24",
+        "SMOKING": "#fcd34d",
+        "HOLDING": "#cbd5e1"
+      };
+      const rot = this.view.rotated;
+      // Screen-below direction in world coords: rotated phone -> world -x; desktop -> world +y.
+      const cx = rot ? sq.x - 47 : sq.x;
+      const cy = rot ? sq.y : sq.y + 45;
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (rot) ctx.rotate(Math.PI / 2);
+      ctx.font = "800 15px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const w = ctx.measureText(label).width + 14;
+      const h = 21;
+      ctx.fillStyle = "rgba(10, 16, 26, 0.84)";
+      ctx.strokeStyle = colors[label] || "#cbd5e1";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-w / 2, -h / 2, w, h, 6);
+      else ctx.rect(-w / 2, -h / 2, w, h);
+      ctx.fill();
+      ctx.globalAlpha = 0.9;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = colors[label] || "#cbd5e1";
+      ctx.fillText(label, 0, 0.5);
+      ctx.restore();
     }
 
     drawProjectilesAndGrenades(ctx, sim) {
@@ -687,7 +693,6 @@
       ctx.save();
       ctx.lineCap = "round";
       for (const p of sim.projectiles) {
-        if (!sim.isPointVisibleToPlayer(p.x, p.y)) continue;
         const len = 14;
         const mag = Math.hypot(p.vx, p.vy) || 1;
         const ux = p.vx / mag;
@@ -789,7 +794,6 @@
       ctx.font = "800 11px sans-serif";
       ctx.textAlign = "center";
       for (const c of sim.callouts) {
-        if (!sim.isPointVisibleToPlayer(c.x, c.y)) continue;
         const a = Math.min(1, c.life / 0.5);
         ctx.globalAlpha = a;
         ctx.save();

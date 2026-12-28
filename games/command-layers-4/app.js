@@ -155,8 +155,9 @@
   function findEnemyAt(wx, wy) {
     let best = null;
     let bestD = 54;
-    for (const sq of sim.getVisibleEnemies("player")) {
-      if (!sim.isEnemyVisibleToPlayer(sq)) continue;
+    // r9: no Fog of War — every alive enemy on the map can be tapped.
+    for (const sq of sim.squads) {
+      if (!sq.alive || sq.faction !== "enemy") continue;
       const d = dist(wx, wy, sq.x, sq.y);
       if (d < bestD) {
         bestD = d;
