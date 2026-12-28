@@ -264,24 +264,35 @@
             }
             const br = this.sim.getSquad("opfor_breach");
             if (br && br.alive) {
-              br.x = 560;
-              br.y = 468;
+              // Stage the breachers on the east side and hold them there until ALPHA-1 is hidden.
+              br.x = 610;
+              br.y = 380;
+              br.tx = 610;
+              br.ty = 380;
               br.hp = Math.min(br.hp, 70);
-              this.sim.issueOrder("opfor_breach", "move", { x: 355, y: 472 });
+              this.sim.issueOrder("opfor_breach", "hold", { x: 610, y: 380 });
             }
+            this.breachLaneSent = false;
             this.beacon = { x: 330, y: 472, r: 44, label: "HIDE & AMBUSH", kind: "point" };
           },
           matchOrder: (ord) => ord.action === "ambush",
           checkDone: () => {
             const a = this.sim.getSquad("alpha1");
             const br = this.sim.getSquad("opfor_breach");
-            // Ensure breachers walk right into the player's ambush radius!
-            if (a && br && br.alive && this.observeTimer > 1.0) {
-              this.sim.issueOrder("opfor_breach", "move", { x: a.x + 28, y: a.y });
+            // Once ALPHA-1 has arrived and is hidden in ambush, send the breachers past the
+            // south grove along a lane ~100u north of it: inside the 152u ambush radius,
+            // never on top of ALPHA-1.
+            const ready = a && a.action === "ambush" && a.hidden &&
+              global.CL4Sim.dist(a.x, a.y, 330, 472) < 36;
+            if (ready && br && br.alive && !this.breachLaneSent) {
+              this.breachLaneSent = true;
+              this.sim.issueOrder("opfor_breach", "move", { x: 170, y: 372 });
             }
-            const sprung = a && (this.sim.time - a.ambushSprungAt) < 6.0 && a.ambushSprungAt > 0;
-            // Breachers now walk at the slower ground pace; wait for the trap, with a long safety.
-            return (sprung && this.observeTimer >= 3.0) || this.observeTimer >= 28;
+            // Hold the beat after the trap springs so the volley and follow-up fire visibly
+            // wreck the breachers as they pass the grove, with a long safety.
+            const sinceSpring = a && a.ambushSprungAt > 0 ? this.sim.time - a.ambushSprungAt : -1;
+            const breachDone = !br || !br.alive;
+            return (sinceSpring >= 2.5 && (breachDone || sinceSpring >= 4.5)) || this.observeTimer >= 40;
           }
         },
 
@@ -547,7 +558,7 @@
       if (!st) return;
 
       if (this.phase === "observing") {
-        this.observeTimer += dt * (this.sim.slowMo ? 0.2 : this.sim.speed);
+        this.observeTimer += dt * this.sim.speed;
         if (st.checkDone(dt)) {
           this.enterStep(this.stepIndex + 1);
         }

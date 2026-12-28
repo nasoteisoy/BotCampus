@@ -11,7 +11,6 @@
   const btnPause = document.getElementById("btn-pause");
   const btnSpeed = document.getElementById("btn-speed");
   const btnMute = document.getElementById("btn-mute");
-  const slowmoBadge = document.getElementById("slowmo-badge");
 
   const captainPanel = document.getElementById("captain-panel");
   const captainTag = document.getElementById("captain-tag");
@@ -31,7 +30,6 @@
   const renderer = new SciFiRenderer(canvas);
   const speeds = [0.5, 1.0, 2.0];
   let speedIdx = 1;
-  let slowmoTimer = 0;
 
   const dragState = {
     pointerDown: false,
@@ -86,7 +84,6 @@
 
       btn.addEventListener("click", () => {
         sim.activeAction = actId;
-        triggerTacticalSlowMo();
         updateActionBarState();
       });
       actionButtonsEl.appendChild(btn);
@@ -109,22 +106,6 @@
     btns.forEach((b) => {
       b.classList.toggle("selected", b.dataset.action === sim.activeAction);
     });
-  }
-
-  function triggerTacticalSlowMo() {
-    // Engage subtle 0.2x tactical slow-mo while choosing/placing orders mid-firefight
-    const hasEnemies = sim.getVisibleEnemies("player").length > 0;
-    if (hasEnemies && !sim.paused) {
-      sim.slowMo = true;
-      slowmoTimer = 2.4;
-      slowmoBadge.classList.remove("hidden");
-    }
-  }
-
-  function clearTacticalSlowMo() {
-    sim.slowMo = false;
-    slowmoTimer = 0;
-    slowmoBadge.classList.add("hidden");
   }
 
   function getCanvasPos(ev) {
@@ -184,7 +165,6 @@
     }
 
     sim.issueOrder(sq.id, sim.activeAction, { x: tx, y: ty, enemyId });
-    clearTacticalSlowMo();
     director.onPlayerOrder({
       squadId: sq.id,
       action: sim.activeAction,
@@ -210,7 +190,6 @@
     const hitSq = findPlayerSquadAt(w.x, w.y);
     if (hitSq) {
       sim.selectedSquadId = hitSq.id;
-      triggerTacticalSlowMo();
       updateActionBarState();
       dragState.startedOnSquad = true;
     } else {
@@ -268,7 +247,6 @@
   });
 
   btnSkipStep.addEventListener("click", () => {
-    clearTacticalSlowMo();
     director.skipStep();
   });
 
@@ -278,7 +256,6 @@
   });
 
   btnReplay.addEventListener("click", () => {
-    clearTacticalSlowMo();
     director.reset();
   });
 
@@ -291,11 +268,6 @@
   function frame(ts) {
     const rawDt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
     lastTs = ts;
-
-    if (slowmoTimer > 0) {
-      slowmoTimer -= rawDt;
-      if (slowmoTimer <= 0) clearTacticalSlowMo();
-    }
 
     sim.step(rawDt);
     director.update(rawDt);

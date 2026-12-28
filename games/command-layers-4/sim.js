@@ -111,7 +111,6 @@
       this.time = 0;
       this.paused = false;
       this.speed = 1.0;
-      this.slowMo = false;
       this.squads = [];
       this.projectiles = [];
       this.smokes = [];
@@ -385,8 +384,7 @@
 
     step(rawDt) {
       if (this.paused) return;
-      const effSpeed = this.slowMo ? 0.2 : this.speed;
-      const dt = Math.min(rawDt, 0.05) * effSpeed;
+      const dt = Math.min(rawDt, 0.05) * this.speed;
       if (dt <= 0) return;
 
       this.time += dt;
@@ -396,6 +394,8 @@
         if (!sq.alive) continue;
         this.updateSquad(sq, dt);
       }
+
+      this.separateSquads();
 
       // Update grenades & smoke canisters
       for (let i = this.grenades.length - 1; i >= 0; i--) {
@@ -472,6 +472,36 @@
         c.life -= dt;
         c.y -= 14 * dt;
         if (c.life <= 0) this.callouts.splice(i, 1);
+      }
+    }
+
+    // Light separation: alive squads never sit on top of each other's center.
+    separateSquads() {
+      const minSep = 48;
+      const alive = this.squads.filter((s) => s.alive);
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < alive.length; i++) {
+          for (let j = i + 1; j < alive.length; j++) {
+            const a = alive[i];
+            const b = alive[j];
+            let dx = b.x - a.x;
+            let dy = b.y - a.y;
+            let d = Math.hypot(dx, dy);
+            if (d >= minSep) continue;
+            if (d < 0.001) {
+              dx = 1;
+              dy = 0;
+              d = 1;
+            }
+            const push = (minSep - d) / 2;
+            const nx = dx / d;
+            const ny = dy / d;
+            a.x = clamp(a.x - nx * push, 38, WORLD_W - 38);
+            a.y = clamp(a.y - ny * push, 42, WORLD_H - 42);
+            b.x = clamp(b.x + nx * push, 38, WORLD_W - 38);
+            b.y = clamp(b.y + ny * push, 42, WORLD_H - 42);
+          }
+        }
       }
     }
 
@@ -554,7 +584,7 @@
 
       // Ambush stealth state & surprise spring!
       if (sq.action === "ambush" && !isMoving) {
-        const ambushRadius = 152;
+        const ambushRadius = 140;
         const prey = this.findNearestHostile(sq, sq.x, sq.y, ambushRadius);
         if (this.isSpotted(sq)) {
           // Spotted by Recon: stealth is blown, so no surprise crit.
