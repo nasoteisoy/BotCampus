@@ -1,40 +1,206 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#8d7a5c">
-<title>Infantry Square Battle</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%238d7a5c'/%3E%3Ccircle cx='32' cy='50' r='16' fill='%233ab4ff'/%3E%3Ccircle cx='68' cy='50' r='16' fill='%23ff5a4a'/%3E%3C/svg%3E">
-<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Infantry Square</title>
+<link rel="icon" href="data:,">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #8d7a5c; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-tap-highlight-color: transparent; }
-  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  .ctl { position: fixed; z-index: 2; height: 46px; min-width: 46px; padding: 0 16px; border-radius: 23px; border: 1px solid rgba(255,255,255,.28);
-         background: rgba(20,16,12,.42); color: rgba(255,255,255,.88); font-size: 15px; font-weight: 600; letter-spacing: .2px; cursor: pointer;
-         backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; }
-  .ctl:active { background: rgba(20,16,12,.7); }
-  #replay { left: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); }
-  #mute { right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); width: 46px; padding: 0; }
-  #mute svg { width: 22px; height: 22px; display: block; }
-  #cover { left: 50%; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom)); gap: 7px; padding: 0 16px 0 13px; transition: background .15s, border-color .15s, color .15s; }
-  #cover svg { width: 22px; height: 22px; display: block; }
-  #cover.on { background: rgba(34,150,70,.82); border-color: rgba(150,255,180,.95); color: #fff; box-shadow: 0 0 0 3px rgba(80,220,120,.28); }
-  #cover:active { background: rgba(20,16,12,.7); }
-  #cover.on:active { background: rgba(28,130,60,.95); }
-  #result { position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 1; pointer-events: none;
-            color: rgba(255,255,255,.92); font-size: 14px; font-weight: 600; padding: 5px 12px; border-radius: 14px; background: rgba(20,16,12,.38);
-            opacity: 0; transition: opacity .6s; white-space: nowrap; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #b39c78; touch-action: none;
+               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #fff; }
+  #c { display: block; width: 100%; height: 100%; }
+
+  /* Top compact HUD pill: flags & squad counts */
+  #topbar {
+    position: fixed; left: 10px; top: max(10px, env(safe-area-inset-top)); z-index: 5;
+    display: flex; align-items: center; gap: 8px; pointer-events: none;
+    background: rgba(20,16,12,.62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    padding: 6px 11px; border-radius: 16px; border: 1px solid rgba(255,255,255,.15);
+    font-size: 12px; font-weight: 700; letter-spacing: .2px;
+  }
+  .side-stat { display: flex; align-items: center; gap: 5px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .dot.b { background: #2f80ed; } .dot.r { background: #d8342a; } .dot.g { background: #f4c430; }
+  .capbar { width: 42px; height: 6px; background: rgba(255,255,255,.18); border-radius: 4px; overflow: hidden; }
+  .capfill { height: 100%; width: 0%; background: #f4c430; transition: width .12s; }
+  #netBadge { font-size: 11px; font-weight: 600; color: #ffd966; margin-left: 2px; display: none; }
+
+  /* Minimap top-right */
+  #minimapWrap {
+    position: fixed; right: 10px; top: max(10px, env(safe-area-inset-top)); z-index: 5;
+    background: rgba(20,16,12,.62); padding: 4px; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,.22); box-shadow: 0 4px 16px rgba(0,0,0,.28);
+  }
+  #minimap { display: block; width: 88px; height: 136px; border-radius: 8px; cursor: pointer; touch-action: none; }
+  @media (min-width: 720px) { #minimap { width: 112px; height: 172px; } }
+
+  /* Unit-type quick-select strip */
+  #typeBar {
+    position: fixed; left: 50%; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 52px);
+    transform: translateX(-50%); z-index: 5; display: flex; gap: 5px;
+  }
+  .tchip {
+    border: 1px solid rgba(255,255,255,.18); background: rgba(20,16,12,.58); color: rgba(255,255,255,.92);
+    border-radius: 14px; padding: 5px 9px; font-size: 11px; font-weight: 700; cursor: pointer;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); white-space: nowrap;
+    min-height: 30px; display: flex; align-items: center; gap: 4px;
+  }
+  .tchip.on { background: rgba(47,128,237,.88); border-color: rgba(130,195,255,.7); }
+  .tchip .cnt { opacity: .75; font-weight: 600; }
+
+  /* Bottom action bar */
+  #botBar {
+    position: fixed; left: 50%; bottom: max(10px, env(safe-area-inset-bottom));
+    transform: translateX(-50%); z-index: 5; display: flex; gap: 6px; align-items: center;
+    max-width: calc(100vw - 14px);
+  }
+  .ctl {
+    border: 1px solid rgba(255,255,255,.18); background: rgba(20,16,12,.64); color: rgba(255,255,255,.94);
+    border-radius: 22px; min-height: 44px; padding: 0 12px; font-size: 12px; font-weight: 700;
+    cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap;
+    user-select: none; -webkit-user-select: none;
+  }
+  .ctl:active { transform: scale(.96); }
+  .ctl.blue.on { background: rgba(47,128,237,.9); border-color: rgba(140,205,255,.8); }
+  .ctl.green.on { background: rgba(34,158,74,.92); border-color: rgba(155,255,180,.7); }
+  .ctl svg { width: 17px; height: 17px; flex: none; }
+  #mute { width: 44px; padding: 0; border-radius: 50%; }
+  @media (max-width: 480px) { #botBar { gap: 4px; } .ctl { padding: 0 8px; font-size: 11px; min-height: 40px; } #mute { width: 38px; } #typeBar { gap: 4px; } .tchip { padding: 4px 7px; font-size: 10.5px; } }
+
+  /* Box select marquee on desktop */
+  #selBox {
+    position: fixed; z-index: 4; pointer-events: none; display: none;
+    border: 1.5px solid #4db4ff; background: rgba(47,128,237,.16); border-radius: 3px;
+  }
+
+  /* Result / toast banner */
+  #result {
+    position: fixed; left: 50%; top: max(54px, calc(env(safe-area-inset-top) + 46px));
+    transform: translateX(-50%); z-index: 6; pointer-events: none;
+    color: #fff; font-size: 15px; font-weight: 700; padding: 7px 16px; border-radius: 18px;
+    background: rgba(20,16,12,.76); border: 1px solid rgba(255,255,255,.2);
+    opacity: 0; transition: opacity .35s; white-space: nowrap;
+  }
   #result.show { opacity: 1; }
-  #result i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+
+  /* Start / Multiplayer Lobby Overlay */
+  #menuOverlay {
+    position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+    background: rgba(18,14,10,.52); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+    padding: 14px;
+  }
+  #menuOverlay.hidden { display: none; }
+  .card {
+    width: 100%; max-width: 390px; max-height: 92vh; overflow-y: auto;
+    background: rgba(24,20,16,.93); border: 1px solid rgba(255,255,255,.18);
+    border-radius: 20px; padding: 18px; box-shadow: 0 18px 48px rgba(0,0,0,.5);
+  }
+  .card h1 { font-size: 21px; font-weight: 800; letter-spacing: .3px; margin-bottom: 4px; }
+  .sub { font-size: 12px; color: rgba(255,255,255,.72); margin-bottom: 14px; line-height: 1.4; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .btn {
+    flex: 1; min-height: 44px; border-radius: 13px; border: 1px solid rgba(255,255,255,.16);
+    background: rgba(255,255,255,.1); color: #fff; font-size: 13px; font-weight: 700; cursor: pointer;
+    padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn.primary { background: #2f80ed; border-color: #6ab0ff; }
+  .btn.gold { background: #c99714; border-color: #f4c430; color: #16120a; }
+  .btn:active { transform: scale(.98); }
+  .secTitle {
+    font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .8px;
+    color: rgba(255,255,255,.58); margin: 12px 0 7px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .inp {
+    flex: 1; min-height: 40px; border-radius: 11px; border: 1px solid rgba(255,255,255,.18);
+    background: rgba(0,0,0,.35); color: #fff; padding: 0 11px; font-size: 13px; outline: none; min-width: 0;
+  }
+  .inp:focus { border-color: #4db4ff; }
+  #gameList {
+    display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto;
+    margin-bottom: 6px;
+  }
+  .gitem {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12);
+    border-radius: 12px; padding: 9px 11px; cursor: pointer; text-align: left; color: #fff;
+  }
+  .gitem:hover { background: rgba(47,128,237,.22); border-color: rgba(77,180,255,.5); }
+  .gname { font-size: 13px; font-weight: 700; }
+  .gmeta { font-size: 11px; color: rgba(255,255,255,.65); }
+  .tag { font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 8px; background: rgba(47,128,237,.35); color: #9ad0ff; }
+  .tag.saved { background: rgba(244,196,48,.28); color: #f4c430; }
+  #lobbyErr { font-size: 12px; color: #ff7a70; min-height: 16px; margin-top: 4px; }
+  .hudHidden { display: none !important; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<button id="replay" class="ctl" type="button" aria-label="Replay">Replay</button>
-<button id="cover" class="ctl" type="button" aria-label="Take Cover" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2 4 5v6.2c0 4.8 3.3 8.6 8 10.6 4.7-2 8-5.8 8-10.6V5l-8-2.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.4 12.2l2.5 2.5 4.8-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Take Cover</span></button>
-<button id="mute" class="ctl" type="button" aria-label="Sound on" aria-pressed="false"><svg id="sndOn" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/><path d="M15.2 8.6a4.6 4.6 0 0 1 0 6.8M17.8 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg id="sndOff" viewBox="0 0 24 24" aria-hidden="true" style="display:none"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+<div id="selBox"></div>
+
+<div id="topbar" class="hudHidden">
+  <span class="side-stat"><i class="dot b"></i><span id="bSq">15</span></span>
+  <div class="capbar" title="Blue capture"><div id="bCap" class="capfill"></div></div>
+  <i class="dot g"></i>
+  <div class="capbar" title="Red capture"><div id="rCap" class="capfill"></div></div>
+  <span class="side-stat"><span id="rSq">15</span><i class="dot r"></i></span>
+  <span id="netBadge"></span>
+</div>
+
+<div id="minimapWrap" class="hudHidden">
+  <canvas id="minimap" width="112" height="172"></canvas>
+</div>
+
+<div id="typeBar" class="hudHidden">
+  <button class="tchip" data-type="rifle" type="button">Rifle <span class="cnt">5</span></button>
+  <button class="tchip" data-type="heavy" type="button">Heavy <span class="cnt">3</span></button>
+  <button class="tchip" data-type="sniper" type="button">Sniper <span class="cnt">2</span></button>
+  <button class="tchip" data-type="scout" type="button">Scout <span class="cnt">3</span></button>
+  <button class="tchip" data-type="rocket" type="button">Rocket <span class="cnt">2</span></button>
+</div>
+
+<div id="botBar" class="hudHidden">
+  <button id="selAll" class="ctl" type="button">All</button>
+  <button id="addMode" class="ctl blue" type="button">+Add</button>
+  <button id="cover" class="ctl green" type="button" aria-pressed="false">Cover</button>
+  <button id="home" class="ctl" type="button">Home</button>
+  <button id="saveBtn" class="ctl" type="button">Save</button>
+  <button id="mute" class="ctl" type="button" aria-label="Sound"><svg id="sndOn" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/><path d="M15.2 8.6a4.6 4.6 0 0 1 0 6.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg id="sndOff" viewBox="0 0 24 24" style="display:none"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <button id="menuBtn" class="ctl" type="button">Menu</button>
+</div>
+
 <div id="result" aria-live="polite"></div>
-<script type="module" src="./app.js"></script>
+
+<div id="menuOverlay">
+  <div class="card">
+    <h1>Infantry Square</h1>
+    <p class="sub">15 squads vs 15 squads. Capture the enemy gold flag to win. Wiped squads respawn far behind your flag.</p>
+
+    <div class="row">
+      <button id="btnSolo" class="btn primary" type="button">Play Solo</button>
+      <button id="btnResumeSolo" class="btn gold" type="button" style="display:none">Resume Save</button>
+    </div>
+
+    <div class="secTitle">
+      <span>Public 2-Player Games</span>
+      <button id="btnRefresh" class="btn" type="button" style="flex:0;min-height:26px;font-size:11px;padding:0 9px;border-radius:8px">Refresh</button>
+    </div>
+
+    <div class="row">
+      <input id="inpName" class="inp" type="text" placeholder="Game name" maxlength="28">
+      <input id="inpPass" class="inp" type="password" placeholder="Password (opt)" maxlength="24" style="max-width:128px">
+    </div>
+    <div class="row">
+      <button id="btnCreate" class="btn primary" type="button">Create Public Game</button>
+    </div>
+
+    <div id="gameList"></div>
+    <div id="lobbyErr"></div>
+  </div>
+</div>
+
+<script type="module" src="./app.js?v=r3"></script>
 </body>
 </html>
