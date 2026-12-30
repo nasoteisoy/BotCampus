@@ -711,7 +711,16 @@ export function buildTerrainMesh(scene) {
     const ringGeo = new THREE.RingGeometry(MAP.FLAG_RADIUS - 0.35, MAP.FLAG_RADIUS, 48);
     ringGeo.rotateX(-Math.PI / 2);
     const ring = new THREE.Mesh(ringGeo, goldMat);
-    ring.position.set(fp.x, fy + 0.12, fp.z);
+    // Follow the ground so raised terrain never hides part of the ring
+    {
+      const pos = ringGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i), vz = pos.getZ(i);
+        pos.setY(i, heightAt(fp.x + vx, fp.z + vz) - fy + 0.14);
+      }
+      pos.needsUpdate = true;
+    }
+    ring.position.set(fp.x, fy, fp.z);
     group.add(ring);
 
     // Capture progress fill disc (scales 0..1 with capture progress)

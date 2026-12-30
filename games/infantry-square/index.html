@@ -133,6 +133,52 @@
   .tag { font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 8px; background: rgba(47,128,237,.35); color: #9ad0ff; }
   .tag.saved { background: rgba(244,196,48,.28); color: #f4c430; }
   #lobbyErr { font-size: 12px; color: #ff7a70; min-height: 16px; margin-top: 4px; }
+  /* r4 mode bar (shown when units are selected) */
+  #modeBar {
+    position: fixed; left: 50%; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 52px);
+    transform: translateX(-50%); z-index: 5; display: flex; gap: 6px;
+  }
+  #modeBar.nosel { display: none; }
+  .mode { min-width: 74px; }
+  .mode.on { background: rgba(47,128,237,.9); border-color: rgba(140,205,255,.8); }
+  .ctl:disabled { opacity: .38; }
+  #boxMode.on { background: rgba(47,128,237,.9); border-color: rgba(140,205,255,.8); }
+  @media (max-width: 480px) { .mode { min-width: 66px; } }
+
+  /* Group symbols on the map (owner only) */
+  .gsym {
+    position: fixed; z-index: 4; width: 64px; height: 64px; margin: -32px 0 0 -32px;
+    border: 0; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .gsym svg { width: 46px; height: 46px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.65)); pointer-events: none; }
+  .gsym.sel svg { width: 52px; height: 52px; }
+
+  /* In-game side menu */
+  #sideMenu {
+    position: fixed; inset: 0; z-index: 15; display: flex; justify-content: flex-end;
+    background: rgba(10,8,6,.35);
+  }
+  #sideMenu.hidden { display: none; }
+  #sidePanel {
+    width: min(340px, 92vw); height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+    background: rgba(24,20,16,.96); border-left: 1px solid rgba(255,255,255,.16);
+    padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+  }
+  #sidePanel h2 { font-size: 18px; font-weight: 800; margin-bottom: 10px; }
+  .unitRow { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid rgba(255,255,255,.1); }
+  .unitPic { width: 58px; height: 58px; flex: none; border-radius: 10px; background: rgba(255,255,255,.06); }
+  .unitName { font-size: 14px; font-weight: 800; }
+  .unitDesc { font-size: 12px; color: rgba(255,255,255,.78); line-height: 1.35; margin: 2px 0 5px; }
+  .stat { display: grid; grid-template-columns: 48px 1fr 26px; align-items: center; gap: 6px; font-size: 10.5px; color: rgba(255,255,255,.75); margin-top: 2px; }
+  .stat i { display: block; height: 6px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
+  .stat i b { display: block; height: 100%; background: #6cb6ff; }
+  #endPanel {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 12;
+    display: flex; flex-direction: column; gap: 8px; min-width: 220px; padding: 16px;
+    background: rgba(24,20,16,.94); border: 1px solid rgba(255,255,255,.2); border-radius: 18px;
+  }
+  #endPanel.hidden { display: none; }
+  #endText { font-size: 16px; font-weight: 800; text-align: center; margin-bottom: 4px; }
   .hudHidden { display: none !important; }
 </style>
 </head>
@@ -153,25 +199,37 @@
   <canvas id="minimap" width="112" height="172"></canvas>
 </div>
 
-<div id="typeBar" class="hudHidden">
-  <button class="tchip" data-type="rifle" type="button">Rifle <span class="cnt">5</span></button>
-  <button class="tchip" data-type="heavy" type="button">Heavy <span class="cnt">3</span></button>
-  <button class="tchip" data-type="sniper" type="button">Sniper <span class="cnt">2</span></button>
-  <button class="tchip" data-type="scout" type="button">Scout <span class="cnt">3</span></button>
-  <button class="tchip" data-type="rocket" type="button">Rocket <span class="cnt">2</span></button>
+<div id="modeBar" class="hudHidden nosel">
+  <button class="ctl mode" data-mode="crawl" type="button">Crawl</button>
+  <button class="ctl mode on" data-mode="move" type="button">Move</button>
+  <button class="ctl mode" data-mode="contact" type="button">Contact</button>
 </div>
 
 <div id="botBar" class="hudHidden">
-  <button id="selAll" class="ctl" type="button">All</button>
-  <button id="addMode" class="ctl blue" type="button">+Add</button>
-  <button id="cover" class="ctl green" type="button" aria-pressed="false">Cover</button>
+  <button id="boxMode" class="ctl" type="button" aria-pressed="false">Box</button>
+  <button id="groupBtn" class="ctl" type="button">Group</button>
+  <button id="ungroupBtn" class="ctl" type="button">Ungroup</button>
   <button id="home" class="ctl" type="button">Home</button>
-  <button id="saveBtn" class="ctl" type="button">Save</button>
-  <button id="mute" class="ctl" type="button" aria-label="Sound"><svg id="sndOn" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/><path d="M15.2 8.6a4.6 4.6 0 0 1 0 6.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg id="sndOff" viewBox="0 0 24 24" style="display:none"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
   <button id="menuBtn" class="ctl" type="button">Menu</button>
 </div>
 
+<div id="groupLayer"></div>
+
+<div id="sideMenu" class="hidden">
+  <div id="sidePanel">
+    <h2>Menu</h2>
+    <div class="row"><button id="saveBtn" class="btn primary" type="button">Save</button></div>
+    <div class="row"><button id="soundBtn" class="btn" type="button">Sound On</button></div>
+    <div class="row"><button id="restartBtn" class="btn" type="button">Restart</button></div>
+    <div class="row"><button id="resumeBtn" class="btn" type="button">Resume</button></div>
+    <div class="row"><button id="exitBtn" class="btn" type="button">Exit</button></div>
+    <div class="secTitle"><span>Units</span></div>
+    <div id="unitList"></div>
+  </div>
+</div>
+
 <div id="result" aria-live="polite"></div>
+<div id="endPanel" class="hidden"><div id="endText"></div><button id="playAgainBtn" class="btn primary" type="button">Play Again</button><button id="endMenuBtn" class="btn" type="button">Menu</button></div>
 
 <div id="menuOverlay">
   <div class="card">
@@ -201,6 +259,6 @@
   </div>
 </div>
 
-<script type="module" src="./app.js?v=r3"></script>
+<script type="module" src="./app.js?v=r4"></script>
 </body>
 </html>

@@ -1,14 +1,14 @@
 // Infantry Square r3 — Renderer, Instanced Army HQ Troopers, Camera, Controls, Minimap & Multiplayer Glue
 import * as THREE from 'three';
-import { TeamLook, TROOPER_DEFAULT } from './trooper.js';
-import { MAP, HILLS, CLIFFS, COVERS, heightAt, buildTerrainMesh, riverCenterZ } from './map.js';
+import { TeamLook, TROOPER_DEFAULT } from './trooper.js?v=r4';
+import { MAP, HILLS, CLIFFS, COVERS, heightAt, buildTerrainMesh, riverCenterZ } from './map.js?v=r4';
 
 // View colors: the local player's army is always blue, the opponent always red.
 let viewFlip = false;
 const viewIdx = (team) => (viewFlip ? 1 - team : team);
-import { UNIT_TYPES, UNIT_TYPE_KEYS, buildAllUnitGeometries } from './units.js';
-import { BattleSim } from './sim.js';
-import { Net } from './net.js';
+import { UNIT_TYPES, UNIT_TYPE_KEYS, buildAllUnitGeometries } from './units.js?v=r4';
+import { BattleSim, SIM_SCALE } from './sim.js?v=r4';
+import { Net } from './net.js?v=r4';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -195,7 +195,9 @@ let mpLastAppliedSeq = 0;
 let mpOpponentOnline = false;
 let mpPaused = false;
 let selectedIds = new Set();
-let addSelectMode = false;
+let boxMode = false;       // phone: Box toggle makes a one-finger drag draw a selection box
+let moveMode = 'move';     // crawl | move | contact
+let sideMenuOpen = false;
 
 const sim = new BattleSim({
   onShot(s, from, to, hit, def) {
@@ -213,7 +215,7 @@ const sim = new BattleSim({
     if (s.team === myTeam) showToast(UNIT_TYPES[s.type].label + ' respawned at rear base');
   },
   onWin(w) {
-    showResult(w === myTeam ? 'Victory! Enemy flag captured' : 'Defeat! Your flag was captured');
+    showEnd(w);
   },
 });
 
@@ -282,17 +284,17 @@ function issueOrder(order) {
   sfx.order();
 }
 
-function handleTap(clientX, clientY, isRightClick = false, shiftKey = false) {
+function handleTap(clientX, clientY, isRightClick = false, shiftKey = false, groundOnly = false) {
   if (mode === 'menu' || sim.winner !== -1) return;
   sfx.unlock();
   const pt = groundAt(clientX, clientY);
   if (!pt) return;
 
-  if (!isRightClick) {
+  if (!isRightClick && !groundOnly) {
     // Check if tapping a friendly squad
     const friendly = squadAt(pt, myTeam, 3.8);
     if (friendly) {
-      if (addSelectMode || shiftKey) {
+      if (shiftKey) {
         if (selectedIds.has(friendly.id)) selectedIds.delete(friendly.id);
         else selectedIds.add(friendly.id);
       } else {
@@ -312,7 +314,7 @@ function handleTap(clientX, clientY, isRightClick = false, shiftKey = false) {
     if (enemy) {
       issueOrder({ kind: 'attack', ids, targetId: enemy.id });
     } else {
-      issueOrder({ kind: 'move', ids, x: pt.x, z: pt.z });
+      issueOrder({ kind: 'move', ids, x: pt.x, z: pt.z, mode: moveMode });
       moveMarker.position.set(pt.x, heightAt(pt.x, pt.z) + 0.12, pt.z);
       moveMarker.visible = true;
       moveMarkerAge = 0;
@@ -371,7 +373,7 @@ canvas.addEventListener('pointermove', e => {
   const moved = Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y);
   if (moved > 8) {
     // Touch 1-finger drag OR desktop right/middle drag = PAN camera
-    if (dragStart.type === 'touch' || dragStart.button === 1 || dragStart.button === 2) {
+    if ((dragStart.type === 'touch' && !boxMode) || dragStart.button === 1 || dragStart.button === 2) {
       isPanning = true;
       const dx = e.clientX - panLast.x;
       const dy = e.clientY - panLast.y;
@@ -380,7 +382,7 @@ canvas.addEventListener('pointermove', e => {
       camTarget.x -= dx * scale * dir;
       camTarget.z -= dy * scale * dir * 1.3;
     } else if (dragStart.button === 0) {
-      // Desktop left-drag = box select!
+      // Desktop left-drag, or phone drag while Box is on = box select
       isBoxSelecting = true;
       const x0 = Math.min(dragStart.x, e.clientX), y0 = Math.min(dragStart.y, e.clientY);
       const w = Math.abs(e.clientX - dragStart.x), h = Math.abs(e.clientY - dragStart.y);
@@ -399,7 +401,7 @@ function finishPointer(e) {
   if (isBoxSelecting && dragStart) {
     const x0 = Math.min(dragStart.x, e.clientX), x1 = Math.max(dragStart.x, e.clientX);
     const y0 = Math.min(dragStart.y, e.clientY), y1 = Math.max(dragStart.y, e.clientY);
-    if (!dragStart.shift && !addSelectMode) selectedIds.clear();
+    if (!dragStart.shift) selectedIds.clear();
     for (const s of sim.squads) {
       if (s.team !== myTeam || !s.alive) continue;
       const sp = screenOf(s.x, s.z);
@@ -429,7 +431,6 @@ window.addEventListener('keydown', e => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   keysDown.add(e.code);
   if (e.code === 'KeyH') jumpHome();
-  if (e.code === 'KeyA' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); selectAllFriendly(); }
 });
 window.addEventListener('keyup', e => keysDown.delete(e.code));
 
@@ -683,7 +684,9 @@ function renderSync(dt) {
 // ---------------- HUD & Lobby UI ----------------
 const topbar = document.getElementById('topbar');
 const minimapWrap = document.getElementById('minimapWrap');
-const typeBar = document.getElementById('typeBar');
+const modeBar = document.getElementById('modeBar');
+const groupLayer = document.getElementById('groupLayer');
+const sideMenu = document.getElementById('sideMenu');
 const botBar = document.getElementById('botBar');
 const menuOverlay = document.getElementById('menuOverlay');
 const bSqEl = document.getElementById('bSq');
@@ -692,11 +695,10 @@ const bCapEl = document.getElementById('bCap');
 const rCapEl = document.getElementById('rCap');
 const netBadgeEl = document.getElementById('netBadge');
 const resultEl = document.getElementById('result');
-const coverBtn = document.getElementById('cover');
-const addModeBtn = document.getElementById('addMode');
-const muteBtn = document.getElementById('mute');
-const sndOn = document.getElementById('sndOn');
-const sndOff = document.getElementById('sndOff');
+const boxModeBtn = document.getElementById('boxMode');
+const groupBtn = document.getElementById('groupBtn');
+const ungroupBtn = document.getElementById('ungroupBtn');
+const soundBtn = document.getElementById('soundBtn');
 const btnResumeSolo = document.getElementById('btnResumeSolo');
 const gameListEl = document.getElementById('gameList');
 const lobbyErrEl = document.getElementById('lobbyErr');
@@ -715,15 +717,16 @@ function showResult(msg) {
 }
 
 function setHudVisible(show) {
-  for (const el of [topbar, minimapWrap, typeBar, botBar]) {
+  for (const el of [topbar, minimapWrap, modeBar, botBar]) {
     el.classList.toggle('hudHidden', !show);
   }
   menuOverlay.classList.toggle('hidden', show);
+  if (!show) closeSideMenu();
+  if (!show) groupLayer.innerHTML = '';
 }
 
-function selectAllFriendly() {
+function clearSelection() {
   selectedIds.clear();
-  for (const s of sim.squads) if (s.team === myTeam && s.alive) selectedIds.add(s.id);
   syncHudButtons();
 }
 
@@ -732,24 +735,95 @@ function syncHudButtons() {
   for (const id of [...selectedIds]) {
     if (!sim.squads[id] || !sim.squads[id].alive) selectedIds.delete(id);
   }
-  const anyCover = [...selectedIds].some(id => sim.squads[id] && sim.squads[id].cover);
-  coverBtn.classList.toggle('on', anyCover);
-  coverBtn.setAttribute('aria-pressed', String(anyCover));
-  addModeBtn.classList.toggle('on', addSelectMode);
+  const sel = [...selectedIds];
+  modeBar.classList.toggle('nosel', sel.length === 0);
+  modeBar.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === moveMode));
+  boxModeBtn.classList.toggle('on', boxMode);
+  boxModeBtn.setAttribute('aria-pressed', String(boxMode));
+  groupBtn.disabled = sel.length < 2;
+  ungroupBtn.disabled = !sel.some(id => sim.squads[id] && sim.squads[id].groupId >= 0);
+  updateGroupSymbols();
+}
 
-  // Update unit-type counts & highlights
-  typeBar.querySelectorAll('.tchip').forEach(btn => {
-    const t = btn.dataset.type;
-    let aliveC = 0, selC = 0;
-    for (const s of sim.squads) {
-      if (s.team === myTeam && s.type === t && s.alive) {
-        aliveC++;
-        if (selectedIds.has(s.id)) selC++;
-      }
+// ---------------- Group symbols (owner only, drawn on the map) ----------------
+const GROUP_SHAPES = [
+  '<circle cx="12" cy="12" r="8"/>',
+  '<path d="M12 3 L21 20 L3 20 Z"/>',
+  '<rect x="4" y="4" width="16" height="16" rx="1.5"/>',
+  '<path d="M12 2 L22 12 L12 22 L2 12 Z"/>',
+  '<path d="M12 2.5 L14.9 9 L22 9.6 L16.6 14.2 L18.3 21.2 L12 17.4 L5.7 21.2 L7.4 14.2 L2 9.6 L9.1 9 Z"/>',
+  '<path d="M12 2.5 L20.5 7.2 L20.5 16.8 L12 21.5 L3.5 16.8 L3.5 7.2 Z"/>',
+  '<path d="M9 3 H15 V9 H21 V15 H15 V21 H9 V15 H3 V9 H9 Z"/>',
+  '<path d="M12 3 L21 12 L17 12 L17 21 L7 21 L7 12 L3 12 Z"/>',
+];
+const groupEls = new Map();
+function groupSymbolPos(g) {
+  const ms = g.members.map(id => sim.squads[id]).filter(q => q && q.alive);
+  if (!ms.length) return null;
+  let x = 0, z = 0, minZ = Infinity, maxZ = -Infinity;
+  for (const q of ms) { x += q.x; z += q.z; }
+  x /= ms.length; z /= ms.length;
+  // place the symbol just behind the group (toward own base) so it doesn't hide soldiers
+  const back = myTeam === 0 ? 1 : -1;
+  let far = 0;
+  for (const q of ms) far = Math.max(far, (q.z - z) * back);
+  const pos = { x, z: z + back * (far + 3.2) };
+  // Keep the symbol off the flags: push it out past the gold ring
+  for (const fp of MAP.FLAG_POS) {
+    const dx = pos.x - fp.x, dz = pos.z - fp.z;
+    const d = Math.hypot(dx, dz);
+    const clear = MAP.FLAG_RADIUS + 4.5;
+    if (d < clear) {
+      if (d < 0.5) { pos.x = fp.x; pos.z = fp.z + back * clear; }
+      else { pos.x = fp.x + dx / d * clear; pos.z = fp.z + dz / d * clear; }
     }
-    btn.querySelector('.cnt').textContent = String(aliveC);
-    btn.classList.toggle('on', selC > 0);
-  });
+  }
+  return pos;
+}
+function updateGroupSymbols() {
+  if (mode === 'menu') return;
+  const seen = new Set();
+  for (const g of sim.groups || []) {
+    if (g.team !== myTeam) continue;
+    const pos = groupSymbolPos(g);
+    if (!pos) continue;
+    seen.add(g.id);
+    let el = groupEls.get(g.id);
+    if (!el) {
+      el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'gsym';
+      el.setAttribute('aria-label', 'Group');
+      const shape = GROUP_SHAPES[g.symbol % GROUP_SHAPES.length];
+      el.innerHTML = '<svg viewBox="0 0 24 24"><g fill="#1d6fe0" stroke="#eaf4ff" stroke-width="1.8" stroke-linejoin="round">' + shape + '</g></svg>';
+      el.addEventListener('pointerdown', ev => ev.stopPropagation());
+      el.addEventListener('click', ev => {
+        ev.stopPropagation();
+        sfx.unlock();
+        const gg = (sim.groups || []).find(x => x.id === g.id);
+        if (!gg) return;
+        // If this group is already selected, the tap is a move order to that spot, not a re-select
+        const alive = gg.members.filter(id => sim.squads[id] && sim.squads[id].alive);
+        if (alive.length && alive.every(id => selectedIds.has(id)) && sim.winner === -1) {
+          handleTap(ev.clientX, ev.clientY, false, false, true);
+          return;
+        }
+        selectedIds.clear();
+        for (const id of gg.members) if (sim.squads[id] && sim.squads[id].alive) selectedIds.add(id);
+        syncHudButtons();
+      });
+      groupLayer.appendChild(el);
+      groupEls.set(g.id, el);
+    }
+    const sp = screenOf(pos.x, pos.z);
+    const onScreen = sp.x > -20 && sp.y > -20 && sp.x < window.innerWidth + 20 && sp.y < window.innerHeight + 20;
+    el.style.display = onScreen && !sideMenuOpen ? 'flex' : 'none';
+    el.style.left = sp.x + 'px';
+    el.style.top = sp.y + 'px';
+    const allSel = g.members.filter(id => sim.squads[id] && sim.squads[id].alive).every(id => selectedIds.has(id));
+    el.classList.toggle('sel', allSel);
+  }
+  for (const [id, el] of groupEls) if (!seen.has(id)) { el.remove(); groupEls.delete(id); }
 }
 
 function updateTopHud() {
@@ -768,23 +842,36 @@ function updateTopHud() {
 }
 
 // Button handlers
-document.getElementById('selAll').addEventListener('click', () => { sfx.unlock(); selectAllFriendly(); });
-addModeBtn.addEventListener('click', () => { sfx.unlock(); addSelectMode = !addSelectMode; syncHudButtons(); });
-coverBtn.addEventListener('click', () => {
+boxModeBtn.addEventListener('click', () => { sfx.unlock(); boxMode = !boxMode; syncHudButtons(); });
+groupBtn.addEventListener('click', () => {
   sfx.unlock();
-  const ids = [...selectedIds].filter(id => sim.squads[id] && sim.squads[id].alive);
-  if (!ids.length) return;
-  const anyCover = ids.some(id => sim.squads[id].cover);
-  issueOrder({ kind: 'cover', ids, on: !anyCover });
-  syncHudButtons();
+  const ids = [...selectedIds].filter(id => sim.squads[id] && sim.squads[id].team === myTeam);
+  if (ids.length < 2) return;
+  issueOrder({ kind: 'group', ids });
 });
-document.getElementById('home').addEventListener('click', () => { sfx.unlock(); jumpHome(); });
-muteBtn.addEventListener('click', () => {
+ungroupBtn.addEventListener('click', () => {
   sfx.unlock();
-  const m = !sfx.muted;
-  sfx.setMuted(m);
-  sndOn.style.display = m ? 'none' : '';
-  sndOff.style.display = m ? '' : 'none';
+  const ids = [...selectedIds].filter(id => sim.squads[id] && sim.squads[id].groupId >= 0);
+  if (!ids.length) return;
+  issueOrder({ kind: 'ungroup', ids });
+});
+modeBar.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => {
+  sfx.unlock();
+  moveMode = b.dataset.mode;
+  syncHudButtons();
+}));
+document.getElementById('home').addEventListener('click', () => { sfx.unlock(); jumpHome(); });
+
+function openSideMenu() { sideMenuOpen = true; sideMenu.classList.remove('hidden'); updateGroupSymbolsHide(); }
+function closeSideMenu() { sideMenuOpen = false; sideMenu.classList.add('hidden'); }
+function updateGroupSymbolsHide() { if (sideMenuOpen) groupLayer.querySelectorAll('.gsym').forEach(e => { e.style.display = 'none'; }); }
+document.getElementById('menuBtn').addEventListener('click', () => { sfx.unlock(); openSideMenu(); });
+document.getElementById('resumeBtn').addEventListener('click', () => closeSideMenu());
+sideMenu.addEventListener('pointerdown', e => { if (e.target === sideMenu) closeSideMenu(); });
+soundBtn.addEventListener('click', () => {
+  sfx.unlock();
+  sfx.setMuted(!sfx.muted);
+  soundBtn.textContent = sfx.muted ? 'Sound Off' : 'Sound On';
 });
 document.getElementById('saveBtn').addEventListener('click', async () => {
   sfx.unlock();
@@ -799,25 +886,51 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
       showToast('Online game saved');
     } catch (_) { showToast('Save failed'); }
   }
+  closeSideMenu();
 });
-document.getElementById('menuBtn').addEventListener('click', () => {
+document.getElementById('exitBtn').addEventListener('click', () => {
+  closeSideMenu();
   mode = 'menu';
+  selectedIds.clear();
   resultEl.classList.remove('show');
   setHudVisible(false);
   refreshLobby();
 });
 
-typeBar.querySelectorAll('.tchip').forEach(btn => {
-  btn.addEventListener('click', () => {
-    sfx.unlock();
-    const t = btn.dataset.type;
-    if (!addSelectMode) selectedIds.clear();
-    for (const s of sim.squads) {
-      if (s.team === myTeam && s.type === t && s.alive) selectedIds.add(s.id);
-    }
-    syncHudButtons();
-  });
-});
+// Units reference (view only; never selects units). Stats come from UNIT_TYPES.
+const UNIT_DESC = {
+  rifle: 'Balanced squad that fights well at medium range.',
+  heavy: 'Tough and slow, with a rapid chaingun for steady fire.',
+  sniper: 'Hits hard from very far away, but fragile up close.',
+  scout: 'Fast runner that captures flags quicker than others.',
+  rocket: 'Slow rockets blast groups of enemies and ignore some cover.',
+};
+function buildUnitList() {
+  const list = document.getElementById('unitList');
+  const keys = UNIT_TYPE_KEYS;
+  const dps = k => UNIT_TYPES[k].dmg / UNIT_TYPES[k].fireRate;
+  const max = {
+    hp: Math.max(...keys.map(k => UNIT_TYPES[k].hp)),
+    range: Math.max(...keys.map(k => UNIT_TYPES[k].range)),
+    speed: Math.max(...keys.map(k => UNIT_TYPES[k].speed)),
+    dmg: Math.max(...keys.map(dps)),
+  };
+  list.innerHTML = '';
+  for (const k of keys) {
+    const u = UNIT_TYPES[k];
+    const row = document.createElement('div');
+    row.className = 'unitRow';
+    const stat = (label, v, m) => '<div class="stat"><span>' + label + '</span><i><b style="width:' + Math.round(v / m * 100) + '%"></b></i><span>' + v + '</span></div>';
+    row.innerHTML = '<canvas class="unitPic" width="116" height="116" data-type="' + k + '"></canvas><div style="flex:1;min-width:0">' +
+      '<div class="unitName">' + u.label + ' <span style="opacity:.6;font-weight:600">x' + u.count + '</span></div>' +
+      '<div class="unitDesc">' + UNIT_DESC[k] + '</div>' +
+      stat('Health', u.hp, max.hp) + stat('Range', u.range, max.range) + stat('Speed', u.speed, max.speed) +
+      stat('Damage', Math.round(dps(k)), max.dmg) + '</div>';
+    list.appendChild(row);
+  }
+  drawUnitPics();
+}
+buildUnitList();
 
 // ---------------- Start Screen & Lobby ----------------
 function checkSoloSave() {
@@ -842,7 +955,7 @@ function startSolo(resume = false) {
     sim.reset();
   }
   resultEl.classList.remove('show');
-  selectAllFriendly();
+  clearSelection();
   jumpHome();
   setHudVisible(true);
   drawMinimap();
@@ -935,6 +1048,8 @@ function enterMultiplayer(res) {
   sim.aiEnabled = false;
   mpOrderSeq = 0;
   mpLastAppliedSeq = 0;
+  guestMatchId = 0;
+  hideEnd();
   mpOpponentOnline = (res.role === 'guest');
   mpSyncTimer = 0;
 
@@ -943,7 +1058,7 @@ function enterMultiplayer(res) {
   else if (res.role === 'host') sim.reset();
 
   resultEl.classList.remove('show');
-  selectAllFriendly();
+  clearSelection();
   jumpHome();
   setHudVisible(true);
   drawMinimap();
@@ -973,7 +1088,8 @@ async function stepMultiplayer(dt) {
       mpOpponentOnline = !!(meta && meta.guestId && (now - (meta.guestSeen || 0) < 12000));
       if (ord && ord.seq > mpLastAppliedSeq && ord.order) {
         mpLastAppliedSeq = ord.seq;
-        sim.applyOrder(ord.order, 1);
+        if (ord.order.kind === 'restart') restartMatch();
+        else sim.applyOrder(ord.order, 1);
       }
       const status = sim.winner !== -1 ? 'done' : (mpOpponentOnline ? 'playing' : 'open');
       await Net.pushHostState(mpGameId, sim.serializeCompact(mpLastAppliedSeq), status);
@@ -981,7 +1097,15 @@ async function stepMultiplayer(dt) {
       const { state, meta } = await Net.pollForGuest(mpGameId);
       const now = Date.now();
       mpOpponentOnline = !!(meta && (now - (meta.hostSeen || 0) < 12000));
-      if (state) sim.applyCompact(state);
+      if (state) {
+        if (state.mid != null && state.mid !== guestMatchId) {
+          guestMatchId = state.mid;
+          resetLocalView();
+          for (const q of sim.squads) q.netX = undefined;
+        }
+        sim.applyCompact(state);
+        if (sim.winner !== -1 && !endShown) showEnd(sim.winner);
+      }
     }
   } catch (_) {}
   mpInFlight = false;
@@ -1005,6 +1129,41 @@ function screenOf(x, z) {
   };
 }
 
+
+// Small top-down pictures of each unit type for the Units menu (view only)
+function drawUnitPics() {
+  document.querySelectorAll('.unitPic').forEach(cv => {
+    const k = cv.dataset.type;
+    const u = UNIT_TYPES[k];
+    const g = cv.getContext('2d');
+    const S = cv.width, c = S / 2;
+    g.clearRect(0, 0, S, S);
+    const heavy = u.armor === 1;
+    const body = heavy ? 25 : 21;
+    g.fillStyle = '#1b1f26';
+    g.beginPath(); g.ellipse(c, c + 6, body * 0.95, body * 0.75, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#2f80ed';
+    g.beginPath(); g.ellipse(c, c + 4, body * 0.8, body * 0.62, 0, 0, Math.PI * 2); g.fill();
+    if (u.pads) { g.fillStyle = '#245fb8'; g.beginPath(); g.arc(c - body * 0.8, c + 4, 7, 0, Math.PI * 2); g.arc(c + body * 0.8, c + 4, 7, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#f2f4f7';
+    g.beginPath(); g.arc(c, c - 8, 17, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#2f80ed'; g.lineWidth = 3; g.stroke();
+    if (u.helm === 4) { g.fillStyle = '#2f80ed'; g.fillRect(c - 3, c - 25, 6, 16); g.fillStyle = '#222'; g.fillRect(c - 9, c - 12, 18, 6); }
+    else if (u.helm === 3) { g.fillStyle = '#3a3f47'; g.fillRect(c - 11, c - 12, 9, 7); g.fillRect(c + 2, c - 12, 9, 7); }
+    else if (u.helm === 2) { g.fillStyle = '#ffe14d'; g.fillRect(c - 2.5, c - 25, 5, 20); }
+    else if (u.helm === 1) { g.fillStyle = '#d7dbe0'; g.fillRect(c - 15, c - 12, 30, 5); }
+    else { g.fillStyle = '#1b2533'; g.fillRect(c - 11, c - 12, 22, 6); }
+    g.fillStyle = '#2a2e35';
+    if (u.weapon === 1) { g.fillRect(c + 12, c - 30, 9, 44); g.fillStyle = '#c0392b'; g.fillRect(c + 12, c - 34, 9, 6); }
+    else if (u.weapon === 2) { g.fillRect(c + 14, c - 40, 4, 62); g.fillStyle = '#555'; g.fillRect(c + 11, c - 22, 10, 5); }
+    else if (u.weapon === 4) { g.fillRect(c + 13, c - 28, 7, 46); g.fillStyle = '#555'; g.fillRect(c + 11, c - 6, 11, 10); }
+    else { g.fillRect(c + 14, c - 26, 5, 40); }
+    if (u.extra === 1) { g.fillStyle = '#ffe14d'; g.beginPath(); g.moveTo(c - 12, c + 8); g.lineTo(c + 12, c + 8); g.lineTo(c + 8, c + 30); g.lineTo(c - 8, c + 30); g.fill(); }
+    if (u.extra === 2) { g.fillStyle = '#ffe14d'; g.fillRect(c - 12, c + 6, 24, 5); }
+    if (u.gadget === 3) { g.fillStyle = '#8a9099'; g.fillRect(c - 24, c + 8, 7, 16); g.fillRect(c + 17, c + 8, 7, 16); }
+  });
+}
+
 // ---------------- Guest cosmetic combat (bolts, rockets, sounds from snapshot firing/target) ----------------
 const guestShotCd = new Float32Array(64);
 const pendingBooms = [];
@@ -1019,7 +1178,7 @@ function stepGuestCombat(dt) {
     guestShotCd[i] -= dt;
     if (guestShotCd[i] > 0) continue;
     const aliveN = Math.max(1, sim.aliveSoldiers(s));
-    guestShotCd[i] = (def.fireRate / aliveN) * (0.8 + Math.random() * 0.4);
+    guestShotCd[i] = (def.fireRate / aliveN) * (0.8 + Math.random() * 0.4) / SIM_SCALE;
     const shooters = s.soldiers.filter(u => u.alive);
     const victims = tgt.soldiers.filter(u => u.alive);
     if (!shooters.length) continue;
@@ -1050,6 +1209,74 @@ function stepGuestCombat(dt) {
     }
   }
 }
+
+
+// ---------------- Restart / Play Again ----------------
+let guestMatchId = 0;
+let endShown = false;
+const endPanel = document.getElementById('endPanel');
+function showEnd(w) {
+  endShown = true;
+  const msg = w === myTeam ? 'Victory! Enemy flag captured' : 'Defeat! Your flag was captured';
+  showResult(msg);
+  document.getElementById('endText').textContent = msg;
+  endPanel.classList.remove('hidden');
+}
+function hideEnd() {
+  endShown = false;
+  endPanel.classList.add('hidden');
+  resultEl.classList.remove('show');
+}
+function resetLocalView() {
+  selectedIds.clear();
+  hideEnd();
+  for (let i = bolts.length - 1; i >= 0; i--) { scene.remove(bolts[i].mesh); }
+  bolts.length = 0;
+  for (let i = booms.length - 1; i >= 0; i--) { scene.remove(booms[i].mesh); }
+  booms.length = 0;
+  pendingBooms.length = 0;
+  moveMarker.visible = false;
+  closeSideMenu();
+}
+// Fresh match with the same setup. In multiplayer only the host resets; guests follow the new match id.
+function restartMatch() {
+  if (mode === 'solo') {
+    const ai = sim.aiEnabled;
+    sim.reset();
+    sim.aiEnabled = ai;
+  } else if (mode === 'mp-host') {
+    sim.reset();
+    sim.aiEnabled = false;
+    sim.matchId = (sim.matchId || 0) + 1;
+    Net.pushHostState(mpGameId, sim.serializeCompact(mpLastAppliedSeq), 'playing').catch(() => {});
+  } else {
+    return;
+  }
+  resetLocalView();
+  jumpHome();
+  syncHudButtons();
+  drawMinimap();
+}
+function requestRestart() {
+  sfx.unlock();
+  if (mode === 'mp-guest') {
+    mpOrderSeq++;
+    Net.sendGuestOrder(mpGameId, mpOrderSeq, { kind: 'restart' }).catch(() => {});
+    closeSideMenu();
+    showToast('Restart requested');
+    return;
+  }
+  restartMatch();
+}
+document.getElementById('restartBtn').addEventListener('click', requestRestart);
+document.getElementById('playAgainBtn').addEventListener('click', requestRestart);
+document.getElementById('endMenuBtn').addEventListener('click', () => {
+  hideEnd();
+  mode = 'menu';
+  selectedIds.clear();
+  setHudVisible(false);
+  refreshLobby();
+});
 
 // ---------------- Main Loop ----------------
 let last = performance.now();
@@ -1093,6 +1320,7 @@ function frame(now) {
 
 // Test & debug handle
 window.__sq = {
+  selectIds(ids) { selectedIds.clear(); for (const id of ids) selectedIds.add(id); syncHudButtons(); },
   sim,
   MAP,
   Net,

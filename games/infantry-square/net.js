@@ -5,11 +5,6 @@ const DEFAULT_DB = 'https://chummy-games-default-rtdb.firebaseio.com';
 const BRANCH = 'infantrySquare';
 
 function getDbBase() {
-  try {
-    const u = new URL(window.location.href);
-    const override = u.searchParams.get('fb');
-    if (override && /^https?:\/\//.test(override)) return override.replace(/\/$/, '');
-  } catch (_) {}
   return DEFAULT_DB;
 }
 

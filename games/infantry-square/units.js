@@ -1,5 +1,5 @@
 // Infantry Square r3 — 5 Army HQ Unit Types, 15 Squads/Side Roster & Instanced Geometry Builder
-import { TROOPER_DEFAULT, buildMerged } from './trooper.js';
+import { TROOPER_DEFAULT, buildMerged } from './trooper.js?v=r4';
 
 // 5 distinct Army HQ unit types (matching Army HQ templates: Rifle, Heavy, Sniper, Scout, Rocket)
 export const UNIT_TYPES = {
