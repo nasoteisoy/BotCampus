@@ -1,14 +1,14 @@
 // Infantry Square r3 — Core Simulation, Combat, Capture-the-Flag, Far-Behind Respawn, AI & Serialization
-import { MAP, heightAt, isWalkable, hasLineOfSight, nearCover, findPath, isInEnemySpawn, isInOwnSpawn, isRiverWater, keepOutOfRiver, riverCenterZ, HILLS } from './map.js?v=r5';
-import { UNIT_TYPES, ARMY_ROSTER } from './units.js?v=r5';
+import { MAP, heightAt, isWalkable, hasLineOfSight, nearCover, findPath, isInEnemySpawn, isInOwnSpawn, isRiverWater, keepOutOfRiver, riverCenterZ, HILLS } from './map.js?v=r6';
+import { UNIT_TYPES, ARMY_ROSTER } from './units.js?v=r6';
 
 export const CAPTURE_TIME = 10.0;   // seconds uncontested to capture enemy flag
 export const RESPAWN_DELAY = 12.0;  // seconds before wiped squad respawns far behind allied flag
 export const COVER_SPEED = 0.35;    // prone crawl speed multiplier
 export const COVER_DMG_MULT = 0.50; // prone damage multiplier (50% reduction)
+const COVER_HIT_MULT = 0.65;      // prone squads are harder to hit
 export const PROP_COVER_MULT = 0.65;// terrain cover damage multiplier (35% reduction)
 export const SIM_SCALE = 0.5;       // r4: the battle runs at half speed (movement, fire, capture, respawn)
-export const MOVE_MODES = ['crawl', 'move', 'contact'];
 const FORMATION_SPACING = 4.8;
 
 function mulberry32(a) {
@@ -89,9 +89,6 @@ export class BattleSim {
           firing: false,
           inPropCover: false,
           underFireT: 0,
-          mode: 'move',
-          arrived: false,
-          contactHold: false,
           soldiers,
         });
       }
@@ -173,9 +170,8 @@ export class BattleSim {
   }
 
   // ---------------- Orders ----------------
-  orderMove(squadIds, tx, tz, team, mode = 'move') {
+  orderMove(squadIds, tx, tz, team) {
     if (this.winner !== -1) return;
-    if (!MOVE_MODES.includes(mode)) mode = 'move';
     const list = this.ownSquadIds(squadIds, team).map(id => this.squads[id]).filter(q => q && q.alive);
     if (!list.length) return;
     tx = clamp(tx, -MAP.HALF_W + 3.5, MAP.HALF_W - 3.5);
@@ -220,10 +216,6 @@ export class BattleSim {
     for (const q of list) {
       const dest = assigned.get(q.id);
       q.targetId = -1;
-      q.mode = mode;
-      q.arrived = false;
-      q.orderedMove = true;
-      q.contactHold = false;
       q.path = findPath(q.x, q.z, dest.x, dest.z, team);
     }
   }
@@ -237,9 +229,6 @@ export class BattleSim {
       const q = this.squads[id];
       if (!q || !q.alive) continue;
       q.targetId = targetId;
-      q.contactHold = false;
-      q.arrived = false;
-      q.orderedMove = false;
       const def = UNIT_TYPES[q.type];
       const d = Math.hypot(tgt.x - q.x, tgt.z - q.z);
       if (d > def.range * 0.9 || !hasLineOfSight(q.x, q.z, tgt.x, tgt.z)) {
@@ -250,10 +239,19 @@ export class BattleSim {
     }
   }
 
+  orderCover(squadIds, on, team) {
+    if (this.winner !== -1) return;
+    for (const id of this.ownSquadIds(squadIds, team)) {
+      const q = this.squads[id];
+      if (q && q.alive) q.cover = !!on;
+    }
+  }
+
   applyOrder(order, team) {
     if (!order || !order.kind) return;
-    if (order.kind === 'move') this.orderMove(order.ids || [], order.x, order.z, team, order.mode || 'move');
+    if (order.kind === 'move') this.orderMove(order.ids || [], order.x, order.z, team);
     else if (order.kind === 'attack') this.orderAttack(order.ids || [], order.targetId, team);
+    else if (order.kind === 'cover') this.orderCover(order.ids || [], order.on, team);
   }
 
     // ---------------- Main Step ----------------
@@ -293,8 +291,6 @@ export class BattleSim {
         s.cover = false;
         s.targetId = -1;
         s.underFireT = 0;
-        s.arrived = false;
-        s.contactHold = false;
         for (const u of s.soldiers) {
           u.hp = def.hp;
           u.maxHp = def.hp;
@@ -307,8 +303,6 @@ export class BattleSim {
         // March out of the far-behind spawn to the rally line
         const rallyX = clamp(slotX * 0.85, -36, 36);
         const rallyZ = MAP.RALLY_Z[s.team];
-        s.mode = 'move';
-        s.orderedMove = true;
         s.path = findPath(s.x, s.z, rallyX, rallyZ, s.team);
         if (this.cb.onRespawn) this.cb.onRespawn(s);
       }
@@ -343,13 +337,6 @@ export class BattleSim {
       const spd = def.speed * (s.cover ? COVER_SPEED : 1.0);
       s.moving = false;
 
-      // Contact mode: stop and take cover once an enemy is in sight
-      if (s.mode === 'contact' && !s.contactHold && s.path.length && this.enemyInSight(s)) {
-        s.contactHold = true;
-        s.path = [];
-      }
-      if (s.contactHold) { s.path = []; }
-
       if (s.path.length > 0) {
         const wp = s.path[0];
         const dx = wp.x - s.x, dz = wp.z - s.z;
@@ -373,8 +360,6 @@ export class BattleSim {
           }
         }
       }
-
-      if (s.orderedMove && !s.moving && s.targetId < 0 && !s.path.length) s.arrived = true;
 
       // Soft separation between friendly squads so they don't overlap into one blob
       for (const o of this.squads) {
@@ -407,35 +392,12 @@ export class BattleSim {
           continue;
         }
         const targetProne = s.cover ? 1 : 0;
-        u.prone += (targetProne - u.prone) * Math.min(1, dt * 7);
+        // Pose changes use real time, matching the guest's visual interpolation.
+        u.prone += (targetProne - u.prone) * Math.min(1, dt * 12 / SIM_SCALE);
+        if (Math.abs(targetProne - u.prone) < 0.005) u.prone = targetProne;
         u.recoil = Math.max(0, u.recoil - dt * 5);
         if (s.moving) u.stride += dt * (s.cover ? 4.2 : 8.5);
       }
-    }
-    this.updateCover();
-  }
-
-  enemyInSight(s) {
-    for (const e of this.squads) {
-      if (e.team === s.team || !e.alive) continue;
-      if (isInOwnSpawn(e.team, e.x, e.z)) continue;
-      const d = Math.hypot(e.x - s.x, e.z - s.z);
-      if (d <= this.effectiveRange(s, e) + 2 && hasLineOfSight(s.x, s.z, e.x, e.z)) return true;
-    }
-    return false;
-  }
-
-  // Cover comes only from the movement mode: Crawl stays prone; Move takes cover on arrival;
-  // Contact takes cover when it stops for an enemy.
-  updateCover() {
-    for (const s of this.squads) {
-      if (!s.alive) continue;
-      let cover = false;
-      if (s.mode === 'crawl') cover = true;
-      else if (s.mode === 'move' && s.arrived && !s.moving && !s.path.length) cover = true;
-      else if (s.mode === 'contact' && s.contactHold) cover = true;
-      if (isInOwnSpawn(s.team, s.x, s.z)) cover = false;
-      s.cover = cover;
     }
   }
 
@@ -498,7 +460,8 @@ export class BattleSim {
       const movePenalty = s.moving ? 0.65 : 1.0;
       const proneBonus = s.cover ? 1.1 : 1.0;
       const hgBonus = highGround ? 1.15 : 1.0;
-      const hitChance = clamp(def.accuracy * movePenalty * proneBonus * hgBonus, 0.15, 0.92);
+      const baseHit = clamp(def.accuracy * movePenalty * proneBonus * hgBonus, 0.15, 0.92);
+      const hitChance = baseHit * (target.cover ? COVER_HIT_MULT : 1.0);
 
       for (const u of s.soldiers) {
         if (!u.alive) continue;
@@ -620,8 +583,7 @@ export class BattleSim {
 
   // ---------------- Tactical AI (Red Team = 1) ----------------
   // Each squad acts on its own: nearby squads defend the home flag when threatened, the others
-  // advance down their lanes. Squads use Contact mode on the approach and Move mode for the
-  // final push onto the flag.
+  // advance down their lanes. The AI takes cover when defending in range or when under fire.
   stepAI() {
     const redFlag = MAP.FLAG_POS[1];
     const blueFlag = MAP.FLAG_POS[0];
@@ -636,8 +598,19 @@ export class BattleSim {
         const tgt = threatsNearHome.slice().sort((a, b) =>
           Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0];
         if (tgt && s.targetId !== tgt.id) this.orderAttack([s.id], tgt.id, 1);
+        const inRange = tgt && Math.hypot(tgt.x - s.x, tgt.z - s.z) <= this.effectiveRange(s, tgt)
+          && hasLineOfSight(s.x, s.z, tgt.x, tgt.z);
+        // Run upright toward a distant intruder, then dig in once able to shoot
+        s.cover = !isInOwnSpawn(s.team, s.x, s.z) && !!(inRange || (s.underFireT > 0 && s.firing));
         continue;
       }
+      if (s.underFireT > 0 && !isInOwnSpawn(s.team, s.x, s.z)) {
+        // Pinned down: hold position in cover until the fire stops
+        s.cover = true;
+        s.path = [];
+        continue;
+      }
+      s.cover = false;
       if (s.path.length || s.moving || s.firing) continue;
       const lx = laneX[s.lane] ?? 0;
       const spreadX = ((s.rosterIdx % 5) - 2) * 3.6;
@@ -645,8 +618,8 @@ export class BattleSim {
       const wps = [{ x: lx, z: -18 }, { x: lx, z: 18 }, { x: lx * 0.55, z: 44 }];
       let next = null;
       for (const wp of wps) if (wp.z > s.z + 8) { next = wp; break; }
-      if (next) this.orderMove([s.id], next.x + spreadX, next.z + spreadZ, 1, 'contact');
-      else this.orderMove([s.id], blueFlag.x + spreadX, blueFlag.z + spreadZ, 1, 'move');
+      if (next) this.orderMove([s.id], next.x + spreadX, next.z + spreadZ, 1);
+      else this.orderMove([s.id], blueFlag.x + spreadX, blueFlag.z + spreadZ, 1);
     }
   }
 
@@ -733,7 +706,9 @@ export class BattleSim {
           u.deathT = Math.min(1, u.deathT + dt * 2.5);
           continue;
         }
-        u.prone += ((s.cover ? 1 : 0) - u.prone) * Math.min(1, dt * 7);
+        const targetProne = s.cover ? 1 : 0;
+        u.prone += (targetProne - u.prone) * Math.min(1, dt * 12);
+        if (Math.abs(targetProne - u.prone) < 0.005) u.prone = targetProne;
         u.recoil = Math.max(0, u.recoil - dt * 5);
         if (s.moving) u.stride += dt * (s.cover ? 4.2 : 8.5);
       }
@@ -742,7 +717,7 @@ export class BattleSim {
 
   serializeFull() {
     return {
-      v: 5,
+      v: 6,
       simTime: this.simTime,
       winner: this.winner,
       flagProgress: [...this.flagProgress],
@@ -751,7 +726,6 @@ export class BattleSim {
         x: s.x, z: s.z, face: s.face, cover: s.cover, alive: s.alive,
         respawnTimer: s.respawnTimer, targetId: s.targetId,
         path: s.path.slice(0, 6),
-        mode: s.mode, arrived: s.arrived, contactHold: s.contactHold, orderedMove: s.orderedMove,
         hp: s.soldiers.map(u => Math.round(u.hp)),
       })),
     };
@@ -773,10 +747,6 @@ export class BattleSim {
       s.respawnTimer = d.respawnTimer || 0;
       s.targetId = d.targetId ?? -1;
       s.path = Array.isArray(d.path) ? d.path : [];
-      s.mode = MOVE_MODES.includes(d.mode) ? d.mode : 'move';
-      s.arrived = !!d.arrived;
-      s.contactHold = !!d.contactHold;
-      s.orderedMove = !!d.orderedMove;
       if (Array.isArray(d.hp)) {
         for (let j = 0; j < s.soldiers.length && j < d.hp.length; j++) {
           s.soldiers[j].hp = d.hp[j];
@@ -793,11 +763,10 @@ export class BattleSim {
         const end = gd.dest && Number.isFinite(gd.dest.x) && Number.isFinite(gd.dest.z) ? gd.dest : gd.path[gd.path.length - 1];
         if (!end || !Number.isFinite(end.x) || !Number.isFinite(end.z)) continue;
         const members = gd.members.map(id => this.squads[id]).filter(q =>
-          q && q.alive && q.team === gd.team && q.targetId < 0 && !q.contactHold && !(data.squads[q.id] && data.squads[q.id].rejoin));
-        if (members.length) this.orderMove(members.map(q => q.id), end.x, end.z, gd.team, gd.mode || 'move');
+          q && q.alive && q.team === gd.team && q.targetId < 0 && !(data.squads[q.id] && (data.squads[q.id].rejoin || data.squads[q.id].contactHold)));
+        if (members.length) this.orderMove(members.map(q => q.id), end.x, end.z, gd.team);
       }
     }
-    this.updateCover();
     return true;
   }
 }

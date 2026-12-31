@@ -1,14 +1,14 @@
 // Infantry Square r3 — Renderer, Instanced Army HQ Troopers, Camera, Controls, Minimap & Multiplayer Glue
 import * as THREE from 'three';
-import { TeamLook, TROOPER_DEFAULT } from './trooper.js?v=r5';
-import { MAP, HILLS, CLIFFS, COVERS, heightAt, buildTerrainMesh, riverCenterZ } from './map.js?v=r5';
+import { TeamLook, TROOPER_DEFAULT } from './trooper.js?v=r6';
+import { MAP, HILLS, CLIFFS, COVERS, heightAt, buildTerrainMesh, riverCenterZ } from './map.js?v=r6';
 
 // View colors: the local player's army is always blue, the opponent always red.
 let viewFlip = false;
 const viewIdx = (team) => (viewFlip ? 1 - team : team);
-import { UNIT_TYPES, UNIT_TYPE_KEYS, buildAllUnitGeometries } from './units.js?v=r5';
-import { BattleSim, SIM_SCALE } from './sim.js?v=r5';
-import { Net } from './net.js?v=r5';
+import { UNIT_TYPES, UNIT_TYPE_KEYS, buildAllUnitGeometries } from './units.js?v=r6';
+import { BattleSim, SIM_SCALE } from './sim.js?v=r6';
+import { Net } from './net.js?v=r6';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -196,7 +196,6 @@ let mpOpponentOnline = false;
 let mpPaused = false;
 let selectedIds = new Set();
 let boxMode = false;       // phone: Box toggle makes a one-finger drag draw a selection box
-let moveMode = 'move';     // crawl | move | contact
 let sideMenuOpen = false;
 
 const sim = new BattleSim({
@@ -340,7 +339,7 @@ function handleTap(clientX, clientY, isRightClick = false, shiftKey = false) {
     if (enemy) {
       issueOrder({ kind: 'attack', ids, targetId: enemy.id });
     } else {
-      issueOrder({ kind: 'move', ids, x: pt.x, z: pt.z, mode: moveMode });
+      issueOrder({ kind: 'move', ids, x: pt.x, z: pt.z });
       moveMarker.position.set(pt.x, heightAt(pt.x, pt.z) + 0.12, pt.z);
       moveMarker.visible = true;
       moveMarkerAge = 0;
@@ -573,6 +572,27 @@ function drawMinimap() {
 }
 
 // ---------------- Render Sync (Instanced Troopers + Rings + Flags) ----------------
+// Lowest point of each model through the transition into a flat prone pose.
+for (const typeKey of UNIT_TYPE_KEYS) {
+  const g = unitGeos[typeKey];
+  const lows = [];
+  for (let j = 0; j <= 32; j++) {
+    const pr = j / 32;
+    const a = pr * Math.PI / 2;
+    const thickness = 1 - 0.4 * pr;
+    const cy = Math.cos(a), sy = Math.sin(a);
+    let low = Infinity;
+    for (const geo of [g.team, g.visor]) {
+      const attr = geo.attributes.position;
+      for (let i = 0; i < attr.count; i++) {
+        low = Math.min(low, attr.getY(i) * cy - attr.getZ(i) * sy * thickness);
+      }
+    }
+    lows.push(low);
+  }
+  for (let team = 0; team < 2; team++) instancedPools[team][typeKey].proneLows = lows;
+}
+const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 const _mat = new THREE.Matrix4();
 const _pos = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
@@ -607,10 +627,44 @@ function renderSync(dt) {
       if (!u.alive) {
         _pos.set(wp.x, wp.y + 0.18, wp.z);
         _euler.set(Math.PI * 0.48 * Math.min(1, u.deathT * 2), s.face, 0.2);
-      } else if (u.prone > 0.05) {
-        const py = wp.y + (1 - u.prone) * bob + u.prone * 0.24;
-        _pos.set(wp.x, py, wp.z);
-        _euler.set(u.prone * 1.38 - u.recoil * 0.08, s.face, sway * (1 - u.prone));
+      } else if (u.prone > 0.001) {
+        // Both camera views look along the battle axis. Lying straight forward
+        // therefore projects almost like standing, so angle prone troopers across
+        // the screen. This changes only the rendered pose, not movement or aiming.
+        const pr = clamp(u.prone, 0, 1);
+        const viewSign = myTeam === 0 ? 1 : -1;
+        const depth = -Math.cos(s.face) * viewSign;
+        const crawlTarget = s.moving ? 1 : 0;
+        u.crawlBlend = (u.crawlBlend || 0) + (crawlTarget - (u.crawlBlend || 0)) * Math.min(1, dt * 10);
+        const crawl = Math.sin(u.stride) * u.crawlBlend;
+
+        // Spread into two columns so neighboring prone bodies remain visible.
+        const col = u.idx % 2;
+        const row = Math.floor(u.idx / 2);
+        const rows = Math.ceil(def.count / 2);
+        const side = col === 0 ? -1 : 1;
+        const lastAlone = col === 0 && u.idx === def.count - 1;
+        const targetX = s.x + (lastAlone ? 0 : side) * viewSign * 1.05 * scale;
+        const targetZ = s.z + (row - (rows - 1) / 2) * viewSign * 1.15 * scale;
+        const cx = wp.x + (targetX - wp.x) * pr;
+        const cz = wp.z + (targetZ - wp.z) * pr;
+
+        const targetYaw = side * viewSign * Math.PI / 2 + depth * side * 0.12;
+        const yaw = s.face + wrapAngle(targetYaw - s.face) * pr + crawl * 0.18 * pr;
+        _euler.set(pr * Math.PI / 2, yaw, 0);
+
+        // Pivot around the body's center and keep every part above the ground.
+        const mid = 0.85 * scale;
+        const sample = pr * 32;
+        const lo = Math.min(31, Math.floor(sample));
+        const low = pool.proneLows[lo] + (pool.proneLows[lo + 1] - pool.proneLows[lo]) * (sample - lo);
+        const ground = wp.y + (heightAt(cx, cz) - wp.y) * pr;
+        const crawlLift = Math.abs(Math.sin(u.stride)) * 0.035 * u.crawlBlend * pr;
+        _pos.set(
+          cx - Math.sin(yaw) * Math.sin(pr * Math.PI / 2) * mid + Math.sin(s.face) * crawl * 0.10 * pr * scale,
+          ground + (1 - pr) * bob - low * scale + crawlLift,
+          cz - Math.cos(yaw) * Math.sin(pr * Math.PI / 2) * mid + Math.cos(s.face) * crawl * 0.10 * pr * scale
+        );
       } else {
         _pos.set(wp.x, wp.y + bob, wp.z);
         _euler.set(-u.recoil * 0.14, s.face, sway);
@@ -618,6 +672,7 @@ function renderSync(dt) {
 
       _quat.setFromEuler(_euler);
       _scl.setScalar(scale);
+      if (u.alive && u.prone > 0.001) _scl.z *= 1 - 0.4 * clamp(u.prone, 0, 1);
       _mat.compose(_pos, _quat, _scl);
 
       const i = pool.idx++;
@@ -710,7 +765,7 @@ function renderSync(dt) {
 // ---------------- HUD & Lobby UI ----------------
 const topbar = document.getElementById('topbar');
 const minimapWrap = document.getElementById('minimapWrap');
-const modeBar = document.getElementById('modeBar');
+const coverBtn = document.getElementById('cover');
 const sideMenu = document.getElementById('sideMenu');
 const botBar = document.getElementById('botBar');
 const menuOverlay = document.getElementById('menuOverlay');
@@ -740,7 +795,7 @@ function showResult(msg) {
 }
 
 function setHudVisible(show) {
-  for (const el of [topbar, minimapWrap, modeBar, botBar]) {
+  for (const el of [topbar, minimapWrap, botBar]) {
     el.classList.toggle('hudHidden', !show);
   }
   menuOverlay.classList.toggle('hidden', show);
@@ -758,8 +813,10 @@ function syncHudButtons() {
     if (!sim.squads[id] || !sim.squads[id].alive) selectedIds.delete(id);
   }
   const sel = [...selectedIds];
-  modeBar.classList.toggle('nosel', sel.length === 0);
-  modeBar.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === moveMode));
+  const allCover = sel.length > 0 && sel.every(id => sim.squads[id] && sim.squads[id].cover);
+  coverBtn.disabled = sel.length === 0;
+  coverBtn.classList.toggle('on', allCover);
+  coverBtn.setAttribute('aria-pressed', String(allCover));
   boxModeBtn.classList.toggle('on', boxMode);
   boxModeBtn.setAttribute('aria-pressed', String(boxMode));
 }
@@ -780,11 +837,15 @@ function updateTopHud() {
 }
 
 // Button handlers
-boxModeBtn.addEventListener('click', () => { sfx.unlock(); boxMode = !boxMode; syncHudButtons(); });modeBar.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => {
+boxModeBtn.addEventListener('click', () => { sfx.unlock(); boxMode = !boxMode; syncHudButtons(); });
+coverBtn.addEventListener('click', () => {
   sfx.unlock();
-  moveMode = b.dataset.mode;
+  const ids = [...selectedIds].filter(id => sim.squads[id] && sim.squads[id].alive && sim.squads[id].team === myTeam);
+  if (!ids.length) return;
+  const allCover = ids.every(id => sim.squads[id].cover);
+  issueOrder({ kind: 'cover', ids, on: !allCover });
   syncHudButtons();
-}));
+});
 document.getElementById('home').addEventListener('click', () => { sfx.unlock(); jumpHome(); });
 
 function openSideMenu() { sideMenuOpen = true; sideMenu.classList.remove('hidden'); }

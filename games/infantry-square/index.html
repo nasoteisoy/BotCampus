@@ -133,17 +133,8 @@
   .tag { font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 8px; background: rgba(47,128,237,.35); color: #9ad0ff; }
   .tag.saved { background: rgba(244,196,48,.28); color: #f4c430; }
   #lobbyErr { font-size: 12px; color: #ff7a70; min-height: 16px; margin-top: 4px; }
-  /* r4 mode bar (shown when units are selected) */
-  #modeBar {
-    position: fixed; left: 50%; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 52px);
-    transform: translateX(-50%); z-index: 5; display: flex; gap: 6px;
-  }
-  #modeBar.nosel { display: none; }
-  .mode { min-width: 74px; }
-  .mode.on { background: rgba(47,128,237,.9); border-color: rgba(140,205,255,.8); }
   .ctl:disabled { opacity: .38; }
   #boxMode.on { background: rgba(47,128,237,.9); border-color: rgba(140,205,255,.8); }
-  @media (max-width: 480px) { .mode { min-width: 66px; } }
 
   /* In-game side menu */
   #sideMenu {
@@ -191,14 +182,9 @@
   <canvas id="minimap" width="112" height="172"></canvas>
 </div>
 
-<div id="modeBar" class="hudHidden nosel">
-  <button class="ctl mode" data-mode="crawl" type="button">Crawl</button>
-  <button class="ctl mode on" data-mode="move" type="button">Move</button>
-  <button class="ctl mode" data-mode="contact" type="button">Contact</button>
-</div>
-
 <div id="botBar" class="hudHidden">
   <button id="boxMode" class="ctl" type="button" aria-pressed="false">Box</button>
+  <button id="cover" class="ctl green" type="button" aria-pressed="false" disabled>Cover</button>
   <button id="home" class="ctl" type="button">Home</button>
   <button id="menuBtn" class="ctl" type="button">Menu</button>
 </div>
@@ -248,6 +234,6 @@
   </div>
 </div>
 
-<script type="module" src="./app.js?v=r5"></script>
+<script type="module" src="./app.js?v=r6"></script>
 </body>
 </html>
