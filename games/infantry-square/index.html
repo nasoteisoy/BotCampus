@@ -145,14 +145,6 @@
   #boxMode.on { background: rgba(47,128,237,.9); border-color: rgba(140,205,255,.8); }
   @media (max-width: 480px) { .mode { min-width: 66px; } }
 
-  /* Group symbols on the map (owner only) */
-  .gsym {
-    position: fixed; z-index: 4; width: 64px; height: 64px; margin: -32px 0 0 -32px;
-    border: 0; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center;
-  }
-  .gsym svg { width: 46px; height: 46px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.65)); pointer-events: none; }
-  .gsym.sel svg { width: 52px; height: 52px; }
-
   /* In-game side menu */
   #sideMenu {
     position: fixed; inset: 0; z-index: 15; display: flex; justify-content: flex-end;
@@ -207,13 +199,10 @@
 
 <div id="botBar" class="hudHidden">
   <button id="boxMode" class="ctl" type="button" aria-pressed="false">Box</button>
-  <button id="groupBtn" class="ctl" type="button">Group</button>
-  <button id="ungroupBtn" class="ctl" type="button">Ungroup</button>
   <button id="home" class="ctl" type="button">Home</button>
   <button id="menuBtn" class="ctl" type="button">Menu</button>
 </div>
 
-<div id="groupLayer"></div>
 
 <div id="sideMenu" class="hidden">
   <div id="sidePanel">
@@ -259,6 +248,6 @@
   </div>
 </div>
 
-<script type="module" src="./app.js?v=r4"></script>
+<script type="module" src="./app.js?v=r5"></script>
 </body>
 </html>

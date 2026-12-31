@@ -1,14 +1,14 @@
 // Infantry Square r3 — Renderer, Instanced Army HQ Troopers, Camera, Controls, Minimap & Multiplayer Glue
 import * as THREE from 'three';
-import { TeamLook, TROOPER_DEFAULT } from './trooper.js?v=r4';
-import { MAP, HILLS, CLIFFS, COVERS, heightAt, buildTerrainMesh, riverCenterZ } from './map.js?v=r4';
+import { TeamLook, TROOPER_DEFAULT } from './trooper.js?v=r5';
+import { MAP, HILLS, CLIFFS, COVERS, heightAt, buildTerrainMesh, riverCenterZ } from './map.js?v=r5';
 
 // View colors: the local player's army is always blue, the opponent always red.
 let viewFlip = false;
 const viewIdx = (team) => (viewFlip ? 1 - team : team);
-import { UNIT_TYPES, UNIT_TYPE_KEYS, buildAllUnitGeometries } from './units.js?v=r4';
-import { BattleSim, SIM_SCALE } from './sim.js?v=r4';
-import { Net } from './net.js?v=r4';
+import { UNIT_TYPES, UNIT_TYPE_KEYS, buildAllUnitGeometries } from './units.js?v=r5';
+import { BattleSim, SIM_SCALE } from './sim.js?v=r5';
+import { Net } from './net.js?v=r5';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -284,15 +284,40 @@ function issueOrder(order) {
   sfx.order();
 }
 
-function handleTap(clientX, clientY, isRightClick = false, shiftKey = false, groundOnly = false) {
+// Double tap / double click on your own squad selects all your living squads of its type
+const DOUBLE_TAP_MS = 400;
+let lastFriendlyTap = null;
+
+function selectSameType(squad) {
+  selectedIds.clear();
+  for (const q of sim.squads) {
+    if (q.team === myTeam && q.alive && q.type === squad.type) selectedIds.add(q.id);
+  }
+  syncHudButtons();
+}
+
+function handleTap(clientX, clientY, isRightClick = false, shiftKey = false) {
   if (mode === 'menu' || sim.winner !== -1) return;
   sfx.unlock();
   const pt = groundAt(clientX, clientY);
   if (!pt) return;
 
-  if (!isRightClick && !groundOnly) {
+  const now = performance.now();
+  const prev = lastFriendlyTap;
+  lastFriendlyTap = null;
+
+  if (!isRightClick) {
     // Check if tapping a friendly squad
     const friendly = squadAt(pt, myTeam, 3.8);
+    const prevSquad = prev ? sim.squads[prev.id] : null;
+    if (prevSquad && prevSquad.alive && prevSquad.team === myTeam && !shiftKey && now - prev.time <= DOUBLE_TAP_MS) {
+      const nearPrev = Math.hypot(clientX - prev.x, clientY - prev.y) <= 40;
+      // The second tap may land just beside a moving squad; never turn it into a move order
+      if ((friendly && friendly.id === prevSquad.id) || (nearPrev && (!friendly || friendly.type === prevSquad.type))) {
+        selectSameType(prevSquad);
+        return;
+      }
+    }
     if (friendly) {
       if (shiftKey) {
         if (selectedIds.has(friendly.id)) selectedIds.delete(friendly.id);
@@ -300,6 +325,7 @@ function handleTap(clientX, clientY, isRightClick = false, shiftKey = false, gro
       } else {
         selectedIds.clear();
         selectedIds.add(friendly.id);
+        lastFriendlyTap = { id: friendly.id, time: now, x: clientX, y: clientY };
       }
       syncHudButtons();
       return;
@@ -685,7 +711,6 @@ function renderSync(dt) {
 const topbar = document.getElementById('topbar');
 const minimapWrap = document.getElementById('minimapWrap');
 const modeBar = document.getElementById('modeBar');
-const groupLayer = document.getElementById('groupLayer');
 const sideMenu = document.getElementById('sideMenu');
 const botBar = document.getElementById('botBar');
 const menuOverlay = document.getElementById('menuOverlay');
@@ -696,8 +721,6 @@ const rCapEl = document.getElementById('rCap');
 const netBadgeEl = document.getElementById('netBadge');
 const resultEl = document.getElementById('result');
 const boxModeBtn = document.getElementById('boxMode');
-const groupBtn = document.getElementById('groupBtn');
-const ungroupBtn = document.getElementById('ungroupBtn');
 const soundBtn = document.getElementById('soundBtn');
 const btnResumeSolo = document.getElementById('btnResumeSolo');
 const gameListEl = document.getElementById('gameList');
@@ -722,7 +745,6 @@ function setHudVisible(show) {
   }
   menuOverlay.classList.toggle('hidden', show);
   if (!show) closeSideMenu();
-  if (!show) groupLayer.innerHTML = '';
 }
 
 function clearSelection() {
@@ -740,90 +762,6 @@ function syncHudButtons() {
   modeBar.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === moveMode));
   boxModeBtn.classList.toggle('on', boxMode);
   boxModeBtn.setAttribute('aria-pressed', String(boxMode));
-  groupBtn.disabled = sel.length < 2;
-  ungroupBtn.disabled = !sel.some(id => sim.squads[id] && sim.squads[id].groupId >= 0);
-  updateGroupSymbols();
-}
-
-// ---------------- Group symbols (owner only, drawn on the map) ----------------
-const GROUP_SHAPES = [
-  '<circle cx="12" cy="12" r="8"/>',
-  '<path d="M12 3 L21 20 L3 20 Z"/>',
-  '<rect x="4" y="4" width="16" height="16" rx="1.5"/>',
-  '<path d="M12 2 L22 12 L12 22 L2 12 Z"/>',
-  '<path d="M12 2.5 L14.9 9 L22 9.6 L16.6 14.2 L18.3 21.2 L12 17.4 L5.7 21.2 L7.4 14.2 L2 9.6 L9.1 9 Z"/>',
-  '<path d="M12 2.5 L20.5 7.2 L20.5 16.8 L12 21.5 L3.5 16.8 L3.5 7.2 Z"/>',
-  '<path d="M9 3 H15 V9 H21 V15 H15 V21 H9 V15 H3 V9 H9 Z"/>',
-  '<path d="M12 3 L21 12 L17 12 L17 21 L7 21 L7 12 L3 12 Z"/>',
-];
-const groupEls = new Map();
-function groupSymbolPos(g) {
-  const ms = g.members.map(id => sim.squads[id]).filter(q => q && q.alive);
-  if (!ms.length) return null;
-  let x = 0, z = 0, minZ = Infinity, maxZ = -Infinity;
-  for (const q of ms) { x += q.x; z += q.z; }
-  x /= ms.length; z /= ms.length;
-  // place the symbol just behind the group (toward own base) so it doesn't hide soldiers
-  const back = myTeam === 0 ? 1 : -1;
-  let far = 0;
-  for (const q of ms) far = Math.max(far, (q.z - z) * back);
-  const pos = { x, z: z + back * (far + 3.2) };
-  // Keep the symbol off the flags: push it out past the gold ring
-  for (const fp of MAP.FLAG_POS) {
-    const dx = pos.x - fp.x, dz = pos.z - fp.z;
-    const d = Math.hypot(dx, dz);
-    const clear = MAP.FLAG_RADIUS + 4.5;
-    if (d < clear) {
-      if (d < 0.5) { pos.x = fp.x; pos.z = fp.z + back * clear; }
-      else { pos.x = fp.x + dx / d * clear; pos.z = fp.z + dz / d * clear; }
-    }
-  }
-  return pos;
-}
-function updateGroupSymbols() {
-  if (mode === 'menu') return;
-  const seen = new Set();
-  for (const g of sim.groups || []) {
-    if (g.team !== myTeam) continue;
-    const pos = groupSymbolPos(g);
-    if (!pos) continue;
-    seen.add(g.id);
-    let el = groupEls.get(g.id);
-    if (!el) {
-      el = document.createElement('button');
-      el.type = 'button';
-      el.className = 'gsym';
-      el.setAttribute('aria-label', 'Group');
-      const shape = GROUP_SHAPES[g.symbol % GROUP_SHAPES.length];
-      el.innerHTML = '<svg viewBox="0 0 24 24"><g fill="#1d6fe0" stroke="#eaf4ff" stroke-width="1.8" stroke-linejoin="round">' + shape + '</g></svg>';
-      el.addEventListener('pointerdown', ev => ev.stopPropagation());
-      el.addEventListener('click', ev => {
-        ev.stopPropagation();
-        sfx.unlock();
-        const gg = (sim.groups || []).find(x => x.id === g.id);
-        if (!gg) return;
-        // If this group is already selected, the tap is a move order to that spot, not a re-select
-        const alive = gg.members.filter(id => sim.squads[id] && sim.squads[id].alive);
-        if (alive.length && alive.every(id => selectedIds.has(id)) && sim.winner === -1) {
-          handleTap(ev.clientX, ev.clientY, false, false, true);
-          return;
-        }
-        selectedIds.clear();
-        for (const id of gg.members) if (sim.squads[id] && sim.squads[id].alive) selectedIds.add(id);
-        syncHudButtons();
-      });
-      groupLayer.appendChild(el);
-      groupEls.set(g.id, el);
-    }
-    const sp = screenOf(pos.x, pos.z);
-    const onScreen = sp.x > -20 && sp.y > -20 && sp.x < window.innerWidth + 20 && sp.y < window.innerHeight + 20;
-    el.style.display = onScreen && !sideMenuOpen ? 'flex' : 'none';
-    el.style.left = sp.x + 'px';
-    el.style.top = sp.y + 'px';
-    const allSel = g.members.filter(id => sim.squads[id] && sim.squads[id].alive).every(id => selectedIds.has(id));
-    el.classList.toggle('sel', allSel);
-  }
-  for (const [id, el] of groupEls) if (!seen.has(id)) { el.remove(); groupEls.delete(id); }
 }
 
 function updateTopHud() {
@@ -842,29 +780,15 @@ function updateTopHud() {
 }
 
 // Button handlers
-boxModeBtn.addEventListener('click', () => { sfx.unlock(); boxMode = !boxMode; syncHudButtons(); });
-groupBtn.addEventListener('click', () => {
-  sfx.unlock();
-  const ids = [...selectedIds].filter(id => sim.squads[id] && sim.squads[id].team === myTeam);
-  if (ids.length < 2) return;
-  issueOrder({ kind: 'group', ids });
-});
-ungroupBtn.addEventListener('click', () => {
-  sfx.unlock();
-  const ids = [...selectedIds].filter(id => sim.squads[id] && sim.squads[id].groupId >= 0);
-  if (!ids.length) return;
-  issueOrder({ kind: 'ungroup', ids });
-});
-modeBar.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => {
+boxModeBtn.addEventListener('click', () => { sfx.unlock(); boxMode = !boxMode; syncHudButtons(); });modeBar.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => {
   sfx.unlock();
   moveMode = b.dataset.mode;
   syncHudButtons();
 }));
 document.getElementById('home').addEventListener('click', () => { sfx.unlock(); jumpHome(); });
 
-function openSideMenu() { sideMenuOpen = true; sideMenu.classList.remove('hidden'); updateGroupSymbolsHide(); }
+function openSideMenu() { sideMenuOpen = true; sideMenu.classList.remove('hidden'); }
 function closeSideMenu() { sideMenuOpen = false; sideMenu.classList.add('hidden'); }
-function updateGroupSymbolsHide() { if (sideMenuOpen) groupLayer.querySelectorAll('.gsym').forEach(e => { e.style.display = 'none'; }); }
 document.getElementById('menuBtn').addEventListener('click', () => { sfx.unlock(); openSideMenu(); });
 document.getElementById('resumeBtn').addEventListener('click', () => closeSideMenu());
 sideMenu.addEventListener('pointerdown', e => { if (e.target === sideMenu) closeSideMenu(); });
@@ -1228,6 +1152,7 @@ function hideEnd() {
   resultEl.classList.remove('show');
 }
 function resetLocalView() {
+  lastFriendlyTap = null;
   selectedIds.clear();
   hideEnd();
   for (let i = bolts.length - 1; i >= 0; i--) { scene.remove(bolts[i].mesh); }

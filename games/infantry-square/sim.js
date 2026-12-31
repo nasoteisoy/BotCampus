@@ -1,6 +1,6 @@
 // Infantry Square r3 — Core Simulation, Combat, Capture-the-Flag, Far-Behind Respawn, AI & Serialization
-import { MAP, heightAt, isWalkable, hasLineOfSight, nearCover, findPath, isInEnemySpawn, isInOwnSpawn, isRiverWater, keepOutOfRiver, riverCenterZ, HILLS } from './map.js?v=r4';
-import { UNIT_TYPES, ARMY_ROSTER } from './units.js?v=r4';
+import { MAP, heightAt, isWalkable, hasLineOfSight, nearCover, findPath, isInEnemySpawn, isInOwnSpawn, isRiverWater, keepOutOfRiver, riverCenterZ, HILLS } from './map.js?v=r5';
+import { UNIT_TYPES, ARMY_ROSTER } from './units.js?v=r5';
 
 export const CAPTURE_TIME = 10.0;   // seconds uncontested to capture enemy flag
 export const RESPAWN_DELAY = 12.0;  // seconds before wiped squad respawns far behind allied flag
@@ -9,8 +9,7 @@ export const COVER_DMG_MULT = 0.50; // prone damage multiplier (50% reduction)
 export const PROP_COVER_MULT = 0.65;// terrain cover damage multiplier (35% reduction)
 export const SIM_SCALE = 0.5;       // r4: the battle runs at half speed (movement, fire, capture, respawn)
 export const MOVE_MODES = ['crawl', 'move', 'contact'];
-const GROUP_SPACING = 4.8;
-const STRAGGLE_DIST = 7.0;          // leaders wait when a member falls this far behind its slot
+const FORMATION_SPACING = 4.8;
 
 function mulberry32(a) {
   return function () {
@@ -35,8 +34,6 @@ export class BattleSim {
     this.simTime = 0;
     this.aiTimer = 0;
     this.aiEnabled = true;
-    this.groups = [];
-    this.nextGroupId = 1;
     this.matchId = 0;
     this.reset(42);
   }
@@ -51,8 +48,6 @@ export class BattleSim {
     this.winner = -1;
     this.simTime = 0;
     this.aiTimer = 0.5;
-    this.groups = [];
-    this.nextGroupId = 1;
 
     let id = 0;
     for (let team = 0; team < 2; team++) {
@@ -94,7 +89,6 @@ export class BattleSim {
           firing: false,
           inPropCover: false,
           underFireT: 0,
-          groupId: -1,
           mode: 'move',
           arrived: false,
           contactHold: false,
@@ -102,7 +96,7 @@ export class BattleSim {
         });
       }
     }
-    this.makeStartingGroups();
+    this.placeStartingSquads();
   }
 
   aliveSquadCount(team) {
@@ -133,15 +127,14 @@ export class BattleSim {
     return { x: wx, y: heightAt(wx, wz), z: wz };
   }
 
-  // ---------------- Groups ----------------
-  // Starting layout: 3 groups of 5 per side, one lined up toward each lane.
-  makeStartingGroups() {
+  // Starting layout: 5 individual squads per side lined up toward each lane.
+  placeStartingSquads() {
     const lanes = [
       { lane: 'west', x: -43 },
       { lane: 'center', x: 0 },
       { lane: 'east', x: 43 },
     ];
-    // Mixed composition per lane group (roster indices chosen for a mix of unit types)
+    // Mixed composition per lane (roster indices chosen for a mix of unit types)
     const comp = {
       west:   ['scout', 'rifle', 'heavy', 'sniper', 'rifle'],
       center: ['rifle', 'rifle', 'heavy', 'rocket', 'sniper'],
@@ -158,7 +151,7 @@ export class BattleSim {
           if (q) { used.add(q.id); members.push(q); }
         }
         // formation: 3 in front row, 2 behind, facing the enemy
-        const slots = [[-GROUP_SPACING, -2.4], [0, -2.4], [GROUP_SPACING, -2.4], [-GROUP_SPACING * 0.5, 2.4], [GROUP_SPACING * 0.5, 2.4]];
+        const slots = [[-FORMATION_SPACING, -2.4], [0, -2.4], [FORMATION_SPACING, -2.4], [-FORMATION_SPACING * 0.5, 2.4], [FORMATION_SPACING * 0.5, 2.4]];
         members.forEach((q, i) => {
           const [lx, lz] = slots[i] || [0, 0];
           // local -lz is forward (toward enemy). Blue forward is -Z, Red forward is +Z.
@@ -167,196 +160,71 @@ export class BattleSim {
           q.y = heightAt(q.x, q.z);
           q.lane = ln.lane;
         });
-        this.createGroup(team, members.map(q => q.id), li);
       });
     }
   }
 
-  createGroup(team, ids, symbol = null) {
-    const id = this.nextGroupId++;
-    if (symbol == null) {
-      const usedSym = new Set(this.groups.filter(g => g.team === team).map(g => g.symbol));
-      symbol = 0;
-      while (usedSym.has(symbol)) symbol++;
-    }
-    const g = { id, team, symbol, members: [...ids], path: [], dest: null, mode: 'move', face: team === 0 ? Math.PI : 0, slots: {}, ax: 0, az: 0, column: false };
-    for (const sid of ids) {
-      const q = this.squads[sid];
-      if (!q || q.team !== team) continue;
-      if (q.groupId >= 0) this.removeFromGroup(q);
-      q.groupId = id;
-    }
-    g.members = ids.filter(sid => this.squads[sid] && this.squads[sid].groupId === id);
-    this.groups.push(g);
-    this.assignSlots(g, true);
-    const c = this.groupCenter(g);
-    g.ax = c.x; g.az = c.z;
-    return g;
-  }
-
-  removeFromGroup(q) {
-    const g = this.groups.find(g => g.id === q.groupId);
-    q.groupId = -1;
-    if (!g) return;
-    g.members = g.members.filter(id => id !== q.id);
-    if (g.members.length < 2) {
-      for (const id of g.members) { const m = this.squads[id]; if (m) m.groupId = -1; }
-      this.groups = this.groups.filter(x => x !== g);
-    }
-  }
-
-  groupOf(q) { return q && q.groupId >= 0 ? this.groups.find(g => g.id === q.groupId) || null : null; }
-
-  groupAliveMembers(g) { return g.members.map(id => this.squads[id]).filter(q => q && q.alive); }
-
-  groupCenter(g) {
-    const ms = this.groupAliveMembers(g);
-    const list = ms.length ? ms : g.members.map(id => this.squads[id]).filter(Boolean);
-    if (!list.length) return { x: g.ax, z: g.az };
-    let x = 0, z = 0;
-    for (const q of list) { x += q.x; z += q.z; }
-    return { x: x / list.length, z: z / list.length };
-  }
-
-  // Expand a selection so that any grouped squad brings its whole group.
-  expandGroups(ids, team) {
-    const out = new Set();
-    for (const id of ids) {
+  // Only the selected squads of this team receive an order.
+  ownSquadIds(ids, team) {
+    return [...new Set(ids)].filter(id => {
       const q = this.squads[id];
-      if (!q || q.team !== team) continue;
-      const g = this.groupOf(q);
-      if (g) for (const m of g.members) out.add(m);
-      else out.add(q.id);
-    }
-    return [...out];
-  }
-
-  orderGroup(ids, team) {
-    if (this.winner !== -1) return null;
-    const list = [...new Set(ids)].map(id => this.squads[id]).filter(q => q && q.team === team);
-    if (list.length < 2) return null;
-    return this.createGroup(team, list.map(q => q.id));
-  }
-
-  orderUngroup(ids, team) {
-    const done = new Set();
-    for (const id of ids) {
-      const q = this.squads[id];
-      if (!q || q.team !== team) continue;
-      const g = this.groupOf(q);
-      if (!g || done.has(g.id)) continue;
-      done.add(g.id);
-      for (const m of g.members) { const mq = this.squads[m]; if (mq) mq.groupId = -1; }
-      this.groups = this.groups.filter(x => x !== g);
-    }
-  }
-
-  // Assign formation slots (local offsets). keepRelative keeps current arrangement when grouping in place.
-  assignSlots(g, keepRelative = false) {
-    const ms = g.members.map(id => this.squads[id]).filter(Boolean);
-    const n = ms.length;
-    g.slots = {};
-    if (keepRelative) {
-      const c = this.groupCenter(g);
-      const cf = Math.cos(g.face), sf = Math.sin(g.face);
-      for (const q of ms) {
-        const dx = q.x - c.x, dz = q.z - c.z;
-        // inverse rotation of slotWorld
-        g.slots[q.id] = [dx * cf - dz * sf, dx * sf + dz * cf];
-      }
-      return;
-    }
-    const order = [...ms].sort((a, b) => a.id - b.id);
-    if (g.column) {
-      order.forEach((q, i) => { g.slots[q.id] = [(i % 2 === 0 ? -1.7 : 1.7), (i - (n - 1) / 2) * 3.9]; });
-    } else {
-      const cols = Math.min(3, n);
-      const rows = Math.ceil(n / cols);
-      order.forEach((q, i) => {
-        const col = i % cols - (cols - 1) / 2;
-        const row = Math.floor(i / cols) - (rows - 1) / 2;
-        g.slots[q.id] = [col * GROUP_SPACING, row * GROUP_SPACING];
-      });
-    }
-  }
-
-  slotWorld(g, q, ax = g.ax, az = g.az) {
-    const [lx, lz] = g.slots[q.id] || [0, 0];
-    const cf = Math.cos(g.face), sf = Math.sin(g.face);
-    return { x: ax + lx * cf + lz * sf, z: az - lx * sf + lz * cf };
-  }
-
-  groupSpeed(g) {
-    let min = Infinity;
-    for (const q of this.groupAliveMembers(g)) min = Math.min(min, UNIT_TYPES[q.type].speed);
-    return min === Infinity ? 3 : min;
-  }
-
-  narrowAt(x, z) {
-    // chokepoint if blocked terrain is close on both sides across X or across Z
-    const probe = (dx, dz) => {
-      for (let d = 2; d <= 9; d += 1.5) if (!isWalkable(x + dx * d, z + dz * d, -1)) return d;
-      return 99;
-    };
-    const w = probe(1, 0) + probe(-1, 0);
-    return w < 17;
+      return q && q.team === team;
+    });
   }
 
   // ---------------- Orders ----------------
   orderMove(squadIds, tx, tz, team, mode = 'move') {
     if (this.winner !== -1) return;
     if (!MOVE_MODES.includes(mode)) mode = 'move';
-    const ids = this.expandGroups(squadIds, team);
-    const list = ids.map(id => this.squads[id]).filter(q => q && q.alive);
+    const list = this.ownSquadIds(squadIds, team).map(id => this.squads[id]).filter(q => q && q.alive);
     if (!list.length) return;
     tx = clamp(tx, -MAP.HALF_W + 3.5, MAP.HALF_W - 3.5);
     tz = clamp(tz, -MAP.HALF_L + 3.5, MAP.HALF_L - 3.5);
 
-    const groupsDone = new Set();
-    const singles = [];
-    for (const q of list) {
-      const g = this.groupOf(q);
-      if (g && this.groupAliveMembers(g).length >= 1) groupsDone.add(g);
-      else singles.push(q);
+    // Each squad gets its own destination, spread around the target so squads don't stack
+    const cols = Math.ceil(Math.sqrt(list.length));
+    const rows = Math.ceil(list.length / cols);
+    const slots = [];
+    for (let i = 0; i < list.length; i++) {
+      const row = Math.floor(i / cols);
+      const inRow = Math.min(cols, list.length - row * cols);
+      const col = i % cols - (inRow - 1) * 0.5;
+      let x = clamp(tx + col * FORMATION_SPACING, -MAP.HALF_W + 3.5, MAP.HALF_W - 3.5);
+      let z = clamp(tz + (row - (rows - 1) * 0.5) * FORMATION_SPACING, -MAP.HALF_L + 3.5, MAP.HALF_L - 3.5);
+      if (!isWalkable(x, z, team)) {
+        let found = false;
+        for (let r = 1; r <= 8 && !found; r++) {
+          for (let k = 0; k < 12; k++) {
+            const a = k / 12 * Math.PI * 2;
+            const nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r;
+            if (isWalkable(nx, nz, team) && slots.every(o => Math.hypot(o.x - nx, o.z - nz) >= 3)) {
+              x = nx; z = nz; found = true; break;
+            }
+          }
+        }
+      }
+      slots.push({ x, z });
     }
-    // ungrouped squads spread around the destination
-    const cols = Math.ceil(Math.sqrt(singles.length || 1));
-    singles.forEach((q, idx) => {
-      const col = idx % cols - (cols - 1) * 0.5;
-      const row = Math.floor(idx / cols) - (Math.ceil(singles.length / cols) - 1) * 0.5;
-      const gx = clamp(tx + col * GROUP_SPACING, -MAP.HALF_W + 3.5, MAP.HALF_W - 3.5);
-      const gz = clamp(tz + row * GROUP_SPACING, -MAP.HALF_L + 3.5, MAP.HALF_L - 3.5);
+    // Match squads to nearby slots to limit crossing paths
+    const pairs = [];
+    for (const q of list) for (let i = 0; i < slots.length; i++) {
+      pairs.push({ q, i, d: (q.x - slots[i].x) ** 2 + (q.z - slots[i].z) ** 2 });
+    }
+    pairs.sort((a, b) => a.d - b.d);
+    const assigned = new Map(), used = new Set();
+    for (const pr of pairs) {
+      if (assigned.has(pr.q.id) || used.has(pr.i)) continue;
+      assigned.set(pr.q.id, slots[pr.i]);
+      used.add(pr.i);
+    }
+    for (const q of list) {
+      const dest = assigned.get(q.id);
       q.targetId = -1;
       q.mode = mode;
       q.arrived = false;
       q.orderedMove = true;
       q.contactHold = false;
-      q.path = findPath(q.x, q.z, gx, gz, team);
-    });
-    // groups: shared route from the group anchor, formation kept along the way
-    let gi = 0;
-    for (const g of groupsDone) {
-      const c = this.groupCenter(g);
-      g.ax = c.x; g.az = c.z;
-      const off = groupsDone.size > 1 ? (gi++ - (groupsDone.size - 1) / 2) * 12 : 0;
-      const dx = tx - c.x, dz = tz - c.z;
-      const dl = Math.hypot(dx, dz) || 1;
-      const gx = clamp(tx + (-dz / dl) * off, -MAP.HALF_W + 6, MAP.HALF_W - 6);
-      const gz = clamp(tz + (dx / dl) * off, -MAP.HALF_L + 6, MAP.HALF_L - 6);
-      g.dest = { x: gx, z: gz };
-      g.mode = mode;
-      g.path = findPath(g.ax, g.az, gx, gz, team);
-      g.face = Math.atan2(dx, dz);
-      g.column = false;
-      this.assignSlots(g, false);
-      for (const q of this.groupAliveMembers(g)) {
-        q.targetId = -1;
-        q.mode = mode;
-        q.arrived = false;
-        q.orderedMove = true;
-        q.contactHold = false;
-        q.path = [];
-      }
+      q.path = findPath(q.x, q.z, dest.x, dest.z, team);
     }
   }
 
@@ -365,14 +233,13 @@ export class BattleSim {
     const tgt = this.squads[targetId];
     if (!tgt || tgt.team === team || !tgt.alive) return;
     if (isInOwnSpawn(tgt.team, tgt.x, tgt.z)) return;
-    for (const id of this.expandGroups(squadIds, team)) {
+    for (const id of this.ownSquadIds(squadIds, team)) {
       const q = this.squads[id];
       if (!q || !q.alive) continue;
-      const g = this.groupOf(q);
-      if (g) g.path = [];
       q.targetId = targetId;
       q.contactHold = false;
       q.arrived = false;
+      q.orderedMove = false;
       const def = UNIT_TYPES[q.type];
       const d = Math.hypot(tgt.x - q.x, tgt.z - q.z);
       if (d > def.range * 0.9 || !hasLineOfSight(q.x, q.z, tgt.x, tgt.z)) {
@@ -387,8 +254,6 @@ export class BattleSim {
     if (!order || !order.kind) return;
     if (order.kind === 'move') this.orderMove(order.ids || [], order.x, order.z, team, order.mode || 'move');
     else if (order.kind === 'attack') this.orderAttack(order.ids || [], order.targetId, team);
-    else if (order.kind === 'group') this.orderGroup(order.ids || [], team);
-    else if (order.kind === 'ungroup') this.orderUngroup(order.ids || [], team);
   }
 
     // ---------------- Main Step ----------------
@@ -439,26 +304,18 @@ export class BattleSim {
           u.prone = 0;
           u.cd = this.rr(0.2, def.fireRate);
         }
-        // March out of the far-behind spawn; grouped squads rejoin their group
-        const g = this.groupOf(s);
-        const mates = g ? this.groupAliveMembers(g).filter(q => q !== s) : [];
-        if (mates.length) {
-          const c = this.groupCenter({ ...g, members: mates.map(q => q.id) });
-          s.rejoin = true;
-          s.path = findPath(s.x, s.z, c.x, c.z, s.team);
-        } else {
-          s.rejoin = false;
-          const rallyX = clamp(slotX * 0.85, -36, 36);
-          const rallyZ = MAP.RALLY_Z[s.team];
-          s.path = findPath(s.x, s.z, rallyX, rallyZ, s.team);
-        }
+        // March out of the far-behind spawn to the rally line
+        const rallyX = clamp(slotX * 0.85, -36, 36);
+        const rallyZ = MAP.RALLY_Z[s.team];
+        s.mode = 'move';
+        s.orderedMove = true;
+        s.path = findPath(s.x, s.z, rallyX, rallyZ, s.team);
         if (this.cb.onRespawn) this.cb.onRespawn(s);
       }
     }
   }
 
   stepMovement(dt) {
-    this.stepGroups(dt);
     for (const s of this.squads) {
       if (!s.alive) {
         for (const u of s.soldiers) u.deathT = Math.min(1, u.deathT + dt * 2.2);
@@ -483,29 +340,15 @@ export class BattleSim {
         }
       }
 
-      const g = this.groupOf(s);
-      const grouped = !!(g && !s.rejoin && s.targetId < 0);
-      let baseSpd = grouped ? this.groupSpeed(g) : def.speed;
-      const spd = baseSpd * (s.cover ? COVER_SPEED : 1.0);
+      const spd = def.speed * (s.cover ? COVER_SPEED : 1.0);
       s.moving = false;
 
       // Contact mode: stop and take cover once an enemy is in sight
-      if (s.mode === 'contact' && !s.contactHold && (s.path.length || (g && g.path.length)) && this.enemyInSight(s)) {
+      if (s.mode === 'contact' && !s.contactHold && s.path.length && this.enemyInSight(s)) {
         s.contactHold = true;
         s.path = [];
-        if (g) g.path = [];
       }
       if (s.contactHold) { s.path = []; }
-
-      if (grouped && !s.contactHold) {
-        s.path = [];
-        this.moveGroupedMember(s, g, spd, dt);
-      } else if (s.rejoin && g) {
-        // catch up with the group, then fall back into formation
-        const c = this.groupCenter({ ...g, members: g.members.filter(id => id !== s.id) });
-        if (!s.path.length && Math.hypot(c.x - s.x, c.z - s.z) > 6) s.path = findPath(s.x, s.z, c.x, c.z, s.team);
-        if (Math.hypot(c.x - s.x, c.z - s.z) < 9) { s.rejoin = false; s.path = []; }
-      }
 
       if (s.path.length > 0) {
         const wp = s.path[0];
@@ -531,7 +374,7 @@ export class BattleSim {
         }
       }
 
-      if (s.orderedMove && !s.moving && s.targetId < 0 && !s.path.length && !(grouped && g.path.length)) s.arrived = true;
+      if (s.orderedMove && !s.moving && s.targetId < 0 && !s.path.length) s.arrived = true;
 
       // Soft separation between friendly squads so they don't overlap into one blob
       for (const o of this.squads) {
@@ -582,88 +425,18 @@ export class BattleSim {
     return false;
   }
 
-  // Auto cover: prone while fighting; Crawl stays prone the whole way; Move takes cover on arrival;
-  // Contact stops and takes cover on contact.
+  // Cover comes only from the movement mode: Crawl stays prone; Move takes cover on arrival;
+  // Contact takes cover when it stops for an enemy.
   updateCover() {
     for (const s of this.squads) {
       if (!s.alive) continue;
-      const fighting = s.firing || s.underFireT > 0;
-      let cover = fighting;
+      let cover = false;
       if (s.mode === 'crawl') cover = true;
-      if (s.mode === 'move' && s.arrived && !s.moving && !s.path.length) cover = true;
-      // Move order: travel upright, take cover only on arrival
-      if (s.mode === 'move' && s.orderedMove && !s.arrived && s.targetId < 0 && !s.rejoin) cover = false;
-      if (s.contactHold) cover = true;
+      else if (s.mode === 'move' && s.arrived && !s.moving && !s.path.length) cover = true;
+      else if (s.mode === 'contact' && s.contactHold) cover = true;
       if (isInOwnSpawn(s.team, s.x, s.z)) cover = false;
       s.cover = cover;
     }
-  }
-
-  stepGroups(dt) {
-    for (const g of this.groups) {
-      const ms = this.groupAliveMembers(g).filter(q => !q.rejoin && q.targetId < 0 && !q.contactHold);
-      if (!ms.length || !g.path.length) continue;
-      // contact mode: if any member made contact, the group holds
-      if (g.mode === 'contact' && ms.some(q => this.enemyInSight(q))) {
-        for (const q of ms) q.contactHold = true;
-        g.path = [];
-        continue;
-      }
-      const wp = g.path[0];
-      const dx = wp.x - g.ax, dz = wp.z - g.az;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 0.8) { g.path.shift(); if (!g.path.length) for (const q of ms) q.arrived = true; continue; }
-      const wantFace = Math.atan2(dx, dz);
-      g.face += angleDiff(g.face, wantFace) * Math.min(1, dt * 4);
-
-      // squeeze into a column through narrow spots (bridges, passages)
-      const narrow = this.narrowAt(g.ax, g.az);
-      if (narrow !== g.column) { g.column = narrow; this.assignSlots(g, false); }
-
-      // leaders wait for stragglers
-      let lag = 0;
-      for (const q of ms) {
-        const sl = this.slotWorld(g, q);
-        lag = Math.max(lag, Math.hypot(sl.x - q.x, sl.z - q.z));
-      }
-      if (lag > STRAGGLE_DIST) continue;
-      let spd = this.groupSpeed(g);
-      const anyCover = ms.some(q => q.cover);
-      if (anyCover) spd *= COVER_SPEED;
-      if (lag > STRAGGLE_DIST * 0.55) spd *= 0.5;
-      const stepDist = Math.min(dist, spd * dt);
-      const nx = g.ax + (dx / dist) * stepDist;
-      const nz = g.az + (dz / dist) * stepDist;
-      if (!isInEnemySpawn(g.team, nx, nz)) { g.ax = nx; g.az = nz; }
-      else g.path = [];
-    }
-  }
-
-  moveGroupedMember(s, g, spd, dt) {
-    const slot = this.slotWorld(g, s);
-    let tx = slot.x, tz = slot.z;
-    if (!isWalkable(tx, tz, s.team)) { tx = g.ax; tz = g.az; }
-    const dx = tx - s.x, dz = tz - s.z;
-    const d = Math.hypot(dx, dz);
-    if (d < 0.35) return;
-    // members may use their own speed to catch up, but never lead the group pace by much
-    const own = UNIT_TYPES[s.type].speed * (s.cover ? COVER_SPEED : 1);
-    const pace = Math.min(own, Math.max(spd, spd * 1.35));
-    const stepDist = Math.min(d, pace * dt * (d > 3 ? 1.25 : 1));
-    const nx = s.x + (dx / d) * stepDist;
-    const nz = s.z + (dz / d) * stepDist;
-    if (isWalkable(nx, nz, s.team) || isWalkable(nx, s.z, s.team)) {
-      if (isWalkable(nx, nz, s.team)) { s.x = nx; s.z = nz; }
-      else if (isWalkable(nx, s.z, s.team)) s.x = nx;
-      s.y = heightAt(s.x, s.z);
-      s.moving = true;
-      const wf = Math.atan2(dx, dz);
-      s.face += angleDiff(s.face, wf) * Math.min(1, dt * 8);
-    } else if (!s.path.length) {
-      // blocked: route around toward the slot
-      s.path = findPath(s.x, s.z, tx, tz, s.team);
-    }
-    if (g.path.length) s.arrived = false;
   }
 
   effectiveRange(attacker, target) {
@@ -846,9 +619,9 @@ export class BattleSim {
   }
 
   // ---------------- Tactical AI (Red Team = 1) ----------------
-  // Uses its 3 starting lane groups: one group defends the flag when threatened, the others
-  // advance down their lanes. Groups use Contact mode on the approach (stop and cover when
-  // they meet the enemy) and Move mode for the final push onto the flag.
+  // Each squad acts on its own: nearby squads defend the home flag when threatened, the others
+  // advance down their lanes. Squads use Contact mode on the approach and Move mode for the
+  // final push onto the flag.
   stepAI() {
     const redFlag = MAP.FLAG_POS[1];
     const blueFlag = MAP.FLAG_POS[0];
@@ -856,53 +629,24 @@ export class BattleSim {
       q => q.team === 0 && q.alive && Math.hypot(q.x - redFlag.x, q.z - redFlag.z) < 36
     );
     const laneX = { west: -43, center: 0, east: 43 };
-    const groups = this.groups.filter(g => g.team === 1);
-    const grouped = new Set();
-    for (const g of groups) for (const id of g.members) grouped.add(id);
 
-    let defender = null;
-    if (threatsNearHome.length) {
-      let bd = Infinity;
-      for (const g of groups) {
-        const c = this.groupCenter(g);
-        const d = Math.hypot(c.x - redFlag.x, c.z - redFlag.z);
-        if (d < bd) { bd = d; defender = g; }
-      }
-    }
-
-    for (const g of groups) {
-      const ms = this.groupAliveMembers(g);
-      if (!ms.length) continue;
-      const c = this.groupCenter(g);
-      const lane = ms[0].lane === 'guard' ? 'center' : ms[0].lane;
-      if (g === defender) {
-        const tgt = threatsNearHome.slice().sort((p, q) => Math.hypot(p.x - c.x, p.z - c.z) - Math.hypot(q.x - c.x, q.z - c.z))[0];
-        if (tgt && ms.some(q => q.targetId !== tgt.id)) this.orderAttack([ms[0].id], tgt.id, 1);
-        continue;
-      }
-      const busy = g.path.length || ms.some(q => q.moving || q.firing || q.rejoin);
-      if (busy) continue;
-      // advance to next lane waypoint beyond current position, else the enemy flag
-      const lx = laneX[lane] ?? 0;
-      const wps = [{ x: lx, z: -18 }, { x: lx, z: 18 }, { x: lx * 0.55, z: 44 }, blueFlag];
-      let next = blueFlag;
-      for (const wp of wps) if (wp.z > c.z + 8) { next = wp; break; }
-      const mode = next === blueFlag ? 'move' : 'contact';
-      this.orderMove([ms[0].id], next.x, next.z, 1, mode);
-    }
-
-    // Ungrouped red squads: fall back to simple lane advance
     for (const s of this.squads) {
-      if (s.team !== 1 || !s.alive || grouped.has(s.id)) continue;
+      if (s.team !== 1 || !s.alive) continue;
       if (threatsNearHome.length && Math.hypot(s.x - redFlag.x, s.z - redFlag.z) < 40) {
-        this.orderAttack([s.id], threatsNearHome[0].id, 1);
+        const tgt = threatsNearHome.slice().sort((a, b) =>
+          Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0];
+        if (tgt && s.targetId !== tgt.id) this.orderAttack([s.id], tgt.id, 1);
         continue;
       }
-      if (!s.path.length && !s.moving && !s.firing) {
-        const lx = laneX[s.lane] ?? 0;
-        const next = s.z < 30 ? { x: lx, z: Math.min(30, s.z + 30) } : blueFlag;
-        this.orderMove([s.id], next.x, next.z, 1, next === blueFlag ? 'move' : 'contact');
-      }
+      if (s.path.length || s.moving || s.firing) continue;
+      const lx = laneX[s.lane] ?? 0;
+      const spreadX = ((s.rosterIdx % 5) - 2) * 3.6;
+      const spreadZ = (Math.floor(s.rosterIdx / 5) - 1) * 3.6;
+      const wps = [{ x: lx, z: -18 }, { x: lx, z: 18 }, { x: lx * 0.55, z: 44 }];
+      let next = null;
+      for (const wp of wps) if (wp.z > s.z + 8) { next = wp; break; }
+      if (next) this.orderMove([s.id], next.x + spreadX, next.z + spreadZ, 1, 'contact');
+      else this.orderMove([s.id], blueFlag.x + spreadX, blueFlag.z + spreadZ, 1, 'move');
     }
   }
 
@@ -929,7 +673,6 @@ export class BattleSim {
       fc: [this.flagContested[0] ? 1 : 0, this.flagContested[1] ? 1 : 0],
       ack: ackSeq,
       sq,
-      gr: this.groups.map(g => [g.id, g.team, g.symbol, ...g.members]),
       mid: this.matchId,
     };
   }
@@ -963,7 +706,6 @@ export class BattleSim {
       s.firing = !!(flags & 4);
       s.respawnTimer = (d[5] || 0) / 10;
       s.fireTarget = d.length > 6 && d[6] != null ? d[6] : -1;
-      s.groupId = -1;
       s.alive = mask > 0;
       for (let j = 0; j < s.soldiers.length; j++) {
         const wasAlive = s.soldiers[j].alive;
@@ -972,10 +714,6 @@ export class BattleSim {
         if (wasAlive && !nowAlive) s.soldiers[j].deathT = 0.01;
         if (!wasAlive && nowAlive) s.soldiers[j].deathT = 0;
       }
-    }
-    if (Array.isArray(snap.gr)) {
-      this.groups = snap.gr.map(a => ({ id: a[0], team: a[1], symbol: a[2], members: a.slice(3), path: [], slots: {}, ax: 0, az: 0, face: 0 }));
-      for (const g of this.groups) for (const id of g.members) if (this.squads[id]) this.squads[id].groupId = g.id;
     }
   }
 
@@ -1004,9 +742,7 @@ export class BattleSim {
 
   serializeFull() {
     return {
-      v: 4,
-      nextGroupId: this.nextGroupId,
-      groups: this.groups.map(g => ({ id: g.id, team: g.team, symbol: g.symbol, members: [...g.members], path: g.path.slice(0, 8), dest: g.dest, mode: g.mode, face: g.face, ax: g.ax, az: g.az, slots: g.slots, column: g.column })),
+      v: 5,
       simTime: this.simTime,
       winner: this.winner,
       flagProgress: [...this.flagProgress],
@@ -1015,7 +751,7 @@ export class BattleSim {
         x: s.x, z: s.z, face: s.face, cover: s.cover, alive: s.alive,
         respawnTimer: s.respawnTimer, targetId: s.targetId,
         path: s.path.slice(0, 6),
-        groupId: s.groupId, mode: s.mode, arrived: s.arrived, contactHold: s.contactHold, orderedMove: s.orderedMove, rejoin: !!s.rejoin,
+        mode: s.mode, arrived: s.arrived, contactHold: s.contactHold, orderedMove: s.orderedMove,
         hp: s.soldiers.map(u => Math.round(u.hp)),
       })),
     };
@@ -1041,7 +777,6 @@ export class BattleSim {
       s.arrived = !!d.arrived;
       s.contactHold = !!d.contactHold;
       s.orderedMove = !!d.orderedMove;
-      s.rejoin = !!d.rejoin;
       if (Array.isArray(d.hp)) {
         for (let j = 0; j < s.soldiers.length && j < d.hp.length; j++) {
           s.soldiers[j].hp = d.hp[j];
@@ -1050,21 +785,19 @@ export class BattleSim {
         }
       }
     }
-    // Groups: r4 saves carry them; older r3 saves keep the 3 starting groups from reset
-    if (Array.isArray(data.groups)) {
-      for (const q of this.squads) q.groupId = -1;
-      this.groups = [];
+    // Older saves: squads in a moving group stored their route on the group. Give each one
+    // its own route to that destination; the groups themselves are discarded.
+    if (Array.isArray(data.groups) && this.winner === -1) {
       for (const gd of data.groups) {
-        if (!gd || !Array.isArray(gd.members)) continue;
-        const members = gd.members.filter(id => this.squads[id] && this.squads[id].team === gd.team);
-        if (members.length < 2) continue;
-        const g = { id: gd.id, team: gd.team, symbol: gd.symbol | 0, members, path: Array.isArray(gd.path) ? gd.path : [], dest: gd.dest || null, mode: gd.mode || 'move', face: gd.face || 0, slots: gd.slots || {}, ax: gd.ax || 0, az: gd.az || 0, column: !!gd.column };
-        for (const id of members) this.squads[id].groupId = g.id;
-        if (!gd.slots) this.assignSlots(g, true);
-        this.groups.push(g);
+        if (!gd || !Array.isArray(gd.members) || !Array.isArray(gd.path) || !gd.path.length) continue;
+        const end = gd.dest && Number.isFinite(gd.dest.x) && Number.isFinite(gd.dest.z) ? gd.dest : gd.path[gd.path.length - 1];
+        if (!end || !Number.isFinite(end.x) || !Number.isFinite(end.z)) continue;
+        const members = gd.members.map(id => this.squads[id]).filter(q =>
+          q && q.alive && q.team === gd.team && q.targetId < 0 && !q.contactHold && !(data.squads[q.id] && data.squads[q.id].rejoin));
+        if (members.length) this.orderMove(members.map(q => q.id), end.x, end.z, gd.team, gd.mode || 'move');
       }
-      this.nextGroupId = data.nextGroupId || (this.groups.reduce((m, g) => Math.max(m, g.id), 0) + 1);
     }
+    this.updateCover();
     return true;
   }
 }
