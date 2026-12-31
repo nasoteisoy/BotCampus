@@ -1,14 +1,14 @@
 // Infantry Square r3 — Renderer, Instanced Army HQ Troopers, Camera, Controls, Minimap & Multiplayer Glue
 import * as THREE from 'three';
-import { TeamLook, TROOPER_DEFAULT } from './trooper.js?v=r6';
-import { MAP, HILLS, CLIFFS, COVERS, heightAt, buildTerrainMesh, riverCenterZ } from './map.js?v=r6';
+import { TeamLook, TROOPER_DEFAULT } from './trooper.js?v=r7';
+import { MAP, HILLS, CLIFFS, COVERS, BUILDINGS, buildingLabel, heightAt, buildTerrainMesh, riverCenterZ } from './map.js?v=r7';
 
 // View colors: the local player's army is always blue, the opponent always red.
 let viewFlip = false;
 const viewIdx = (team) => (viewFlip ? 1 - team : team);
-import { UNIT_TYPES, UNIT_TYPE_KEYS, buildAllUnitGeometries } from './units.js?v=r6';
-import { BattleSim, SIM_SCALE } from './sim.js?v=r6';
-import { Net } from './net.js?v=r6';
+import { UNIT_TYPES, UNIT_TYPE_KEYS, buildAllUnitGeometries } from './units.js?v=r7';
+import { BattleSim, SIM_SCALE, RESPAWN_DELAY, BUILDING_HP } from './sim.js?v=r7';
+import { Net } from './net.js?v=r7';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -41,6 +41,88 @@ scene.add(rim);
 
 // Build 3D terrain, river, bridges, cliffs, cover, spawn pads & flags
 const { flagVisuals } = buildTerrainMesh(scene);
+
+// ---------------- Squad Buildings (r7) ----------------
+// Small barracks: stone base, walls, roof tinted by owner (blue = you, red = enemy, gray = neutral).
+const buildingViews = [];
+{
+  const baseGeo = new THREE.BoxGeometry(5.2, 0.5, 4.4);
+  const wallGeo = new THREE.BoxGeometry(4.2, 2.6, 3.4);
+  const roofGeo = new THREE.ConeGeometry(3.3, 1.9, 4);
+  roofGeo.rotateY(Math.PI / 4);
+  const doorGeo = new THREE.BoxGeometry(1.0, 1.6, 0.12);
+  const baseMat = new THREE.MeshLambertMaterial({ color: 0x6f6a62, flatShading: true });
+  const wallMat = new THREE.MeshLambertMaterial({ color: 0xb9ad98, flatShading: true });
+  const doorMat = new THREE.MeshLambertMaterial({ color: 0x3a332b });
+  BUILDINGS.forEach((b, i) => {
+    const g = new THREE.Group();
+    const y = heightAt(b.x, b.z);
+    const base = new THREE.Mesh(baseGeo, baseMat); base.position.y = 0.25;
+    const wall = new THREE.Mesh(wallGeo, wallMat); wall.position.y = 0.5 + 1.3;
+    const roofMat = new THREE.MeshLambertMaterial({ color: 0x8d9299, flatShading: true });
+    const roof = new THREE.Mesh(roofGeo, roofMat); roof.position.y = 3.1 + 0.95;
+    const door = new THREE.Mesh(doorGeo, doorMat);
+    door.position.set(0, 0.5 + 0.8, (b.z >= 0 ? -1 : 1) * 1.72);
+    for (const m of [base, wall, roof]) { m.castShadow = true; m.receiveShadow = true; }
+    g.add(base, wall, roof, door);
+    g.position.set(b.x, y, b.z);
+    scene.add(g);
+    buildingViews.push({ group: g, roofMat, owner: null });
+  });
+}
+const OWNER_COLORS = [0x2f80ed, 0xd8342a];
+function ownerViewColor(owner) {
+  if (owner < 0) return 0x8d9299;
+  return OWNER_COLORS[viewIdx(owner)];
+}
+function ownerCss(owner) {
+  if (owner < 0) return '#9aa0a8';
+  return viewIdx(owner) === 0 ? '#2f80ed' : '#d8342a';
+}
+
+// Bars above buildings (HTML overlay): capture/hold bar, plus respawn loading bar while its squad is dead.
+const bldgBarsEl = document.createElement('div');
+bldgBarsEl.id = 'bldgBars';
+document.body.appendChild(bldgBarsEl);
+const bldgBars = BUILDINGS.map(() => {
+  const el = document.createElement('div');
+  el.className = 'bbar';
+  el.innerHTML = '<div class="bhold"><i></i></div><div class="bresp"><i></i></div>';
+  bldgBarsEl.appendChild(el);
+  return { el, hold: el.querySelector('.bhold i'), resp: el.querySelector('.bresp'), respFill: el.querySelector('.bresp i') };
+});
+const _bp = new THREE.Vector3();
+function updateBuildingViews() {
+  const playing = mode !== 'menu';
+  BUILDINGS.forEach((def, i) => {
+    const b = sim.buildings[i];
+    const v = buildingViews[i];
+    if (!b) return;
+    if (v.owner !== b.owner || v.flip !== viewFlip) {
+      v.owner = b.owner; v.flip = viewFlip;
+      v.roofMat.color.set(ownerViewColor(b.owner));
+    }
+    const bar = bldgBars[i];
+    if (!playing) { bar.el.style.display = 'none'; return; }
+    _bp.set(b.x, b.y + 6.2, b.z).project(camera);
+    if (_bp.z > 1 || Math.abs(_bp.x) > 1.15 || Math.abs(_bp.y) > 1.15) { bar.el.style.display = 'none'; return; }
+    bar.el.style.display = 'block';
+    bar.el.style.left = ((_bp.x * 0.5 + 0.5) * window.innerWidth) + 'px';
+    bar.el.style.top = ((-_bp.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+    const frac = clamp(b.hold / BUILDING_HP, 0, 1);
+    bar.hold.style.width = Math.round(frac * 100) + '%';
+    // Bar shows the owner's color; while an enemy is wearing it down it turns the shooter's color.
+    const col = (frac < 0.999 && b.hitBy >= 0) ? ownerCss(b.hitBy) : ownerCss(b.owner);
+    bar.hold.style.background = col;
+    const sq = sim.squads[b.id];
+    const pending = sq && !sq.alive && sq.respawnTimer > 0 && b.owner >= 0;
+    bar.resp.style.display = pending ? 'block' : 'none';
+    if (pending) {
+      bar.respFill.style.width = Math.round(clamp(1 - sq.respawnTimer / RESPAWN_DELAY, 0, 1) * 100) + '%';
+      bar.respFill.style.background = ownerCss(b.owner);
+    }
+  });
+}
 
 // ---------------- Factions & Instanced Army HQ Troopers ----------------
 const FACTIONS = [
@@ -210,8 +292,12 @@ const sim = new BattleSim({
     spawnBoom(x, y, z);
     if (Math.hypot(x - camTarget.x, z - camTarget.z) < 60) sfx.boom();
   },
-  onRespawn(s) {
-    if (s.team === myTeam) showToast(UNIT_TYPES[s.type].label + ' respawned at rear base');
+  onRespawn(s, b) {
+    if (s.team === myTeam) showToast(buildingLabel(b) + ' squad ready');
+  },
+  onCapture(b, team) {
+    if (team === myTeam) showToast(buildingLabel(b) + ' captured');
+    else showToast(buildingLabel(b) + ' lost');
   },
   onWin(w) {
     showEnd(w);
@@ -226,8 +312,9 @@ const keysDown = new Set();
 
 function jumpHome() {
   const fp = MAP.FLAG_POS[myTeam];
-  camTarget.set(fp.x, 0, fp.z + (myTeam === 0 ? -6 : 6));
-  camDist = 50;
+  // Pulled back far enough to see the flag and both rifle buildings on a phone.
+  camTarget.set(fp.x, 0, fp.z + (myTeam === 0 ? -8 : 8));
+  camDist = window.innerWidth < 520 ? 124 : 84;
 }
 
 function updateCamera(dt) {
@@ -295,6 +382,23 @@ function selectSameType(squad) {
   syncHudButtons();
 }
 
+// Building under a screen point: near its footprint on the ground or on its body/roof.
+function buildingAtScreen(clientX, clientY, pt) {
+  let best = -1, bestD = Infinity;
+  for (const b of sim.buildings) {
+    const d = Math.hypot(b.x - pt.x, b.z - pt.z);
+    let sd = Infinity;
+    for (const h of [0.5, 3, 5]) {
+      const v = new THREE.Vector3(b.x, b.y + h, b.z).project(camera);
+      const sx = (v.x * 0.5 + 0.5) * window.innerWidth, sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      sd = Math.min(sd, Math.hypot(sx - clientX, sy - clientY));
+    }
+    const score = Math.min(d * 6, sd);
+    if ((d < 4.2 || sd < 26) && score < bestD) { bestD = score; best = b.id; }
+  }
+  return best;
+}
+
 function handleTap(clientX, clientY, isRightClick = false, shiftKey = false) {
   if (mode === 'menu' || sim.winner !== -1) return;
   sfx.unlock();
@@ -331,12 +435,20 @@ function handleTap(clientX, clientY, isRightClick = false, shiftKey = false) {
     }
   }
 
+  const bid = buildingAtScreen(clientX, clientY, pt);
+
   // If we have squads selected, tapping enemy attacks, tapping ground moves
   if (selectedIds.size > 0) {
     const enemy = squadAt(pt, 1 - myTeam, 4.2);
     const ids = [...selectedIds].filter(id => sim.squads[id] && sim.squads[id].alive);
     if (!ids.length) return;
-    if (enemy) {
+    if (!enemy && bid >= 0 && sim.buildings[bid].owner !== myTeam) {
+      // Shoot the building until it is ours
+      issueOrder({ kind: 'attackBuilding', ids, buildingId: bid });
+      moveMarker.position.set(sim.buildings[bid].x, sim.buildings[bid].y + 0.12, sim.buildings[bid].z);
+      moveMarker.visible = true;
+      moveMarkerAge = 0;
+    } else if (enemy) {
       issueOrder({ kind: 'attack', ids, targetId: enemy.id });
     } else {
       issueOrder({ kind: 'move', ids, x: pt.x, z: pt.z });
@@ -344,7 +456,12 @@ function handleTap(clientX, clientY, isRightClick = false, shiftKey = false) {
       moveMarker.visible = true;
       moveMarkerAge = 0;
     }
+    return;
   }
+
+  // Nothing selected: tapping a building opens its info card
+  if (bid >= 0) openInfoCard(bid);
+  else closeInfoCard();
 }
 
 // Pointer & Touch State
@@ -500,11 +617,11 @@ function drawMinimap() {
   g.fillStyle = '#9e8764';
   g.fillRect(0, 0, w, h);
 
-  // Spawn zones
-  for (let t = 0; t < 2; t++) {
-    const [sx, sz] = mapToMini(0, MAP.SPAWN_Z[t]);
-    g.fillStyle = viewIdx(t) === 0 ? 'rgba(47,128,237,.35)' : 'rgba(216,52,42,.35)';
-    g.fillRect(w * 0.12, sz - 5, w * 0.76, 10);
+  // Squad buildings (small squares in the owner's color, gray if neutral)
+  for (const b of sim.buildings) {
+    const [mx, mz] = mapToMini(b.x, b.z);
+    g.fillStyle = ownerCss(b.owner);
+    g.fillRect(mx - 2.6, mz - 2.6, 5.2, 5.2);
   }
 
   // River
@@ -593,6 +710,38 @@ for (const typeKey of UNIT_TYPE_KEYS) {
   for (let team = 0; team < 2; team++) instancedPools[team][typeKey].proneLows = lows;
 }
 const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+// Obstacles a lying body should not sink into: cliff rocks, cover walls/crates, buildings.
+function obstacleAt(px, pz) {
+  for (const c of CLIFFS) {
+    const dx = (px - c.x) / (c.rx + 0.6), dz = (pz - c.z) / (c.rz + 0.6);
+    if (dx * dx + dz * dz <= 1) return { x: c.x, z: c.z };
+  }
+  for (const c of COVERS) {
+    const r = c.w * 0.5 + 0.7;
+    if ((px - c.x) ** 2 + (pz - c.z) ** 2 <= r * r) return { x: c.x, z: c.z };
+  }
+  for (const b of BUILDINGS) {
+    if (Math.abs(px - b.x) < 3.0 && Math.abs(pz - b.z) < 2.6) return { x: b.x, z: b.z };
+  }
+  return null;
+}
+
+// Slide a lying body out of any obstacle, away from that obstacle's center.
+function clearOfObstacles(x, z, sx, sz) {
+  let px = x, pz = z;
+  for (let iter = 0; iter < 4; iter++) {
+    const o = obstacleAt(px, pz);
+    if (!o) return { x: px, z: pz };
+    let dx = px - o.x, dz = pz - o.z;
+    let d = Math.hypot(dx, dz);
+    if (d < 0.01) { dx = sx - o.x; dz = sz - o.z; d = Math.hypot(dx, dz) || 1; }
+    px += (dx / d) * 0.6;
+    pz += (dz / d) * 0.6;
+  }
+  return obstacleAt(px, pz) ? { x: sx, z: sz } : { x: px, z: pz };
+}
+
 const _mat = new THREE.Matrix4();
 const _pos = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
@@ -646,10 +795,13 @@ function renderSync(dt) {
         const lastAlone = col === 0 && u.idx === def.count - 1;
         const targetX = s.x + (lastAlone ? 0 : side) * viewSign * 1.05 * scale;
         const targetZ = s.z + (row - (rows - 1) / 2) * viewSign * 1.15 * scale;
-        const cx = wp.x + (targetX - wp.x) * pr;
-        const cz = wp.z + (targetZ - wp.z) * pr;
+        // Near walls the sideways spread would push bodies into the obstacle, so stay in formation there.
+        const spread = (obstacleAt(targetX, targetZ) || obstacleAt(wp.x, wp.z)) ? 0 : pr;
+        const cx = wp.x + (targetX - wp.x) * spread;
+        const cz = wp.z + (targetZ - wp.z) * spread;
 
-        const targetYaw = side * viewSign * Math.PI / 2 + depth * side * 0.12;
+        // Every prone trooper lies the same way, so heads line up on one side instead of feet meeting.
+        const targetYaw = viewSign * Math.PI / 2 + depth * 0.12;
         const yaw = s.face + wrapAngle(targetYaw - s.face) * pr + crawl * 0.18 * pr;
         _euler.set(pr * Math.PI / 2, yaw, 0);
 
@@ -670,6 +822,11 @@ function renderSync(dt) {
         _euler.set(-u.recoil * 0.14, s.face, sway);
       }
 
+      if (u.alive && u.prone > 0.001) {
+        // Keep lying bodies out of cliff rocks and cover walls/crates.
+        const push = clearOfObstacles(_pos.x, _pos.z, s.x, s.z);
+        _pos.x = push.x; _pos.z = push.z;
+      }
       _quat.setFromEuler(_euler);
       _scl.setScalar(scale);
       if (u.alive && u.prone > 0.001) _scl.z *= 1 - 0.4 * clamp(u.prone, 0, 1);
@@ -761,6 +918,61 @@ function renderSync(dt) {
     if (b.age >= b.life) { scene.remove(b.mesh); b.mesh.material.dispose(); booms.splice(i, 1); }
   }
 }
+
+// ---------------- Building Info Card (tap a building with nothing selected) ----------------
+const infoCard = document.getElementById('infoCard');
+let infoBuilding = -1;
+const TYPE_ROLE = {
+  rifle: 'Rifle squad', heavy: 'Heavy squad', sniper: 'Sniper squad', scout: 'Scout squad', rocket: 'Rocket squad',
+};
+function ownerName(owner) {
+  if (owner < 0) return 'Nobody (neutral)';
+  return owner === myTeam ? 'You' : 'Enemy';
+}
+function openInfoCard(bid) {
+  infoBuilding = bid;
+  updateInfoCard();
+  infoCard.classList.remove('hidden');
+}
+function closeInfoCard() {
+  infoBuilding = -1;
+  infoCard.classList.add('hidden');
+}
+function buildingCardText(b) {
+  const label = buildingLabel(b);
+  const sq = sim.squads[b.id];
+  const owner = ownerName(b.owner);
+  let state;
+  if (b.owner < 0) state = 'Shoot it until it is yours to get its squad.';
+  else if (b.owner === myTeam) state = 'Yours. Its squad comes back here when wiped out.';
+  else state = 'Enemy held. Shoot it until it is yours to steal its squad.';
+  if (sq && !sq.alive && sq.respawnTimer > 0 && b.owner >= 0) state += ' Squad returning in ' + Math.ceil(sq.respawnTimer) + 's.';
+  return { label, owner, state, role: TYPE_ROLE[b.type] };
+}
+function updateInfoCard() {
+  if (infoBuilding < 0) return;
+  const b = sim.buildings[infoBuilding];
+  const t = buildingCardText(b);
+  document.getElementById('infoTitle').textContent = t.label;
+  document.getElementById('infoOwner').textContent = 'Owner: ' + t.owner;
+  document.getElementById('infoOwner').style.color = ownerCss(b.owner) === '#9aa0a8' ? '#d5d9de' : ownerCss(b.owner);
+  document.getElementById('infoText').textContent = 'Gives one ' + t.role + '. ' + t.state;
+  const pic = document.getElementById('infoPic');
+  pic.style.background = ownerCss(b.owner);
+}
+function speak(text) {
+  try {
+    if (!window.speechSynthesis) return;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  } catch (_) {}
+}
+document.getElementById('infoSpeak').addEventListener('click', () => {
+  if (infoBuilding < 0) return;
+  const t = buildingCardText(sim.buildings[infoBuilding]);
+  speak(t.label + '. Owner: ' + t.owner + '. Gives one ' + t.role + '. ' + t.state);
+});
+document.getElementById('infoClose').addEventListener('click', closeInfoCard);
 
 // ---------------- HUD & Lobby UI ----------------
 const topbar = document.getElementById('topbar');
@@ -913,6 +1125,14 @@ function buildUnitList() {
       stat('Damage', Math.round(dps(k)), max.dmg) + '</div>';
     list.appendChild(row);
   }
+  const bRow = document.createElement('div');
+  bRow.className = 'unitRow';
+  bRow.innerHTML = '<div class="bldgPic" aria-hidden="true"><i></i></div><div style="flex:1;min-width:0">' +
+    '<div class="unitName">Buildings</div>' +
+    '<div class="unitDesc">Each side starts with its flag and Rifle 1 and Rifle 2. Other buildings are neutral.</div>' +
+    '<div class="unitDesc">Shoot a building until its bar runs out to capture it and get its squad. The enemy can steal it back the same way.</div>' +
+    '<div class="unitDesc">A wiped squad returns only at its own building. A loading bar above the building fills first.</div></div>';
+  list.appendChild(bRow);
   drawUnitPics();
 }
 buildUnitList();
@@ -1156,6 +1376,25 @@ let guestBoltsSpawned = 0, guestBoomsSpawned = 0;
 function stepGuestCombat(dt) {
   for (let i = 0; i < sim.squads.length; i++) {
     const s = sim.squads[i];
+    if (s.alive && s.firing && s.fireBuilding != null && s.fireBuilding >= 0 && sim.buildings[s.fireBuilding]) {
+      const b = sim.buildings[s.fireBuilding];
+      const def = UNIT_TYPES[s.type];
+      guestShotCd[i] -= dt;
+      if (guestShotCd[i] > 0) continue;
+      guestShotCd[i] = (def.fireRate / Math.max(1, sim.aliveSoldiers(s))) * (0.8 + Math.random() * 0.4) / SIM_SCALE;
+      const shooters = s.soldiers.filter(u => u.alive);
+      if (!shooters.length) continue;
+      const u = shooters[Math.floor(Math.random() * shooters.length)];
+      const from = sim.soldierWorldPos(s, u);
+      from.y += u.prone > 0.5 ? 0.42 : 1.18;
+      const to = { x: b.x + (Math.random() - 0.5) * 3, y: b.y + 1.6, z: b.z + (Math.random() - 0.5) * 3 };
+      const rocket = def.splash > 0;
+      spawnBolt(s.team, from, to, rocket);
+      guestBoltsSpawned++;
+      if (rocket) pendingBooms.push({ x: b.x, z: b.z, t: Math.hypot(to.x - from.x, to.z - from.z) / 34 });
+      if (Math.hypot(s.x - camTarget.x, s.z - camTarget.z) < 55) sfx.pew(viewIdx(s.team), rocket);
+      continue;
+    }
     if (!s.alive || !s.firing || s.fireTarget == null || s.fireTarget < 0) { guestShotCd[i] = 0; continue; }
     const tgt = sim.squads[s.fireTarget];
     if (!tgt || !tgt.alive) continue;
@@ -1213,6 +1452,7 @@ function hideEnd() {
   resultEl.classList.remove('show');
 }
 function resetLocalView() {
+  closeInfoCard();
   lastFriendlyTap = null;
   selectedIds.clear();
   hideEnd();
@@ -1292,6 +1532,7 @@ function frame(now) {
   updateCamera(dt);
   renderSync(dt);
   renderer.render(scene, camera);
+  updateBuildingViews();
 
   if (mode !== 'menu') {
     hudTick += dt;
@@ -1326,8 +1567,9 @@ window.__sq = {
       blueAlive: sim.aliveSquadCount(0),
       redAlive: sim.aliveSquadCount(1),
       selected: [...selectedIds],
+      buildings: sim.buildings.map(b => ({ id: b.id, label: buildingLabel(b), type: b.type, x: b.x, z: b.z, owner: b.owner, hold: b.hold })),
       squads: sim.squads.map(s => ({
-        id: s.id, team: s.team, type: s.type, x: s.x, z: s.z, y: s.y,
+        id: s.id, team: s.team, type: s.type, x: s.x, z: s.z, y: s.y, spawned: s.spawned, buildingTarget: s.buildingTarget,
         alive: s.alive, cover: s.cover, respawnTimer: s.respawnTimer,
         moving: s.moving, firing: s.firing, soldiers: sim.aliveSoldiers(s),
       })),

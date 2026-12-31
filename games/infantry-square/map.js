@@ -1,4 +1,4 @@
-// Infantry Square r3 — Terrain, River, 3+ Routes, High Ground, Cover, Flags, Far-Behind Spawns & A* Pathfinding
+// Infantry Square r3 — Terrain, River, 3+ Routes, High Ground, Cover, Flags, Squad Buildings & A* Pathfinding
 import * as THREE from 'three';
 
 export const MAP = {
@@ -10,11 +10,6 @@ export const MAP = {
     { x: 0, z: -64 },  // Team 1 (Red) Flag
   ],
   FLAG_RADIUS: 8.5,
-  // FAR, FAR BEHIND each allied flag: 100 units behind the flag (flag at |z|=64)
-  SPAWN_Z: [164, -164],
-  // Protected no-enemy zone is limited to the spawn pad area only
-  SPAWN_PROTECT_Z: [154, -154], // Blue protected for z >= 154; Red protected for z <= -154
-  RALLY_Z: [80, -80],
   BRIDGES: [
     { id: 'west',   x: -43, w: 10.5, isFord: false },
     { id: 'center', x: 0,   w: 13.0, isFord: false },
@@ -219,16 +214,6 @@ export function isInsideCliff(x, z, pad = 0) {
   return false;
 }
 
-export function isInEnemySpawn(team, x, z) {
-  // Team 0 (Blue) cannot enter Red's far-behind spawn (z <= -88)
-  // Team 1 (Red) cannot enter Blue's far-behind spawn (z >= 88)
-  return team === 0 ? z <= MAP.SPAWN_PROTECT_Z[1] : z >= MAP.SPAWN_PROTECT_Z[0];
-}
-
-export function isInOwnSpawn(team, x, z) {
-  return team === 0 ? z >= MAP.SPAWN_PROTECT_Z[0] : z <= MAP.SPAWN_PROTECT_Z[1];
-}
-
 export function nearCover(x, z) {
   for (let i = 0; i < COVERS.length; i++) {
     const c = COVERS[i];
@@ -240,7 +225,6 @@ export function nearCover(x, z) {
 
 export function isWalkable(x, z, team = -1) {
   if (Math.abs(x) > MAP.HALF_W - 2.5 || Math.abs(z) > MAP.HALF_L - 2.5) return false;
-  if (team >= 0 && isInEnemySpawn(team, x, z)) return false;
   if (isDeepRiver(x, z)) return false;
   if (isInsideCliff(x, z, 1.35)) return false;
   return true;
@@ -288,10 +272,6 @@ for (let gz = 0; gz < GH; gz++) {
 function canWalkCell(gx, gz, team) {
   if (gx < 0 || gx >= GW || gz < 0 || gz >= GH) return false;
   if (navBlocked[gz * GW + gx]) return false;
-  if (team >= 0) {
-    const wz = -MAP.HALF_L + (gz + 0.5) * MAP.CELL;
-    if (isInEnemySpawn(team, 0, wz)) return false;
-  }
   return true;
 }
 
@@ -331,11 +311,8 @@ const DIRS = [
 ];
 
 export function findPath(x1, z1, x2, z2, team = -1) {
-  // Clamp destination out of enemy spawn if needed
-  let tx = Math.max(-MAP.HALF_W + 3, Math.min(MAP.HALF_W - 3, x2));
-  let tz = Math.max(-MAP.HALF_L + 3, Math.min(MAP.HALF_L - 3, z2));
-  if (team === 0 && tz < MAP.SPAWN_PROTECT_Z[1] + 2) tz = MAP.SPAWN_PROTECT_Z[1] + 2;
-  if (team === 1 && tz > MAP.SPAWN_PROTECT_Z[0] - 2) tz = MAP.SPAWN_PROTECT_Z[0] - 2;
+  const tx = Math.max(-MAP.HALF_W + 3, Math.min(MAP.HALF_W - 3, x2));
+  const tz = Math.max(-MAP.HALF_L + 3, Math.min(MAP.HALF_L - 3, z2));
 
   // Fast direct path check
   if (isWalkable(tx, tz, team) && segmentWalkable(x1, z1, tx, tz, team)) {
@@ -638,38 +615,6 @@ export function buildTerrainMesh(scene) {
     }
   }
 
-  // 6. Far-Behind Respawn Staging Zones (subtle landing pads + rear beacons)
-  const padMat = [
-    new THREE.MeshBasicMaterial({ color: 0x2f80ed, transparent: true, opacity: 0.22, depthWrite: false }),
-    new THREE.MeshBasicMaterial({ color: 0xd8342a, transparent: true, opacity: 0.22, depthWrite: false }),
-  ];
-  const lineMat = [
-    new THREE.MeshBasicMaterial({ color: 0x4db4ff, transparent: true, opacity: 0.45, depthWrite: false }),
-    new THREE.MeshBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.45, depthWrite: false }),
-  ];
-  for (let team = 0; team < 2; team++) {
-    const sz = MAP.SPAWN_Z[team];
-    const py = heightAt(0, sz) + 0.06;
-    const pad = new THREE.Mesh(new THREE.PlaneGeometry(46, 14), padMat[team]);
-    pad.rotation.x = -Math.PI / 2;
-    pad.position.set(0, py, sz);
-    group.add(pad);
-    // Rear road strip from the flag to the spawn pad
-    const fz = MAP.FLAG_POS[team].z;
-    const roadLen = Math.abs(sz - fz) - 10;
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(7.5, roadLen), new THREE.MeshLambertMaterial({ color: '#b39a70' }));
-    road.rotation.x = -Math.PI / 2;
-    road.position.set(0, heightAt(0, (sz + fz) / 2) + 0.03, (sz + fz) / 2 + (team === 0 ? 3 : -3));
-    road.receiveShadow = true;
-    group.add(road);
-    // Subtle boundary line showing spawn-protection edge
-    const pz = MAP.SPAWN_PROTECT_Z[team];
-    const bar = new THREE.Mesh(new THREE.PlaneGeometry(64, 0.45), lineMat[team]);
-    bar.rotation.x = -Math.PI / 2;
-    bar.position.set(0, heightAt(0, pz) + 0.08, pz);
-    group.add(bar);
-  }
-
   // 7. Capture Flags (Gold goal rings + 3D Flagpoles with animated banners)
   const flagVisuals = [];
   const poleMat = new THREE.MeshLambertMaterial({ color: '#d6d2c8' });
@@ -737,4 +682,27 @@ export function buildTerrainMesh(scene) {
 
   scene.add(group);
   return { group, flagVisuals };
+}
+
+// r7 squad buildings. Each building is tied to exactly one squad (same index).
+// Layout is point-symmetric (x,z) -> (-x,-z) so both sides have the same access.
+// startOwner: 0 Blue, 1 Red, -1 neutral.
+export const BUILDINGS = [
+  { type: 'rifle',  num: 1, x: -13, z:  57, startOwner: 0 },
+  { type: 'rifle',  num: 2, x:  13, z:  57, startOwner: 0 },
+  { type: 'rifle',  num: 1, x:  13, z: -57, startOwner: 1 },
+  { type: 'rifle',  num: 2, x: -13, z: -57, startOwner: 1 },
+  { type: 'heavy',  num: 1, x: -43, z:  27, startOwner: -1 },
+  { type: 'heavy',  num: 2, x:  43, z: -27, startOwner: -1 },
+  { type: 'sniper', num: 1, x:  52, z:  27, startOwner: -1 },
+  { type: 'sniper', num: 2, x: -52, z: -27, startOwner: -1 },
+  { type: 'scout',  num: 1, x:   0, z:  24, startOwner: -1 },
+  { type: 'scout',  num: 2, x:   0, z: -24, startOwner: -1 },
+  { type: 'rocket', num: 1, x: -15, z: -13, startOwner: -1 },
+  { type: 'rocket', num: 2, x:  15, z:  13, startOwner: -1 },
+];
+
+export function buildingLabel(b) {
+  const name = b.type.charAt(0).toUpperCase() + b.type.slice(1);
+  return name + ' ' + b.num;
 }

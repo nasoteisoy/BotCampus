@@ -163,6 +163,29 @@
   #endPanel.hidden { display: none; }
   #endText { font-size: 16px; font-weight: 800; text-align: center; margin-bottom: 4px; }
   .hudHidden { display: none !important; }
+  #bldgBars { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
+  .bbar { position: absolute; transform: translate(-50%, -100%); width: 34px; }
+  .bhold { height: 5px; border-radius: 3px; background: rgba(10,8,6,.62); border: 1px solid rgba(255,255,255,.55); overflow: hidden; }
+  .bhold i, .bresp i { display: block; height: 100%; width: 100%; }
+  .bbar { width: 38px; }
+  .bhold { height: 6px; }
+  .bresp { display: none; height: 4px; margin-top: 2px; border-radius: 3px; background: rgba(10,8,6,.62); border: 1px solid rgba(255,255,255,.4); overflow: hidden; }
+  #infoCard {
+    position: fixed; left: 50%; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 58px); transform: translateX(-50%);
+    z-index: 8; width: min(330px, calc(100vw - 20px)); display: flex; gap: 10px; align-items: center;
+    background: rgba(24,20,16,.94); border: 1px solid rgba(255,255,255,.2); border-radius: 16px; padding: 10px 10px;
+  }
+  #infoCard.hidden { display: none; }
+  #infoPic { width: 46px; height: 46px; flex: none; border-radius: 10px; background: #9aa0a8; position: relative; border: 2px solid rgba(255,255,255,.5); }
+  #infoPic::after { content: ''; position: absolute; left: 9px; right: 9px; top: 16px; bottom: 7px; background: #d8cfbf; border-radius: 2px; }
+  #infoPic::before { content: ''; position: absolute; left: 5px; right: 5px; top: 6px; height: 11px; background: rgba(0,0,0,.25); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  #infoTitle { font-size: 15px; font-weight: 800; }
+  #infoOwner { font-size: 12px; font-weight: 700; }
+  #infoText { font-size: 12px; line-height: 1.35; color: rgba(255,255,255,.85); }
+  .iconBtn { flex: none; width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.1); color: #fff; font-size: 18px; cursor: pointer; }
+  .bldgPic { width: 58px; height: 58px; flex: none; border-radius: 10px; background: #8d9299; position: relative; }
+  .bldgPic::after { content: ''; position: absolute; left: 13px; right: 13px; top: 22px; bottom: 9px; background: #d8cfbf; border-radius: 2px; }
+  .bldgPic i { position: absolute; left: 8px; right: 8px; top: 8px; height: 15px; background: #4b4640; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 </style>
 </head>
 <body>
@@ -170,11 +193,11 @@
 <div id="selBox"></div>
 
 <div id="topbar" class="hudHidden">
-  <span class="side-stat"><i class="dot b"></i><span id="bSq">15</span></span>
+  <span class="side-stat"><i class="dot b"></i><span id="bSq">2</span></span>
   <div class="capbar" title="Blue capture"><div id="bCap" class="capfill"></div></div>
   <i class="dot g"></i>
   <div class="capbar" title="Red capture"><div id="rCap" class="capfill"></div></div>
-  <span class="side-stat"><span id="rSq">15</span><i class="dot r"></i></span>
+  <span class="side-stat"><span id="rSq">2</span><i class="dot r"></i></span>
   <span id="netBadge"></span>
 </div>
 
@@ -203,13 +226,20 @@
   </div>
 </div>
 
+<div id="infoCard" class="hidden" role="dialog" aria-label="Building info">
+  <div id="infoPic"></div>
+  <div style="flex:1;min-width:0"><div id="infoTitle"></div><div id="infoOwner"></div><div id="infoText"></div></div>
+  <button id="infoSpeak" class="iconBtn" type="button" aria-label="Read aloud">&#128266;</button>
+  <button id="infoClose" class="iconBtn" type="button" aria-label="Close">&#10005;</button>
+</div>
+
 <div id="result" aria-live="polite"></div>
 <div id="endPanel" class="hidden"><div id="endText"></div><button id="playAgainBtn" class="btn primary" type="button">Play Again</button><button id="endMenuBtn" class="btn" type="button">Menu</button></div>
 
 <div id="menuOverlay">
   <div class="card">
     <h1>Infantry Square</h1>
-    <p class="sub">15 squads vs 15 squads. Capture the enemy gold flag to win. Wiped squads respawn far behind your flag.</p>
+    <p class="sub">Start with Rifle 1 and Rifle 2. Shoot buildings to capture their squads. Capture the enemy gold flag to win.</p>
 
     <div class="row">
       <button id="btnSolo" class="btn primary" type="button">Play Solo</button>
@@ -234,6 +264,6 @@
   </div>
 </div>
 
-<script type="module" src="./app.js?v=r6"></script>
+<script type="module" src="./app.js?v=r7"></script>
 </body>
 </html>

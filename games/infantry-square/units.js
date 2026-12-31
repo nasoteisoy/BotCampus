@@ -1,5 +1,5 @@
-// Infantry Square r3 — 5 Army HQ Unit Types, 15 Squads/Side Roster & Instanced Geometry Builder
-import { TROOPER_DEFAULT, buildMerged } from './trooper.js?v=r6';
+// Infantry Square r3 — 5 Army HQ Unit Types & Instanced Geometry Builder
+import { TROOPER_DEFAULT, buildMerged } from './trooper.js?v=r7';
 
 // 5 distinct Army HQ unit types (matching Army HQ templates: Rifle, Heavy, Sniper, Scout, Rocket)
 export const UNIT_TYPES = {
@@ -102,29 +102,6 @@ export const UNIT_TYPES = {
 
 export const UNIT_TYPE_KEYS = ['rifle', 'heavy', 'sniper', 'scout', 'rocket'];
 
-// 15 squads per side (5 Rifle, 3 Heavy, 2 Sniper, 3 Scout, 2 Rocket = 66 soldiers per side, 132 total)
-// Deployed across West, Center, and East lanes near each team's flag (mirrored for Red)
-export const ARMY_ROSTER = [
-  // Center Vanguard (5 squads)
-  { type: 'rifle',  x:  -6, z: 46, lane: 'center' },
-  { type: 'rifle',  x:   6, z: 46, lane: 'center' },
-  { type: 'heavy',  x:   0, z: 49, lane: 'center' },
-  { type: 'rocket', x:  -9, z: 54, lane: 'center' },
-  { type: 'sniper', x:  12, z: 54, lane: 'center' },
-  // West Wing (4 squads)
-  { type: 'scout',  x: -43, z: 44, lane: 'west' },
-  { type: 'rifle',  x: -38, z: 50, lane: 'west' },
-  { type: 'heavy',  x: -46, z: 53, lane: 'west' },
-  { type: 'sniper', x: -50, z: 58, lane: 'west' },
-  // East Wing (4 squads)
-  { type: 'scout',  x:  43, z: 44, lane: 'east' },
-  { type: 'rifle',  x:  38, z: 50, lane: 'east' },
-  { type: 'heavy',  x:  46, z: 53, lane: 'east' },
-  { type: 'scout',  x:  50, z: 58, lane: 'east' },
-  // Flag Guard Reserve (2 squads)
-  { type: 'rifle',  x:  -6, z: 62, lane: 'guard' },
-  { type: 'rocket', x:   6, z: 62, lane: 'guard' },
-];
 
 export function buildAllUnitGeometries() {
   const out = {};
