@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Over the Horizon</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&family=Saira+Stencil+One&display=swap" rel="stylesheet">
+<style>
+:root{--steel:#263640;--steel2:#3a4d59;--ink:#f1f3ee;--dim:#b9c6cb;--sig:#f3c63a;--red:#c93a2b;--grn:#4f9d78;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:max(10px,env(safe-area-inset-left,0px));--sar:max(10px,env(safe-area-inset-right,0px))}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:#1c4a5c;color:var(--ink);color-scheme:dark;font:500 17px/1.35 "Saira Condensed","Arial Narrow",Arial,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:4px;background:var(--steel2);min-height:44px;padding:6px 14px;box-shadow:inset 0 1px 0 #ffffff2b,inset 0 -2px 0 #0005}
+button:active{transform:translateY(1px);box-shadow:inset 0 2px 3px #0007}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid var(--sig);outline-offset:2px}
+button:disabled{opacity:.45}
+[hidden]{display:none!important}
+#gl,#mk{position:fixed;inset:0;width:100%;height:100%;display:block}#mk{pointer-events:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="View from your carrier"></canvas><canvas id="mk"></canvas>
+
+<style>
+#menu{position:fixed;inset:0;overflow:auto;touch-action:pan-y;padding:calc(var(--sat) + 5vh) max(6vw,20px) calc(var(--sab) + 28px);background:linear-gradient(90deg,#0c2733e0,#0c273399 46%,#0c273300 80%);z-index:20}
+@media(max-width:700px){#menu{background:linear-gradient(#0c2733b0,#0c273340 24%,#0c2733c9 50%,#0c2733f0)}#menu .in{min-height:100%;display:flex;flex-direction:column}#menu .gap{flex:1;min-height:17vh}}
+#menu .in{max-width:430px}
+#menu h1{font:400 clamp(44px,12vw,68px)/.92 "Saira Stencil One",Impact,sans-serif;margin:0 0 12px;text-wrap:balance}
+#menu p{margin:0 0 18px;font-size:19px;color:#e3e9e6}
+#menu h2{font-size:20px;font-weight:700;margin:22px 0 8px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+.go{background:var(--red);font-weight:700;font-size:20px;min-height:52px;width:100%}#resume{margin-bottom:12px}
+.seg{display:flex;border-radius:4px;overflow:hidden;margin-bottom:8px}.seg button{flex:1;border-radius:0;padding:6px 4px}.seg button[aria-pressed=true]{background:var(--ink);color:#1b2a33;font-weight:700}
+#menu input{width:100%;min-height:44px;border:0;border-radius:4px;padding:6px 12px;background:#f1f3ee;color:#1b2a33;font-size:17px}
+#menu small{display:block;font-size:15px;color:var(--dim);margin-top:8px}
+#open button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin-top:8px;text-align:left;background:var(--steel2);min-height:52px}
+#open button .gn{font-weight:700;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#open button .gm{display:block;font-size:14px;color:var(--dim);font-weight:500}
+#open button .gt{flex:none;background:#f1f3ee;color:#1b2a33;border-radius:3px;padding:4px 10px;font-weight:700}
+.hostb{background:var(--steel2);margin-top:8px}
+.lhead{display:flex;justify-content:space-between;align-items:center;margin-top:16px;font-weight:700;font-size:18px}.lhead button{min-height:36px;padding:2px 12px;font-size:15px}
+#pwdlg input{width:100%;min-height:46px;border:0;border-radius:4px;padding:6px 12px;background:#f1f3ee;color:#1b2a33;font-size:17px}#pwdlg .err{color:#ff9a86;min-height:22px;margin:6px 0 0}
+</style>
+<main id="menu"><div class="in">
+  <h1>Over the Horizon</h1>
+  <div class="gap"></div>
+  <p>You are the carrier. Somewhere out there is another one. Find it, and sink it first.</p>
+  <button class="go" id="resume" hidden>Resume battle</button>
+  <div class="seg" id="lvl" role="group" aria-label="Difficulty"><button data-l="1" aria-pressed="false">Ensign</button><button data-l="2" aria-pressed="true">Captain</button><button data-l="3" aria-pressed="false">Admiral</button></div>
+  <button class="go" id="solo" disabled>Loading the fleet…</button>
+  <h2>Online battles</h2>
+  <div class="row"><input id="nick" maxlength="16" placeholder="Your name" autocomplete="off" aria-label="Your name"><input id="pw" type="password" maxlength="24" placeholder="Password (optional)" autocomplete="off" aria-label="Optional password"></div>
+  <button class="go hostb" id="host" disabled>Host online battle</button>
+  <div class="lhead"><span>Open battles</span><button id="refresh" type="button">Refresh</button></div>
+  <div id="open"></div>
+  <small id="netmsg" role="status">Loading open battles…</small>
+</div></main>
+
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5;display:flex;flex-direction:column;padding:calc(var(--sat) + 6px) 0 calc(var(--sab) + 8px)}
+#hud button{pointer-events:auto}
+#top{display:flex;gap:8px;align-items:center;padding:0 var(--sar) 0 var(--sal)}
+#tape{flex:1;height:44px;border-radius:4px}
+#hull{width:86px;background:#263640d9;border-radius:4px;height:44px;padding:5px 8px;font-size:15px;line-height:1.1}
+#hull i{display:block;height:9px;background:#0c171d;border-radius:2px;margin-top:5px;overflow:hidden}#hull b{display:block;height:100%;background:#8fc7a6;transition:width .3s}
+#pause{width:44px;padding:0;background:#263640d9;display:grid;place-items:center}
+#log{padding:6px var(--sal);display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+#log div{background:#263640d9;border-radius:3px;padding:3px 9px;font-size:16px;max-width:min(100%,460px);transition:opacity .5s}
+#log .l1{background:#2f6b50e6}#log .l2{background:#b53223eb;font-weight:600}#log .l3{background:#f3c63aee;color:#1c2529;font-weight:600}
+#sp{flex:1}
+#coach{align-self:center;pointer-events:auto;margin:4px 12px;max-width:440px;background:#f1e8d0;color:#24313a;border-radius:4px;padding:9px 12px;font-size:17px;box-shadow:0 3px 14px #0006;display:flex;gap:10px;align-items:center}
+#coach button{background:#24313a;color:#fff;flex:none}
+#mid{display:flex;justify-content:space-between;align-items:flex-end;padding:0 var(--sar) 8px var(--sal);gap:8px}
+#helm{display:grid;gap:6px;width:148px;touch-action:none}
+#helm .seg{margin:0}#helm .seg button{font-size:16px;background:#3a4d59e0}
+#helm .seg button[aria-pressed=true]{background:var(--ink);color:#1b2a33}
+#helm .rd{display:grid;grid-template-columns:1fr 1fr;gap:6px}#helm .rd button{min-height:60px;background:#3a4d59e0;touch-action:none}
+#helm svg,#pause svg,#cam svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#rt{display:grid;gap:6px;justify-items:end}
+#cam{background:#3a4d59e0;padding:6px 12px}
+#mini{pointer-events:auto;padding:0;width:112px;height:112px;overflow:hidden;border:3px solid #3a4d59;background:#dfe9e6}#mini canvas{width:100%;height:100%;display:block}
+#act{pointer-events:auto;display:flex;gap:6px;overflow-x:auto;touch-action:pan-x;padding:0 var(--sar) 8px var(--sal);scrollbar-width:none}
+#act button{flex:none;background:var(--ink);color:#1b2a33;font-weight:600}#act .hot{background:var(--red);color:#fff}#act .x{background:#3a4d59;color:#fff}
+#cards{pointer-events:auto;display:flex;gap:6px;overflow-x:auto;touch-action:pan-x;padding:2px var(--sar) 2px var(--sal);scrollbar-width:none}
+#cards::-webkit-scrollbar,#act::-webkit-scrollbar{display:none}
+.card{flex:0 0 98px;height:86px;padding:5px 7px;text-align:left;background:#263640ec;display:grid;grid-template-rows:auto 1fr auto;border:2px solid transparent;line-height:1.05;overflow:hidden}
+.card[aria-pressed=true]{border-color:var(--sig);background:#3c4a3f}
+.card .nm{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .pl{display:flex;align-items:center;gap:1px}.card svg{width:27px;height:27px;fill:#dfe6e6;flex:none}.card .pl b{font-size:22px;font-weight:700;margin-left:4px}
+.card .stt{font-size:14px;color:var(--dim);white-space:nowrap}.card i{display:block;height:4px;background:#0c171d;border-radius:2px;overflow:hidden;margin-top:3px}.card i b{display:block;height:100%;background:var(--sig)}
+.card.esc{flex-basis:98px;background:#33424bec}.card.esc svg{width:52px;height:22px}
+#shop{align-self:flex-start;margin:6px 0 0 var(--sal);background:var(--red);border-radius:3px;padding:3px 9px;font-size:16px;font-weight:600}
+.card .pips{display:flex;gap:3px;align-items:center}.card .pips u{flex:1;max-width:24px;height:8px;border-radius:2px;background:#0c171d;overflow:hidden;text-decoration:none}.card .pips u b{display:block;height:100%}
+#panel{pointer-events:auto;margin:0 var(--sar) 8px var(--sal);background:#263640f5;border-radius:6px;display:flex;flex-direction:column;max-height:min(56vh,430px);overflow:hidden;box-shadow:0 4px 18px #0007}
+#panel header{display:flex;align-items:center;gap:8px;padding:6px 6px 4px 12px;font-size:20px;font-weight:700}#panel header span{flex:1}#panel header button{font-size:16px;font-weight:500}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:2px 12px 8px;font-size:15px}.vs p{margin:0 0 4px;color:var(--dim)}
+.tiles{display:flex;flex-wrap:wrap;gap:4px}.tile{width:60px;overflow:hidden;border-radius:4px;padding:3px 1px 2px;text-align:center;font-size:13px;line-height:1.05;background:#2f7a56}.tile.bad{background:#a93527}.tile svg{display:block;height:20px;width:42px;margin:0 auto 1px;fill:#fff}
+#rows{overflow-y:auto;touch-action:pan-y;padding:0 6px 6px;display:grid;gap:5px;align-content:start}
+.sqr{display:grid;grid-template-columns:minmax(0,1fr) 116px;gap:1px 10px;text-align:left;padding:6px 10px;border:2px solid transparent;background:#3a4d59}.sqr[aria-pressed=true]{border-color:var(--sig);background:#4a553c}
+.sqr .nm{font-size:18px;font-weight:700}.sqr .tg{font-size:16px;color:#e3e9e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sqr .tg.on{color:var(--sig);font-weight:600}
+.sqr .pp{display:flex;gap:1px}.sqr .pp svg{width:17px;height:17px}.sqr .l{grid-column:1;display:grid;align-content:center}.sqr .r{grid-column:2;display:grid;align-content:center;gap:5px;font-size:15px}
+.sqr .r div{display:flex;justify-content:space-between;line-height:1}.sqr i{display:block;height:7px;border-radius:2px;background:#0c171d;overflow:hidden;margin-top:3px}.sqr i b{display:block;height:100%}
+#act .t{display:grid;line-height:1.05;text-align:left;padding:4px 12px}#act .t small{font-size:14px;font-weight:500}#act .good{background:#2f7a56;color:#fff}#act .bad{background:#8d5a22;color:#fff}
+@media(max-width:899px){.pan #mid{display:none}}@media(min-width:900px){#panel{align-self:center;width:520px}}
+.charting #panel{display:none}
+#guide>div{padding:8px 0;border-top:1px solid #ffffff2b}#guide h3{margin:0 0 4px;font-size:19px;display:flex;gap:8px;align-items:center}#guide h3 svg{width:36px;height:24px;fill:#fff}#guide .vs{padding:0}#guide h2{font-size:26px;margin:16px 0 8px}
+@media(min-width:900px){#cards,#act{justify-content:center}#mini{width:150px;height:150px}}
+@media(max-height:480px){#mini{width:84px;height:84px}.card{height:70px}#helm .rd button{min-height:44px}.card svg{width:20px;height:20px}}
+#chart{position:fixed;z-index:6;pointer-events:auto;background:#f1e8d0;color:#24313a;border-radius:6px;box-shadow:0 6px 30px #0008;display:flex;flex-direction:column;left:8px;right:8px;top:calc(var(--sat) + 58px);overflow:hidden}
+#chart header{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;font-size:17px;font-weight:600}#chart header span{flex:1}#chart header button{background:#24313a;color:#fff}
+#chart .cw{flex:1;display:grid;place-items:center;min-height:0}#chart canvas{display:block;touch-action:none;cursor:crosshair}
+@media(min-width:900px){#chart{left:auto;width:min(46vw,620px)}}
+@media(min-width:620px) and (max-height:480px){#chart{left:auto;width:56vw}}
+</style>
+<div id="hud" hidden>
+  <div id="top"><div id="hull">Hull <span id="hp">100%</span><i><b id="hpb" style="width:100%"></b></i></div><canvas id="tape"></canvas><button id="pause" aria-label="Menu"><svg viewBox="0 0 30 30"><path d="M5 8h20M5 15h20M5 22h20"/></svg></button></div>
+  <div id="shop" hidden></div>
+  <div id="log" aria-live="polite"></div>
+  <div id="coach" hidden><span id="coacht"></span><button id="coachx">Got it</button></div>
+  <div id="sp"></div>
+  <div id="mid">
+    <div id="helm"><div class="seg" id="thr" role="group" aria-label="Speed"><button data-v="0">Stop</button><button data-v=".5">Half</button><button data-v="1">Full</button></div>
+      <div class="rd"><button id="pl" aria-label="Turn to port"><svg viewBox="0 0 30 30"><path d="M18 5 8 15l10 10"/></svg></button><button id="sb" aria-label="Turn to starboard"><svg viewBox="0 0 30 30"><path d="M12 5l10 10-10 10"/></svg></button></div></div>
+    <div id="rt"><button id="cam">View: fleet</button><button id="mini" aria-label="Open the chart"><canvas id="minic"></canvas></button></div>
+  </div>
+  <div id="panel" hidden><header><span id="pant"></span><button id="panall">Select all</button><button id="panx">Close</button></header><div class="vs" id="panvs"></div><div id="rows"></div></div>
+  <div id="act" hidden></div>
+  <div id="cards"></div>
+</div>
+<section id="chart" hidden><header><span id="charth"></span><button id="chartz">Zoom in</button><button id="chartx">Close</button></header><div class="cw"><canvas id="chartc"></canvas></div></section>
+
+<style>
+.dlg{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:20px;background:#0c2733a6;overflow:auto;touch-action:pan-y}
+.dlg>div{width:min(430px,100%);background:#263640;border-radius:6px;padding:22px;box-shadow:0 10px 50px #0009}
+.dlg h2{font:400 38px/1 "Saira Stencil One",Impact,sans-serif;margin:0 0 10px}.dlg p{margin:0 0 14px}.dlg button{width:100%;margin-top:8px}
+.dlg ul{margin:0 0 10px;padding-left:18px}.dlg li{margin:5px 0}
+.dlg dl{display:grid;grid-template-columns:1fr auto auto;gap:5px 18px;margin:0 0 12px}.dlg dt{color:var(--dim)}.dlg dd{margin:0;text-align:right;font-weight:600}
+</style>
+<div class="dlg" id="wait" hidden><div><h2>Awaiting challenger</h2><p id="waitt"></p><button id="waitx">Cancel</button></div></div>
+<div class="dlg" id="pwdlg" hidden><div><h2>Password</h2><p id="pwt"></p><input id="pwtry" type="password" maxlength="24" placeholder="Password" autocomplete="off" aria-label="Password"><p class="err" id="pwerr"></p><button class="go" id="pwok">Join battle</button><button id="pwno">Cancel</button></div></div>
+<div class="dlg" id="opts" hidden><div><h2>Briefing</h2>
+  <ul><li>Send recon out first. You only see what your ships and aircraft can see.</li><li>Sail close to green coins to collect squadrons, escorts and supplies. The symbol shows what you get; a question mark means it has not been scouted yet.</li><li>Torpedo bombers do the most damage, but ships can turn away. Dive bombers set the deck on fire and stop flight operations.</li><li>Tap a type at the bottom to see its squadrons or ships, then pick who goes. Yellow beacons show where they are headed.</li><li>Guard carrier keeps a unit close to protect you. Squadrons on guard go back up after rearming.</li><li>Damaged aircraft are mended aboard. Lost aircraft and ships are gone for good; new ones come only from coins.</li><li>A hit can knock out your repair station. Nothing gets mended until crews fix it, which a repair ship or supplies speeds up.</li><li>When torpedoes come at you, turn until you are parallel to their tracks.</li><li>Rain squalls hide whatever is under them.</li><li>Keyboard: A and D steer, W and S set speed, 1 to 8 open a type, M chart, C view.</li></ul>
+  <button id="back" class="go">Back to battle</button><button id="snd">Sound: on</button><button id="quit">Leave battle</button><div id="guide"><h2>Who beats whom</h2></div></div></div>
+<div class="dlg" id="end" hidden><div><h2 id="endh"></h2><p id="endp"></p><dl id="ends"></dl><button class="go" id="again">New battle</button><button id="endm">Main menu</button></div></div>
+
+<script src="sim.js?v=r1"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="world.js?v=r1"></script>
+<script src="net.js?v=r1"></script>
+<script src="ui.js?v=r1"></script>
+</body>
+</html>
