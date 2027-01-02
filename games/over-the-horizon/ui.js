@@ -103,19 +103,22 @@ function targets() { // where your units are headed, grouped by place
 let hits = [];
 let boxes = [];
 function tag(x, px, py, label, col, glyph) {
+  const MW = View.w / View.scale;
   x.fillStyle = col; x.strokeStyle = '#0b1a22b0'; x.lineWidth = 3; x.beginPath();
   if (glyph === 'd') { x.moveTo(px, py - 7); x.lineTo(px + 7, py); x.lineTo(px, py + 7); x.lineTo(px - 7, py); x.closePath(); } else if (glyph === 'v') { x.moveTo(px - 7, py - 9); x.lineTo(px + 7, py - 9); x.lineTo(px, py); x.closePath(); } else if (glyph !== 'n') x.arc(px, py, 3.2, 0, 7);
-  if (glyph !== 'n') { x.stroke(); x.fill(); } if (label) { x.font = F(600, 14); x.textAlign = 'center'; const w = x.measureText(label).width / 2 + 4; px = clamp(px, w + 4, innerWidth - w - 4); if (boxes.some(b => Math.abs(b[0] - px) < b[2] + w && Math.abs(b[1] - py) < 16)) return; boxes.push([px, py, w]); x.strokeText(label, px, py - 14); x.fillText(label, px, py - 14); }
+  if (glyph !== 'n') { x.stroke(); x.fill(); } if (label) { x.font = F(600, 14); x.textAlign = 'center'; const w = x.measureText(label).width / 2 + 4; px = clamp(px, w + 4, MW - w - 4); if (boxes.some(b => Math.abs(b[0] - px) < b[2] + w && Math.abs(b[1] - py) < 16)) return; boxes.push([px, py, w]); x.strokeText(label, px, py - 14); x.fillText(label, px, py - 14); }
 }
 function markers() {
-  const x = fit(mc, innerWidth, innerHeight), V = G.V, m = me(); x.clearRect(0, 0, innerWidth, innerHeight); boxes = []; hits = []; if (!m) return;
-  const on = (X, Y, Z, f) => { const p = World.project(X, Y, Z); if (!p.back && p.x > -40 && p.x < innerWidth + 40 && p.y > 50) f(p); }, D = o => Math.hypot(o.x - m.x, o.z - m.z);
-  for (const t of targets()) { const e = t.tid && World.ships.get(t.tid), p = World.project(e ? e.x : t.x, 14, e ? e.z : t.z); if (p.back) continue;
-    for (const u of t.u) { const L = World.squads.get(u.id) || World.ships.get(u.id); if (!L || L.x === undefined || u.st === 'queue') continue; const a = World.project(L.x, L.y || 20, L.z); if (a.back) continue; x.strokeStyle = sel.has(u.id) ? '#ffd23f' : '#ffd23f90'; x.lineWidth = sel.has(u.id) ? 2.5 : 1.5; x.setLineDash([7, 6]); x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(p.x, p.y); x.stroke(); x.setLineDash([]); }
-    x.strokeStyle = '#0b1a22b0'; x.lineWidth = 5; reticle(x, p.x, p.y, 15); x.strokeStyle = '#ffd23f'; x.lineWidth = 2.5; reticle(x, p.x, p.y, 15); if (p.x > 0 && p.x < innerWidth) tag(x, p.x, p.y + 46, 'Target: ' + t.names, '#ffd23f', 'n'); }
-  for (const s of V.ships) if (!s.mine && !s.dead) on(s.x, 55, s.z, p => { const g = sel.size ? match(s.type) : ''; hits.push([p.x, p.y, s.id, s]); tag(x, p.x, p.y, 'Enemy ' + SHIP[s.type].name.toLowerCase() + '  ' + kmt(D(s)) + (g ? ', ' + MT[g] : ''), g === 'good' ? '#8ff0b6' : '#ff7a64', 'v'); });
+  const S = View.scale, MW = View.w / S, MH = View.h / S;
+  const proj = (X, Y, Z) => { const p = World.project(X, Y, Z); return { x: p.x / S, y: p.y / S, back: p.back }; };
+  const x = fit(mc, View.w, View.h), V = G.V, m = me(); x.clearRect(0, 0, View.w, View.h); x.setTransform(dpr * S, 0, 0, dpr * S, 0, 0); boxes = []; hits = []; if (!m) return;
+  const on = (X, Y, Z, f) => { const p = proj(X, Y, Z); if (!p.back && p.x > -40 && p.x < MW + 40 && p.y > 50) f(p); }, D = o => Math.hypot(o.x - m.x, o.z - m.z);
+  for (const t of targets()) { const e = t.tid && World.ships.get(t.tid), p = proj(e ? e.x : t.x, 14, e ? e.z : t.z); if (p.back) continue;
+    for (const u of t.u) { const L = World.squads.get(u.id) || World.ships.get(u.id); if (!L || L.x === undefined || u.st === 'queue') continue; const a = proj(L.x, L.y || 20, L.z); if (a.back) continue; x.strokeStyle = sel.has(u.id) ? '#ffd23f' : '#ffd23f90'; x.lineWidth = sel.has(u.id) ? 2.5 : 1.5; x.setLineDash([7, 6]); x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(p.x, p.y); x.stroke(); x.setLineDash([]); }
+    x.strokeStyle = '#0b1a22b0'; x.lineWidth = 5; reticle(x, p.x, p.y, 15); x.strokeStyle = '#ffd23f'; x.lineWidth = 2.5; reticle(x, p.x, p.y, 15); if (p.x > 0 && p.x < MW) tag(x, p.x, p.y + 46, 'Target: ' + t.names, '#ffd23f', 'n'); }
+  for (const s of V.ships) if (!s.mine && !s.dead) on(s.x, 55, s.z, p => { const g = sel.size ? match(s.type) : ''; hits.push([p.x * S + View.left, p.y * S + View.top, s.id, s]); tag(x, p.x, p.y, 'Enemy ' + SHIP[s.type].name.toLowerCase() + '  ' + kmt(D(s)) + (g ? ', ' + MT[g] : ''), g === 'good' ? '#8ff0b6' : '#ff7a64', 'v'); });
   for (const q of V.squads) { if (!['out', 'atk', 'ret'].includes(q.st)) continue; const L = World.squads.get(q.id); if (!L || L.x === undefined) continue; const d = D(q); if (d < 420 && q.mine) continue; on(L.x, L.y + 14 + d * .012, L.z, p => tag(x, p.x, p.y, (q.mine ? uname(q) : 'Enemy ' + AIR[q.type].name.toLowerCase()) + '  ' + kmt(d), q.mine ? '#f1f3ee' : '#ff7a64', q.mine ? '' : 'd')); }
-  for (const k of V.known) if (!V.ships.some(s => s.id === k.id)) on(k.x, 30, k.z, p => hits.push([p.x, p.y, k.id, k]) && tag(x, p.x, p.y, (k.est ? 'Radio fix, ' : 'Last seen, ') + kmt(D(k)), '#ffb3a4', 'v'));
+  for (const k of V.known) if (!V.ships.some(s => s.id === k.id)) on(k.x, 30, k.z, p => hits.push([p.x * S + View.left, p.y * S + View.top, k.id, k]) && tag(x, p.x, p.y, (k.est ? 'Radio fix, ' : 'Last seen, ') + kmt(D(k)), '#ffb3a4', 'v'));
   for (const p2 of V.picks) { const d = D(p2); if (d < 7000) on(p2.x, 104 * clamp(d / 1500, 1, 3.2), p2.z, p => tag(x, p.x, p.y, (p2.k ? PKN[p2.k] : 'Not scouted') + '  ' + kmt(d), '#a6ecc6', 'v')); }
 }
 function tape() {
@@ -200,7 +203,7 @@ let zoom = false, cmap = null;
 $('chartz').onclick = () => { zoom = !zoom; $('chartz').textContent = zoom ? 'Zoom out' : 'Zoom in'; chartDraw(); };
 function openChart(v) { chartOpen = v; $('chart').hidden = !v; $('hud').classList.toggle('charting', v); if (v) { chartDraw(); chartHead(); } }
 function chartHead() { if (!chartOpen) return; const n = sel.size, h = n ? 'Tap a target' : 'Tap to set course'; if ($('charth').textContent !== h) $('charth').textContent = h; }
-function chartDraw() { const el = $('chart'), d = Math.min($('act').hidden ? 1e9 : $('act').getBoundingClientRect().top - 8, $('cards').getBoundingClientRect().top - 8), t = el.getBoundingClientRect().top, hh = 58; const s = Math.max(180, Math.floor(Math.min(el.clientWidth - 12, d - t - hh))); drawChart($('chartc'), s, s, false); el.style.height = s + hh + 'px'; $('chartc').style.width = $('chartc').style.height = s + 'px'; }
+function chartDraw() { const el = $('chart'), d = Math.min($('act').hidden ? 1e9 : $('act').getBoundingClientRect().top, $('cards').getBoundingClientRect().top), t = el.getBoundingClientRect().top, hh = 58; const s = Math.max(180, Math.floor(Math.min(el.clientWidth - 12, (d - t) / View.scale - 8 - hh))); drawChart($('chartc'), s, s, false); el.style.height = s + hh + 'px'; $('chartc').style.width = $('chartc').style.height = s + 'px'; }
 function drawChart(c, w, h, mini) {
   const x = fit(c, w, h), V = G.V, m = me(), z = mini || !zoom ? 1 : 3, k = w * z / (2 * WW), lim = WW - WW / z, cx = z > 1 && m ? clamp(m.x, -lim, lim) : 0, cz = z > 1 && m ? clamp(m.z, -lim, lim) : 0, X = a => (a - cx) * k + w / 2, Y = a => (a - cz) * k + h / 2, used = []; if (!w) return; if (!mini) cmap = { cx, cz, k };
   x.fillStyle = '#b4c9ca'; x.fillRect(0, 0, w, h); // unseen sea, then what we can see now
@@ -226,7 +229,7 @@ function drawChart(c, w, h, mini) {
   x.fillStyle = '#c02d1f'; for (const t of V.tors) x.fillRect(X(t.x) - 1, Y(t.z) - 1, 2.5, 2.5);
 }
 $('chartc').addEventListener('pointerup', e => {
-  const r = e.currentTarget.getBoundingClientRect(), s = 1 / cmap.k, x = Math.round(clamp((e.clientX - r.left - r.width / 2) * s + cmap.cx, -WW, WW)), z = Math.round(clamp((e.clientY - r.top - r.height / 2) * s + cmap.cz, -WW, WW)); let tid = 0, bd = 20 * s;
+  const r = e.currentTarget.getBoundingClientRect(), s = 1 / cmap.k / (r.width / (parseFloat(e.currentTarget.style.width) || r.width)), x = Math.round(clamp((e.clientX - r.left - r.width / 2) * s + cmap.cx, -WW, WW)), z = Math.round(clamp((e.clientY - r.top - r.height / 2) * s + cmap.cz, -WW, WW)); let tid = 0, bd = 20 * s;
   for (const k of G.V.known) { const d = Math.hypot(k.x - x, k.z - z); if (d < bd) { bd = d; tid = k.id; } }
   if (!sel.size) { order(['course', x, z]); G.rud = 0; if (!G.thr) { G.thr = 1; helm(); } did('course'); note('New course, grid ' + Sim.grid({ x, z }), 0); return; }
   const m = me(); send(x, z, tid, !tid && m && Math.hypot(m.x - x, m.z - z) < 20 * s);
@@ -234,7 +237,7 @@ $('chartc').addEventListener('pointerup', e => {
 $('mini').onclick = () => openChart(!chartOpen); $('chartx').onclick = () => openChart(false);
 
 /* ---------- first-battle tips ---------- */
-const TIPS = [['send', 'Tap Recon below, pick the squadron, then pick where to scout on the chart.'], ['course', 'Green coins are reinforcements. Open the chart and tap one to sail there and collect it.'], ['strike', 'Enemy carrier found. Tap Torpedo, pick the squadron, then Attack carrier.']];
+const TIPS = [['send', 'Tap Recon below → pick squadron → choose chart spot.'], ['course', 'Green coins are reinforcements. Open the chart and tap one to sail there and collect it.'], ['strike', 'Enemy carrier found. Tap Torpedo, pick the squadron, then Attack carrier.']];
 let coachI = 0, done = new Set((store.get('oth-tips') || '').split(','));
 function did(k) { done.add(k); store.set('oth-tips', [...done].join()); }
 function coach() { const t = TIPS.find(a => !done.has(a[0])), show = t && !chartOpen && !sel.size && !openType && $('log').children.length < 2 && G.V.over === null && (t[0] !== 'strike' || G.V.known.some(k => k.type === 'cv')); $('coach').hidden = !show; if (show && $('coacht').textContent !== t[1]) $('coacht').textContent = t[1]; $('coachx').onclick = () => { did(t[0]); coach(); }; }
@@ -244,9 +247,9 @@ document.querySelectorAll('#thr button').forEach(b => b.onclick = () => { G.thr 
 for (const [id, d] of [['pl', -1], ['sb', 1]]) { const b = $(id), off = () => { if (G && G.rud === d) { G.rud = 0; helm(); } }; b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { } G.rud = d; helm(); }); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(k, off); b.addEventListener('contextmenu', e => e.preventDefault()); }
 const MODES = ['orbit', 'deck', 'bridge'], MN = { orbit: 'fleet', deck: 'flight deck', bridge: 'bridge' };
 function camLabel() { $('cam').textContent = 'View: ' + MN[World.cam.mode]; }
-$('cam').onclick = () => { const c = World.cam; c.mode = MODES[(MODES.indexOf(c.mode) + 1) % 3]; c.aim = null; if (c.mode === 'orbit') { c.yaw = .42; c.pitch = .3; } else { c.yaw = c.mode === 'deck' ? .25 : 0; c.pitch = c.mode === 'deck' ? .02 : .12; } camLabel(); };
+$('cam').onclick = () => { const c = World.cam; c.mode = MODES[(MODES.indexOf(c.mode) + 1) % 3]; c.aim = null; if (c.mode === 'orbit') { c.yaw = View.w < View.h ? .2 : .42; c.pitch = View.w < View.h ? .36 : .3; } else { c.yaw = c.mode === 'deck' ? .25 : 0; c.pitch = c.mode === 'deck' ? .02 : .12; } camLabel(); };
 const ptr = new Map(), gl = $('gl'); let pinch = 0, tap = null;
-gl.addEventListener('pointerup', e => { if (!tap || !G || !G.V || G.mode === 'demo' || !sel.size || Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) > 9) return; const h = hits.map(a => [Math.hypot(a[0] - e.clientX, a[1] - e.clientY), a]).sort((a, b) => a[0] - b[0])[0]; if (h && h[0] < 44) send(h[1][3].x, h[1][3].z, h[1][2]); });
+gl.addEventListener('pointerup', e => { if (!tap || !G || !G.V || G.mode === 'demo' || !sel.size || Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) > 9) return; const h = hits.map(a => [Math.hypot(a[0] - e.clientX, a[1] - e.clientY), a]).sort((a, b) => a[0] - b[0])[0]; if (h && h[0] < 44 * View.scale) send(h[1][3].x, h[1][3].z, h[1][2]); });
 gl.addEventListener('pointerdown', e => { ptr.set(e.pointerId, [e.clientX, e.clientY]); try { gl.setPointerCapture(e.pointerId); } catch { } World.cam.aim = null; tap = ptr.size === 1 ? [e.clientX, e.clientY] : null; });
 gl.addEventListener('pointermove', e => { const p = ptr.get(e.pointerId); if (!p) return; const c = World.cam, s = c.mode === 'orbit' ? 1 : .7;
   if (ptr.size === 1) { c.yaw = wrap(c.yaw - (e.clientX - p[0]) * .0055 * s * (c.mode === 'orbit' ? -1 : 1)); c.pitch = clamp(c.pitch + (e.clientY - p[1]) * .004 * (c.mode === 'orbit' ? 1 : -1), c.mode === 'orbit' ? .02 : -1, 1.35); }
@@ -470,8 +473,8 @@ $('nick').value = store.get('oth-nick') || '';
 addEventListener('pagehide', () => Net.saveOnExit());
 
 /* ---------- go ---------- */
-function resize() { dpr = Math.min(devicePixelRatio || 1, 2); World.size(); if (G && G.V && chartOpen) chartDraw(); }
-function boot() { try { World.init($('gl')); } catch (e) { console.error(e); $('solo').textContent = '3D graphics are not available in this browser'; return; } ready = true; addEventListener('resize', resize); demo(); resize(); requestAnimationFrame(frame); Net.init(); }
+function resize() { dpr = Math.min((devicePixelRatio || 1) * View.scale, View.scale > 1 ? 3 : 2); World.size(); if (G && G.V && chartOpen) chartDraw(); }
+function boot() { try { World.init($('gl')); } catch (e) { console.error(e); $('solo').textContent = '3D graphics are not available in this browser'; return; } ready = true; addEventListener('resize', () => { View.update(); resize(); }); View.onChange(resize); demo(); resize(); requestAnimationFrame(frame); Net.init(); }
 Promise.race([document.fonts ? document.fonts.load('40px "Saira Stencil One"') : 0, new Promise(r => setTimeout(r, 1200))]).catch(() => { }).then(boot);
 window.OTH = { get G() { return G; }, sel, order, accept };
 }

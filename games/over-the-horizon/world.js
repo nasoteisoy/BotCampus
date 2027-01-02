@@ -268,7 +268,7 @@ function init(canvas) {
   for (let i = 0; i < 70; i++) { const s = new THREE.Sprite(ms[i % 3]), w = 1100 + r() * 1900; s.scale.set(w, w * .42, 1); s.position.set((r() - .5) * 30000, 950 + r() * 900, (r() - .5) * 30000); clouds.add(s); } scene.add(clouds);
   size();
 }
-function size() { const w = innerWidth, h = innerHeight; R.setPixelRatio(Math.min(devicePixelRatio || 1, quality > .9 ? 1.8 : quality > .6 ? 1.25 : 1)); R.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 66 : 52; cam.setViewOffset(w, h, 0, h * (w < h ? .13 : .06), w, h); cam.updateProjectionMatrix(); pp.material.uniforms.k.value = R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)); }
+function size() { const w = View.w, h = View.h; R.setPixelRatio(Math.min(devicePixelRatio || 1, quality > .9 ? 1.8 : quality > .6 ? 1.25 : 1)); R.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 66 : 52; cam.setViewOffset(w, h, 0, h * (w < h ? .13 : .06), w, h); cam.updateProjectionMatrix(); pp.material.uniforms.k.value = R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)); }
 
 function island(i) {
   const g = new THREE.PlaneGeometry(2, 2, 44, 44); g.rotateX(-Math.PI / 2); const p = g.attributes.position, r = Sim.rng(i.s), ph = [r() * 6, r() * 6, r() * 6, r() * 6], col = [], pk = [.15 + r() * .2, r() * 6.28];
@@ -286,7 +286,7 @@ function reset(seed, wx) {
   wxG.forEach(w => scene.remove(w)); wxG = []; const dt2 = [cloudTex(1), cloudTex(1)], r = Sim.rng(11);
   for (const w of wx) { const g = new THREE.Group(); for (let i = 0; i < 18; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dt2[i % 2], transparent: true, depthWrite: false, opacity: .92 })), a = r() * 6.28, d = Math.sqrt(r()) * w[2] * .9; s.scale.set(w[2] * 1.1, w[2] * .5, 1); s.position.set(Math.cos(a) * d, 560 + r() * 330, Math.sin(a) * d); g.add(s); }
     const rain = new THREE.Mesh(new THREE.CylinderGeometry(w[2] * .9, w[2] * .8, 620, 32, 1, true), new THREE.ShaderMaterial({ uniforms: { T: U.T, nz: U.nz }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: `varying vec2 v; varying float e; void main(){ v=uv; vec4 q=modelViewMatrix*vec4(position,1.); e=abs(dot(normalize(normalMatrix*normal),normalize(q.xyz))); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`, fragmentShader: `varying vec2 v; varying float e; uniform sampler2D nz; uniform float T; void main(){ float n=texture2D(nz,vec2(v.x*9.+v.y*.25,v.y*.25+T*.22)).w; gl_FragColor=vec4(.45,.51,.56,(.22+n*.5)*smoothstep(0.,.1,v.y)*(1.-smoothstep(.55,1.,v.y))*smoothstep(0.,.75,e)*.85); }` })); rain.position.y = 300; g.add(rain); scene.add(g); wxG.push(g); }
-  PD.forEach(p => p.l = 0); TD.forEach(t => t.l = 0); seenEv = 0; view = null; camS.mode = 'orbit'; camS.yaw = .42; camS.pitch = .3; camS.dist = 290; camS.aim = null;
+  PD.forEach(p => p.l = 0); TD.forEach(t => t.l = 0); seenEv = 0; view = null; camS.mode = 'orbit'; camS.yaw = View.w < View.h ? .2 : .42; camS.pitch = View.w < View.h ? .36 : .3; camS.dist = View.w < View.h ? 380 : 290; camS.aim = null;
 }
 
 /* ---------- per-frame ---------- */
@@ -432,12 +432,29 @@ let slow = 0, frames = 0;
 function render(dt, now) {
   if (!view) return; frames++; if (frames > 60) { slow = slow * .97 + dt * .03; if (slow > .034 && quality > .5 && frames > 200) { quality -= .25; frames = 61; slow = .016; if (quality < .6) R.shadowMap.enabled = false, matV.needsUpdate = true; size(); } }
   dt = Math.min(dt, .1); T += dt; const age = Math.min(.6, (now - viewAt) / 1000), me = updShips(dt, age); if (!me) return;
-  updPlanes(dt, age); updMisc(dt, age); camera(me, dt); events(); stepFx(dt);
+  updPlanes(dt, age); updMisc(dt, age); camera(me, dt); frameCarrier(me); events(); stepFx(dt);
   U.T.value = T; U.cam.value.copy(cam.position); sky.position.copy(cam.position); clouds.position.x = cam.position.x * .35; clouds.position.z = cam.position.z * .35;
   const wet = view.wx.some(w => Math.hypot(w[0] - me.x, w[1] - me.z) < w[2] * .9) ? .00042 : .00011; fog += (wet - fog) * dt * .5; U.fogD.value = scene.fog.density = fog;
   R.render(scene, cam);
 }
+const fv = new THREE.Vector3();
+function frameCarrier(me) {
+  const w = View.w, h = View.h, portrait = w < h;
+  let ox = 0;
+  cam.setViewOffset(w, h, 0, h * (portrait ? .13 : .06), w, h);
+  if (portrait && camS.mode === 'orbit' && document.getElementById('menu').hidden) {
+    const d = SHIP[me.type] || SHIP.cv; let lo = Infinity, hi = -Infinity;
+    for (const f of [-.5, .5]) for (const side of [-.5, .5]) {
+      const p = dk(me, side * d.beam, 12, f * d.len);
+      fv.set(p[0], p[1], p[2]).project(cam);
+      const x = (fv.x * .5 + .5) * w; lo = Math.min(lo, x); hi = Math.max(hi, x);
+    }
+    if (Number.isFinite(lo + hi)) ox = (lo + hi) / 2 - w / 2;
+  }
+  cam.setViewOffset(w, h, ox, h * (portrait ? .13 : .06), w, h);
+  cam.updateProjectionMatrix();
+}
 const pv = new THREE.Vector3();
-function project(x, y, z) { pv.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const b = pv.z > 0; pv.applyMatrix4(cam.projectionMatrix); return { x: (pv.x * .5 + .5) * innerWidth, y: (-pv.y * .5 + .5) * innerHeight, back: b }; }
+function project(x, y, z) { pv.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const b = pv.z > 0; pv.applyMatrix4(cam.projectionMatrix); return { x: (pv.x * .5 + .5) * View.w, y: (-pv.y * .5 + .5) * View.h, back: b }; }
 return { drawCoin, set icons(v) { icons = v; }, init, size, reset, feed, render, project, cam: camS, ships, squads, set onEvent(f) { onEv = f; }, warm() { T = 0; } , now: () => T, yaw: () => { const m = [...ships.values()].find(o => o.type === 'cv' && o.mine); return m ? m.h + camS.yaw : 0; } };
 })();
