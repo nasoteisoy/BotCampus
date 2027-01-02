@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <title>Trooper Legion — 1000-Pt 3D Tactics</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23171924'/%3E%3Cpolygon points='16,4 19,12 28,12 21,17 23,26 16,21 9,26 11,17 4,12 13,12' fill='%23f59e0b'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css?v=r1" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="battleCanvas"></canvas>
+
+    <!-- Start / Lobby Screen -->
+    <section id="menuScreen" class="screen active">
+      <div class="title-wrap">
+        <h1>Trooper Legion</h1>
+        <p>1000-Point Army Builder &bull; 3D Turn-Based Tactics</p>
+      </div>
+
+      <div class="card">
+        <div class="section-label">Choose Your Side</div>
+        <div class="faction-pick" id="factionPick">
+          <button type="button" class="faction-btn selected" data-faction="legion">
+            <span>Trooper Legion</span>
+            <small>Armored Soldiers &amp; Walkers</small>
+          </button>
+          <button type="button" class="faction-btn" data-faction="host">
+            <span>Droid Host</span>
+            <small>Battle Droids &amp; Hovertanks</small>
+          </button>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button type="button" class="btn btn-gold grow" id="btnPlayAi">Play vs AI</button>
+          <button type="button" class="btn btn-blue" id="btnResumeLocal" style="display:none">Resume Solo</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-label">Host Online Battle (No Room Code)</div>
+        <div class="col">
+          <input id="hostNameInput" class="input" type="text" maxlength="28" placeholder="Battle name (e.g. Canyon Clash)" />
+          <input id="hostPassInput" class="input" type="password" maxlength="24" placeholder="Password (optional)" />
+          <button type="button" class="btn btn-blue" id="btnHostOnline">Host Open Battle</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between" style="margin-bottom:8px">
+          <div class="section-label" style="margin:0">Open Battles</div>
+          <button type="button" class="btn btn-sm" id="btnRefreshLobby">Refresh</button>
+        </div>
+        <div id="openBattlesList" class="open-list">
+          <div style="color:var(--muted);font-size:13px">Loading open battles...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1000-Point Army Builder Screen -->
+    <section id="builderScreen" class="screen">
+      <div class="builder-top">
+        <div class="row-between">
+          <button type="button" class="btn btn-sm" id="btnBuilderBack">&larr; Back</button>
+          <strong id="builderTitle">Build Army</strong>
+          <span class="pill pill-gold" id="budgetText">1000 pts left</span>
+        </div>
+        <div class="budget-bar"><div class="budget-fill" id="budgetFill" style="width:0%"></div></div>
+        <div class="row-between">
+          <div class="req-row" id="reqRow"></div>
+          <span style="font-size:12px;color:var(--muted)" id="unitCountText">0 / 14 units</span>
+        </div>
+      </div>
+
+      <div class="roster-grid" id="rosterGrid"></div>
+
+      <div class="builder-footer">
+        <div class="row">
+          <button type="button" class="btn btn-sm" id="btnSaveArmy">Save</button>
+          <button type="button" class="btn btn-sm" id="btnLoadArmy">Load</button>
+          <button type="button" class="btn btn-sm" id="btnClearArmy">Clear</button>
+        </div>
+        <button type="button" class="btn btn-gold" id="btnStartBattle">Start Battle</button>
+      </div>
+    </section>
+
+    <!-- 3D Battle HUD -->
+    <div id="battleHud">
+      <div class="hud-top">
+        <div class="turn-badge interactive" id="turnBadge">
+          <span id="turnLabel">Turn 1 &bull; Your Turn</span>
+          <span class="pill pill-blue" id="scoreBlue">0</span>
+          <span class="pill pill-red" id="scoreRed">0</span>
+        </div>
+        <div class="hud-tools interactive">
+          <button type="button" class="hud-tool" id="btnHudInfo">? Info</button>
+          <button type="button" class="hud-tool" id="btnHudSound">Sound On</button>
+          <button type="button" class="hud-tool" id="btnHudMotion">Motion On</button>
+          <button type="button" class="hud-tool" id="btnHudSave">Save</button>
+          <button type="button" class="hud-tool" id="btnHudMenu">Menu</button>
+        </div>
+      </div>
+
+      <div class="cam-dock interactive">
+        <button type="button" class="cam-btn" id="btnCamIn"><strong>+</strong><span>Zoom In</span></button>
+        <button type="button" class="cam-btn" id="btnCamOut"><strong>&minus;</strong><span>Zoom Out</span></button>
+        <button type="button" class="cam-btn" id="btnCamRot"><strong>&#8635;</strong><span>Rotate</span></button>
+        <button type="button" class="cam-btn" id="btnCamCtr"><strong>&#9678;</strong><span>Center</span></button>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="preview-bar interactive" id="previewBar">
+          <div class="grow">
+            <div style="font-weight:800;font-size:15px" id="previewTitle">78% Hit &bull; 32 Dmg</div>
+            <div style="font-size:12px;color:var(--muted)" id="previewDetail">Base 75%</div>
+          </div>
+          <div class="row">
+            <button type="button" class="btn btn-sm" id="btnPreviewCancel">Cancel</button>
+            <button type="button" class="btn btn-red" id="btnPreviewConfirm">Fire</button>
+          </div>
+        </div>
+
+        <div class="unit-tray interactive" id="unitTray">
+          <div class="row grow" style="min-width:150px">
+            <div class="unit-icon" id="selIcon" style="width:40px;height:40px"></div>
+            <div class="grow">
+              <div style="font-weight:800;font-size:14px" id="selName">Tap a unit</div>
+              <div style="font-size:12px;color:var(--muted)" id="selSub">Blue ring = your unit</div>
+              <div class="hp-track"><div class="hp-fill" id="selHpFill" style="width:100%"></div></div>
+            </div>
+          </div>
+          <div class="row" id="actionBtns">
+            <button type="button" class="btn btn-sm btn-red" id="btnActAttack" disabled>Attack</button>
+            <button type="button" class="btn btn-sm btn-green" id="btnActSpecial" disabled>Special</button>
+            <button type="button" class="btn btn-sm" id="btnActInfo">? Info</button>
+            <button type="button" class="btn btn-sm btn-blue" id="btnActNext">Next</button>
+            <button type="button" class="btn btn-sm btn-gold" id="btnEndTurn">End Turn</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <!-- Modal: Info Card / Password / Waiting / Victory -->
+    <div id="modalBackdrop" class="modal-backdrop">
+      <div class="modal-card" id="modalCard"></div>
+    </div>
+  </div>
+
+  <script src="viewport.js?v=r1"></script>
+  <script type="module" src="ui.js?v=r1"></script>
+</body>
+</html>
